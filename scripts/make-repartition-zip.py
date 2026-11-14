@@ -45,6 +45,10 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
     parser.add_argument(
+        "--update-binary", type=Path, default=None,
+        help="installer script to package instead of configs/twrp/repartition-update-binary "
+        "(another board, e.g. configs/twrp/gts9p/)")
+    parser.add_argument(
         "--project", type=Path, default=Path(__file__).resolve().parents[1]
     )
     parser.add_argument(
@@ -62,7 +66,8 @@ def main() -> None:
     if not 5 <= args.android_percent <= 95:
         raise SystemExit("--android-percent must be between 5 and 95")
 
-    update_binary = args.project / "configs/twrp/repartition-update-binary"
+    update_binary = args.update_binary or (
+        args.project / "configs/twrp/repartition-update-binary")
     updater_script = args.project / "configs/twrp/updater-script"
     if not update_binary.is_file() or not updater_script.is_file():
         raise SystemExit("TWRP installer sources are missing")
