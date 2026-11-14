@@ -160,8 +160,13 @@ def main() -> None:
         # because the tablet's Android WLAN.HSP.2.0 crash-looped under
         # ath11k (M4 step 2).  The calibration stays Samsung's own.
         if args.wlan_firmware:
+            # board-2.bin carries an exact entry for this unit
+            # (subsystem 17cb:0108, qmi-chip-id 18, board-id 255): Qualcomm's
+            # reference calibration.  HSP.1.1 crashed on Samsung's
+            # HSP.2.0-era bdwlang.elf the moment it was downloaded (M4
+            # step 4), and ath11k prefers board-2.bin over board.bin.
             target = [(args.wlan_firmware / n, n)
-                      for n in ("amss.bin", "m3.bin", "regdb.bin")]
+                      for n in ("amss.bin", "m3.bin", "regdb.bin", "board-2.bin")]
         else:
             target = [(vendor / "qca6490" / s, d) for s, d in
                       (("amss20.bin", "amss.bin"), ("m3.bin", "m3.bin"),

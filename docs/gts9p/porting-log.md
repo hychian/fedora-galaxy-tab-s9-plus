@@ -423,3 +423,23 @@ Fallback if this firmware rejects Samsung's BDF: upstream `board-2.bin` has
 an exact entry for this unit's name
 (`...subsystem-device=0108,qmi-chip-id=18,qmi-board-id=255`). That is a
 Qualcomm reference calibration, not this tablet's antenna tuning.
+
+## 2026-11-13: M4 step 4, HSP.1.1 rejects Samsung's calibration
+
+Measured (update `689e2cb`): `WLAN.HSP.1.1-03125` booted, then
+`firmware crashed: MHI_CB_EE_RDDM` 0.35 s later, before `failed to wait
+board file download request: -110` and `failed to load board data file`.
+This happened on both bring-ups (boot and after the panel cycle). No
+`wlp1s0` was created, so GNOME shows no Wi-Fi at all. The lag spikes are
+gone, which fits the crash-and-reinitialise loop of step 2/3 no longer
+running: the device now simply stays down.
+
+Reading: Samsung's `bdwlang.elf` matches the HSP.2.0 firmware it ships with
+(HSP.2.0 accepted it). HSP.1.1 crashes on it. HSP.2.0 in turn crashes
+under ath11k during vdev setup.
+
+Step 5: the full upstream set, including `board-2.bin` (tag 20261019,
+sha256 `3a92de58...`). Its exact entry for this name is Qualcomm's
+reference-design calibration, not this tablet's antenna tuning, so range
+and TX power may differ from One UI. Samsung's `board.bin` stays installed
+but is unused, because ath11k tries board-2.bin first.
