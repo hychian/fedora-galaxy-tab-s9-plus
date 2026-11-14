@@ -49,6 +49,10 @@ OVERLAY_SCRIPTS = (
     "usr/libexec/ubuntu-gts9u-usb-host-resume",
     "usr/libexec/gts9p-wlan-samsung-dump",
 )
+# Non-executable device-package files the S9+ adds.
+OVERLAY_FILES = (
+    "usr/lib/udev/rules.d/62-gts9p-sensor-mount-matrix.rules",
+)
 
 
 # ath11k's board name for this unit (M4 step 1: chip 0x12, board id 0xff).
@@ -220,6 +224,9 @@ def main() -> None:
         for script in OVERLAY_SCRIPTS:
             writes.append((args.repo / "packaging/ubuntu-gts9u-device" / script,
                            PurePosixPath("/") / script, 0o755))
+        for rule in OVERLAY_FILES:
+            writes.append((args.repo / "packaging/ubuntu-gts9u-device" / rule,
+                           PurePosixPath("/") / rule, 0o644))
 
         marker = tmp / "gts9p-port.json"
         provenance = dict(args.provenance)

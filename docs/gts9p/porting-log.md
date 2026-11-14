@@ -517,3 +517,24 @@ format behind the FTS5-family reset and scan commands, so neither mainline
 The DTS node is enabled with the X910 GT9916 orientation flags. The build is
 clean; the X910 DTB is unchanged; the S9+ DTB keeps 581 phandles. Not yet
 tested on the tablet.
+
+## 2026-11-14: touchscreen works; auto-rotation flipped; regdb result
+
+Touch (update `6c11343`), measured by the owner: **touch works**, with
+gestures, scrolling and pinch, and taps land correctly. Kernel:
+`stm-fts1ba90a 9-0049: chip id 53 54 39 36 03` ("ST96").
+
+Auto-rotation is always 180 degrees wrong, in both landscape and portrait.
+That is the accelerometer, not touch: touch follows whatever rotation GNOME
+applies. The X910's `61-gts9u-sensor-mount-matrix.rules` sets
+`0,1,0;-1,0,0;0,0,1` for its SSC accelerometer. The new
+`62-gts9p-sensor-mount-matrix.rules` sets the same matrix rotated by 180
+degrees (`0,-1,0;1,0,0;0,0,1`), only when the device tree is
+`samsung,gts9pwifi` (`udevadm verify` passes).
+
+Wi-Fi with `wireless-regdb` installed by the owner via apt:
+`wget youtube.com` 1.45 and 1.39 MB/s (before: 1.13 and 0.40 MB/s).
+`iw reg get` still reports `global` `country 00`, so nothing sets a
+country. A small gain at most; the reference calibration remains the
+limit. Image follow-up: ship `regulatory.db` (`wireless-regdb`) in the
+S9+ image.
