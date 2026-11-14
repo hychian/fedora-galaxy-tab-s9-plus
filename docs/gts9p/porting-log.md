@@ -317,3 +317,30 @@ Changes:
 
 Delivered as `ubuntu-26.04-sm-x810-dev-update-37d5508.zip` (overlay of 184
 files plus the new boot set). Not yet tested on the tablet.
+
+## 2026-11-13: M4 step 1 result, and the XO clock GPIO
+
+Measured (owner's journal, pulled read-only from TWRP):
+- All WCN rails were set: S4E 0.968, S2G 1.012, S4G 1.352, S6G 1.904, L15B 1.8 V.
+- `qcom-pcie 1c00000.pcie: Device not found`, at boot and again after the
+  panel cycle.
+- `Bluetooth: hci0: setting up wcn6855`, then `command 0xfc00 tx timeout` and
+  `Reading QCA version information failed (-110)`. In GNOME the Bluetooth
+  switch cannot be turned on.
+- Wi-Fi and Bluetooth silent together point at the shared power-up, not at
+  either driver.
+
+The stock live FDT shows what was missing. Both `qcom,cnss-qca6490` and
+`bt_qca6490` carry `qcom,xo-clk-gpio = <&tlmm 204>`, which our DTS did not
+have (the X910's WCN7850 has no such line). Mainline `pwrseq-qcom-wcn`
+supports it for the WCN6855 as `xo-clk-gpios`: it asserts the line
+before the enable edge and releases it 2–5 ms after. The upstream
+`sm8450-hdk` uses the same GPIO204, and the same WLAN_EN 80 and BT_EN 81 —
+the same reference design. Added `xo-clk-gpios` and an `xo-clk-state`
+(GPIO204 output-low, pull-down) pinned to phandle 0x245. The new build
+renumbers no existing phandle (580 unchanged, one added). The kernel
+image is unchanged; only the S9+ DTB differs.
+
+Also checked against stock and left alone: rails per supply (BT aon/dig on
+S4E, WLAN aon on S2G; both rails are on through the PMU), and the WLAN_EN /
+BT_EN pin configs, which are identical to the X910's.

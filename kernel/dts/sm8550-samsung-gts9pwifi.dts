@@ -220,10 +220,19 @@
 	wcn6855_pmu: wcn6855-pmu {
 		compatible = "qcom,wcn6855-pmu";
 		pinctrl-names = "default";
-		pinctrl-0 = <&wlan_en>, <&bt_default>, <&pmk8550_sleep_clk>;
+		pinctrl-0 = <&wlan_en>, <&bt_default>, <&pmk8550_sleep_clk>,
+			    <&xo_clk_default>;
 
 		wlan-enable-gpios = <&tlmm 80 GPIO_ACTIVE_HIGH>;
 		bt-enable-gpios = <&tlmm 81 GPIO_ACTIVE_HIGH>;
+		/*
+		 * Stock cnss-qca6490 and bt_qca6490 both carry qcom,xo-clk-gpio =
+		 * GPIO204: the QCA6490 latches its XO configuration while this
+		 * line is high around the enable edge.  Without it (M4 step 1)
+		 * the PCIe link never trained and Bluetooth timed out on its
+		 * first command.  Same pin as the upstream sm8450-hdk WCN6855.
+		 */
+		xo-clk-gpios = <&tlmm 204 GPIO_ACTIVE_HIGH>;
 
 		/* Stock X810 qcom,pdc_init_table for cnss-qca6490. */
 		qcom,qmp = <&aoss_qmp>;
@@ -1109,6 +1118,19 @@
 		function = "gpio";
 		drive-strength = <16>;
 		bias-pull-up;
+	};
+
+	xo_clk_default: xo-clk-state {
+		/*
+		 * New on the X810; pinned past the highest X910 phandle (0x244)
+		 * so no existing node is renumbered (ABL patches by phandle).
+		 */
+		phandle = <0x245>;
+		pins = "gpio204";
+		function = "gpio";
+		drive-strength = <16>;
+		output-low;
+		bias-pull-down;
 	};
 
 	cs35l45_gpio_default: cs35l45-gpio-default-state {
