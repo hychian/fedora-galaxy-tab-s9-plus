@@ -151,3 +151,27 @@ always lists the panel/DSI/DPU lines, and the init writes
 `/diag/panel-recover.sh` (the X910's platform cycle, by hand).
 
 Not tested yet: the recovery cycle on the S9+.
+
+## 2026-11-13: run 2, panel cold-boot recovery confirmed
+
+Same diagnostic set, booted again. The owner ran the X910 platform cycle by hand
+from the USB shell (first-boot.md).
+
+Measured:
+
+- Before: `ana38407 panel id: 00 00 00`, `failed to read panel cell id: 0`,
+  the driver's mismatch warning, and `frame done timeout`.
+- `pm_test=platform` with `pm_test_delay=0`, then `mem`: returned `rc=0`.
+- After: `ana38407 panel id: 80 00 05`, and an 11-byte cell id read back.
+  Its value is a per-unit identifier, so it is not recorded here.
+  **The panel lit and showed the scrolling kernel console.**
+- The USB gadget survived the cycle, and the shell stayed usable.
+
+Conclusion: the S9+ has the X910's cold-boot DDIC lock-up and the same
+cure. The AMSA24VU05 description (modes, DSC, init sequence, id) works on
+real hardware. The Ubuntu image needs `ubuntu-gts9u-panel-coldboot-recover`
+with the expected id generalised from `80 00 04` to the board's id.
+
+Host note: the NCM interface lost its manual address between commands.
+That fits NetworkManager managing the interface. `nmcli device set <iface>
+managed no` before `ip addr add` should prevent it.
