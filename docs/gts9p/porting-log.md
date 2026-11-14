@@ -373,3 +373,31 @@ stock loads `bdwlang.elf`, which is now shipped as
 
 Owner observation, deferred: when a USB device is plugged in, it drops and
 reconnects a few times before staying connected.
+
+## 2026-11-13: M4 step 2, the board data loads but the firmware crash-loops
+
+Measured (update `414c513`, owner's journal):
+- `bdwlang.elf` was accepted. `wlp1s0` appeared and NetworkManager manages
+  it, with the rfkill switch exposed. GNOME's Wi-Fi switch toggles, but a
+  scan finds **no networks**.
+- `firmware crashed: MHI_CB_EE_RDDM` 6 times in about 300 s (7, 22, 59,
+  119 and 225 s, ...). Each was followed by a coredump upload, WMI timeouts
+  (`WMI_STA_POWERSAVE_PARAM`, `WMI_VDEV_SET_WMM_PARAMS`) and an ath11k
+  restart.
+- 49 AER reports on the endpoint: `RxErr` (Physical Layer, correctable) and
+  `BadTLP`.
+- The owner noticed general slowness (login, lag spikes while a Bluetooth
+  device connected). It fits the crash/coredump/restart loop, but that
+  is not proven.
+
+Stock comparison: the X810's `pcie@1c00000` carries
+`qcom,target-link-speed = <2>`, while the X910's carries `<3>`. Both say
+`qcom,no-l0s-supported`. The mainline sm8550 pcie0 has no speed cap, so the
+X810 link trained at **Gen3**, a speed this board's stock firmware never
+uses. That fits the physical-layer errors. Added `max-link-speed = <2>` to
+the gts9pwifi `&pcie0`. The kernel image is unchanged; the DTB keeps 581
+phandles.
+
+If crashes continue at Gen2, the next candidate is the target firmware:
+the tablet's Android `WLAN.HSP.2.0.c11` against the `WLAN.HSP.1.1` line
+that linux-firmware ships for ath11k WCN6855.

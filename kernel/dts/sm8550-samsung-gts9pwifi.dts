@@ -1731,6 +1731,13 @@
  * the X910 does for its WCN7850.
  */
 &pcie0 {
+	/*
+	 * Stock X810: qcom,target-link-speed = <2> (the X910's stock node says
+	 * 3).  At the Gen3 mainline trains by default, M4 step 2 measured
+	 * RxErr/BadTLP on the endpoint and a QCA6490 firmware crash
+	 * (MHI_CB_EE_RDDM) every 15-100 s.
+	 */
+	max-link-speed = <2>;
 	wake-gpios = <&tlmm 96 GPIO_ACTIVE_HIGH>;
 	perst-gpios = <&tlmm 94 GPIO_ACTIVE_LOW>;
 	pinctrl-0 = <&pcie0_default_state>;
