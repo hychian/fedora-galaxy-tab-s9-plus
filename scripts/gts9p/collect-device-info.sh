@@ -115,7 +115,8 @@ adb shell "su -c 'rm -rf $tmp /data/local/tmp/gts9p-collect.sh'"
 # Scrub what the device-side filter cannot see: the serial anywhere in text,
 # and /chosen in the live device tree.
 if [ -n "$serial" ]; then
-	grep -rlI -- "$serial" "$info" 2>/dev/null | while read -r f; do
+	# grep exits 1 when nothing matches; that is the good case, not an error.
+	{ grep -rlI -- "$serial" "$info" 2>/dev/null || true; } | while read -r f; do
 		sed -i "s/$serial/SERIAL/g" "$f"
 	done
 fi
