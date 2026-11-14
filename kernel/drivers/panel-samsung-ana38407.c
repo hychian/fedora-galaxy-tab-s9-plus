@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * DRM panel driver for the Samsung AMSA46AS02 (Anapass ANA38407 DDIC) as fitted
- * to the Galaxy Tab S9 Ultra Wi-Fi (SM-X910, "gts9uwifi").
+ * DRM panel driver for the Samsung Anapass ANA38407 DDIC panels of the Galaxy
+ * Tab S9 family:
  *
- * 2960x1848 command-mode DSI panel, 4 lanes, DSC 1.1 (2 slices 1480x77, 8bpp).
+ *  - AMSA46AS02 on the Tab S9 Ultra Wi-Fi (SM-X910, "gts9uwifi"):
+ *    2960x1848, DSC 1.1 with 2 slices of 1480x77, 8 bpp.
+ *  - AMSA24VU05 on the Tab S9+ Wi-Fi (SM-X810, "gts9pwifi"):
+ *    2800x1752, DSC 1.1 with 2 slices of 1400x73, 8 bpp.  Its DCS sequences,
+ *    from GTS9P_ANA38407_AMSA24VU05.dat in the X810 vendor firmware, are the
+ *    AMSA46AS02 ones except for the PPS geometry and TSP_SYNC_SETTING.
+ *
+ * Both are 4-lane command-mode DSI panels.
  * The DCS init/exit sequences and timings were recovered from the Samsung
  * open-source drop (opensource.samsung.com, SM-X910_EUR_16) panel data file and
  * from the stock DTBO; see docs/panel-ana38407-bringup.md.  Samsung's
@@ -59,7 +66,22 @@ static const u8 ana38407_expected_id[3] = { 0x80, 0x00, 0x04 };
  * the panel for a fix that does not work at this level.
  */
 
+/* Per-panel data: everything else in this driver is shared by both panels. */
+struct ana38407_desc {
+	const struct drm_display_mode *modes;
+	unsigned int num_modes;
+	u16 width_mm;
+	u16 height_mm;
+	u16 pic_width;
+	u16 pic_height;
+	u16 slice_width;
+	u16 slice_height;
+	/* AMSA46AS02 TSP_SYNC_SETTING also writes 0x15 at B9 offset 0x0e. */
+	bool tsp_sync_b9_0e;
+};
+
 struct ana38407 {
+	const struct ana38407_desc *desc;
 	struct drm_panel panel;
 	struct mipi_dsi_device *dsi;
 	struct drm_dsc_config dsc;
@@ -378,8 +400,10 @@ static int ana38407_on(struct ana38407 *ctx)
 	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf0, 0x5a, 0x5a);
 	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb0, 0x0b, 0xb9);
 	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb9, 0xcc);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb0, 0x0e, 0xb9);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb9, 0x15);
+	if (ctx->desc->tsp_sync_b9_0e) {
+		mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb0, 0x0e, 0xb9);
+		mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xb9, 0x15);
+	}
 	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf0, 0xa5, 0xa5);
 
 	/*
@@ -550,8 +574,8 @@ out_unlock:
 	return ret ?: cleanup_ret;
 }
 
-/* All five timing modes from the stock DTBO, hactive/vactive 2960x1848. */
-static const struct drm_display_mode ana38407_modes[] = {
+/* The stock DTBO's distinct timings, hactive/vactive 2960x1848. */
+static const struct drm_display_mode amsa46as02_modes[] = {
 	{	/* 120 Hz */
 		.clock = (2960 + 16 + 36 + 30) * (1848 + 16 + 32 + 32) * 120 / 1000,
 		.hdisplay = 2960, .hsync_start = 2960 + 16, .hsync_end = 2960 + 16 + 36,
@@ -575,28 +599,83 @@ static const struct drm_display_mode ana38407_modes[] = {
 	},
 };
 
+/*
+ * AMSA24VU05 (X810 stock DTBO, board-id 04), hactive/vactive 2800x1752.
+ * front porch -> sync start, pulse width -> sync end, back porch -> total,
+ * as for the AMSA46AS02 above.  wqxga120hs, wqxga60hs, wqxga30hs.
+ */
+static const struct drm_display_mode amsa24vu05_modes[] = {
+	{	/* 120 Hz */
+		.clock = (2800 + 64 + 64 + 48) * (1752 + 48 + 64 + 48) * 120 / 1000,
+		.hdisplay = 2800, .hsync_start = 2800 + 64, .hsync_end = 2800 + 64 + 64,
+		.htotal = 2800 + 64 + 64 + 48,
+		.vdisplay = 1752, .vsync_start = 1752 + 48, .vsync_end = 1752 + 48 + 64,
+		.vtotal = 1752 + 48 + 64 + 48,
+	},
+	{	/* 60 Hz */
+		.clock = (2800 + 256 + 256 + 148) * (1752 + 255 + 256 + 129) * 60 / 1000,
+		.hdisplay = 2800, .hsync_start = 2800 + 256, .hsync_end = 2800 + 256 + 256,
+		.htotal = 2800 + 256 + 256 + 148,
+		.vdisplay = 1752, .vsync_start = 1752 + 255, .vsync_end = 1752 + 255 + 256,
+		.vtotal = 1752 + 255 + 256 + 129,
+	},
+	{	/* 30 Hz */
+		.clock = (2800 + 512 + 428 + 256) * (1752 + 512 + 512 + 512) * 30 / 1000,
+		.hdisplay = 2800, .hsync_start = 2800 + 512, .hsync_end = 2800 + 512 + 428,
+		.htotal = 2800 + 512 + 428 + 256,
+		.vdisplay = 1752, .vsync_start = 1752 + 512, .vsync_end = 1752 + 512 + 512,
+		.vtotal = 1752 + 512 + 512 + 512,
+	},
+};
+
+static const struct ana38407_desc amsa46as02_desc = {
+	.modes = amsa46as02_modes,
+	.num_modes = ARRAY_SIZE(amsa46as02_modes),
+	.width_mm = 313,
+	.height_mm = 196,
+	.pic_width = 2960,
+	.pic_height = 1848,
+	.slice_width = 1480,
+	.slice_height = 77,
+	.tsp_sync_b9_0e = true,
+};
+
+static const struct ana38407_desc amsa24vu05_desc = {
+	.modes = amsa24vu05_modes,
+	.num_modes = ARRAY_SIZE(amsa24vu05_modes),
+	/* qcom,mdss-pan-physical-{width,height}-dimension = 0x10b, 0xa7 */
+	.width_mm = 267,
+	.height_mm = 167,
+	.pic_width = 2800,
+	.pic_height = 1752,
+	.slice_width = 1400,
+	.slice_height = 73,
+	.tsp_sync_b9_0e = false,
+};
+
 static int ana38407_get_modes(struct drm_panel *panel,
 			      struct drm_connector *connector)
 {
+	const struct ana38407_desc *desc = to_ana38407(panel)->desc;
 	struct drm_display_mode *mode;
 	int i, count = 0;
 
-	for (i = 0; i < ARRAY_SIZE(ana38407_modes); i++) {
-		mode = drm_mode_duplicate(connector->dev, &ana38407_modes[i]);
+	for (i = 0; i < desc->num_modes; i++) {
+		mode = drm_mode_duplicate(connector->dev, &desc->modes[i]);
 		if (!mode)
 			continue;
 		mode->type = DRM_MODE_TYPE_DRIVER;
 		if (i == 0)
 			mode->type |= DRM_MODE_TYPE_PREFERRED;
-		mode->width_mm = 313;
-		mode->height_mm = 196;
+		mode->width_mm = desc->width_mm;
+		mode->height_mm = desc->height_mm;
 		drm_mode_set_name(mode);
 		drm_mode_probed_add(connector, mode);
 		count++;
 	}
 
-	connector->display_info.width_mm = 313;
-	connector->display_info.height_mm = 196;
+	connector->display_info.width_mm = desc->width_mm;
+	connector->display_info.height_mm = desc->height_mm;
 
 	return count;
 }
@@ -867,9 +946,21 @@ static const struct drm_dsc_config ana38407_dsc_template = {
 	.slice_chunk_size = 1480,
 };
 
+/*
+ * The template is the AMSA46AS02 configuration.  Both panels share every rate
+ * control parameter (verified against the AMSA24VU05 PPS in its panel data),
+ * so only the picture and slice geometry change.
+ */
 static void ana38407_dsc_config(struct ana38407 *ctx)
 {
+	const struct ana38407_desc *desc = ctx->desc;
+
 	ctx->dsc = ana38407_dsc_template;
+	ctx->dsc.pic_width = desc->pic_width;
+	ctx->dsc.pic_height = desc->pic_height;
+	ctx->dsc.slice_width = desc->slice_width;
+	ctx->dsc.slice_height = desc->slice_height;
+	ctx->dsc.slice_chunk_size = desc->slice_width;
 }
 
 static int ana38407_probe(struct mipi_dsi_device *dsi)
@@ -893,6 +984,10 @@ static int ana38407_probe(struct mipi_dsi_device *dsi)
 	if (IS_ERR(ctx->reset_gpio))
 		return dev_err_probe(dev, PTR_ERR(ctx->reset_gpio),
 				     "failed to get reset gpio\n");
+
+	ctx->desc = of_device_get_match_data(dev);
+	if (!ctx->desc)
+		return -ENODEV;
 
 	ctx->dsi = dsi;
 	mipi_dsi_set_drvdata(dsi, ctx);
@@ -954,7 +1049,8 @@ static void ana38407_remove(struct mipi_dsi_device *dsi)
 }
 
 static const struct of_device_id ana38407_of_match[] = {
-	{ .compatible = "samsung,ana38407-amsa46as02" },
+	{ .compatible = "samsung,ana38407-amsa46as02", .data = &amsa46as02_desc },
+	{ .compatible = "samsung,ana38407-amsa24vu05", .data = &amsa24vu05_desc },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, ana38407_of_match);
@@ -969,5 +1065,5 @@ static struct mipi_dsi_driver ana38407_driver = {
 };
 module_mipi_dsi_driver(ana38407_driver);
 
-MODULE_DESCRIPTION("Samsung ANA38407 AMSA46AS02 (gts9u) DSI panel driver");
+MODULE_DESCRIPTION("Samsung ANA38407 (Galaxy Tab S9 Ultra / S9+) DSI panel driver");
 MODULE_LICENSE("GPL");
