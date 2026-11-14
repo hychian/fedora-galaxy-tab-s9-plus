@@ -175,3 +175,26 @@ with the expected id generalised from `80 00 04` to the board's id.
 Host note: the NCM interface lost its manual address between commands.
 That fits NetworkManager managing the interface. `nmcli device set <iface>
 managed no` before `ip addr add` should prevent it.
+
+## 2026-11-13: full kernel log of run 2
+
+`diag-logs/run2/dmesg.txt` on the owner's PC, kept outside the repository
+because it carries per-unit identifiers. Everything not listed here is
+either the same as run 1 or a clean probe.
+
+- Suspend/resume (`pm_test=platform`) was clean. The dwc3 HS-PHY note, the
+  ptn3222 overrides and the Wacom garage reply (`docked=1`) appear on resume.
+  UFS and USB resumed without errors.
+- `disp_cc_mdss_mdp_clk_src: rcg didn't update its configuration` WARN
+  during dispcc probe. The RCG is still held by the ABL splash. It is not
+  fatal; to be compared with an X910 log.
+- `cam_cc_mclk4_clk status stuck at 'off'` WARN from `hi1337_power_on` for
+  the Ultra's front ultra-wide on i2c9 0x21. The X810 has one front camera,
+  so that node is now `disabled` in the gts9pwifi DTS (takes effect with the
+  next build).
+- `cpu7: Voltage update failed freq=3360000`: the known missing 3.36 GHz
+  OPP (docs/performance.md), the same as on the X910.
+- `sm5440-direct: direct-charge start failed: -95` every 30 s. The
+  charger is a laptop port without PPS. sm5714 charges at 5 V / 1.5 A.
+- ABL quirks also present: `Kernel image misaligned`, `x1-x3 nonzero`, and the
+  `uh-heap`/`uh-guest` reservation overlap.

@@ -944,6 +944,12 @@
 	hi1337_front_uw: camera@21 {
 		compatible = "hynix,hi1337-gts9u-front-uw";
 		reg = <0x21>;
+		/*
+		 * The X810 has a single front camera (no cam-sensor8/eeprom8 in
+		 * its stock overlay).  Probing this Ultra sensor drove GPIO55 and
+		 * GPIO105 on the S9+ and failed with -EBUSY (diagnostic run 2).
+		 */
+		status = "disabled";
 		clocks = <&camcc CAM_CC_MCLK4_CLK>;
 		assigned-clocks = <&camcc CAM_CC_MCLK4_CLK>;
 		assigned-clock-rates = <19200000>;
