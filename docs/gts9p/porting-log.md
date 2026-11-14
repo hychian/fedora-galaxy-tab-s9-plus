@@ -344,3 +344,32 @@ image is unchanged; only the S9+ DTB differs.
 Also checked against stock and left alone: rails per supply (BT aon/dig on
 S4E, WLAN aon on S2G; both rails are on through the PMU), and the WLAN_EN /
 BT_EN pin configs, which are identical to the X910's.
+
+## 2026-11-13: M4 step 1b, the XO clock fixed the power-up
+
+Measured with `xo-clk-gpios` (update `420e5b1`):
+- `qcom-pcie: PCIe Gen.3 x1 link up`, endpoint `[17cb:1103]`. ath11k:
+  `wcn6855 hw2.1`, MHI powered on, target firmware `WLAN.HSP.2.0.c11-00358`
+  booted.
+- QMI: `chip_id 0x12 chip_family 0xb board_id 0xff soc_id 0x400c1211`.
+  Board data was then missing, as intended: ath11k searched
+  `bus=pci,vendor=17cb,device=1103,subsystem-vendor=17cb,subsystem-device=0108,qmi-chip-id=18,qmi-board-id=255`
+  and then `board.bin`.
+- **Bluetooth works**. hci_qca loaded `qca/hpbtfw21.tlv` and
+  `qca/hpnv21g.bin` (GF variant, no board id), with firmware
+  `BTFW.HSP_C.2.1.1.c2-00100`. GNOME's switch works and a speaker paired.
+  Audio to it does not play, as expected: there is no audio stack yet (M6).
+- The panel cycle's ath11k detach and reattach worked: unbound at 20.96 s,
+  re-probed and the firmware booted again at 23.08 s.
+- Correctable PCIe `RxErr` (physical layer) reports appear on the endpoint.
+  They are not fatal, but worth watching.
+
+BDF choice: the strings in the stock `vendor_dlkm/lib/modules/cnss2.ko`
+format only `bdwlan.elf`, `bdwlang.elf`, `bdwlan.e%02x`, `bdwlang.e%02x` and
+the `.b%02x`/`.bin` forms. Nothing in vendor init or userspace refers to the
+numbered `.elf1/.elf2/.elf10` files. With board id `0xff` and the GF SoC,
+stock loads `bdwlang.elf`, which is now shipped as
+`ath11k/WCN6855/hw2.{0,1}/board.bin` (ath11k detects the ELF type).
+
+Owner observation, deferred: when a USB device is plugged in, it drops and
+reconnects a few times before staying connected.

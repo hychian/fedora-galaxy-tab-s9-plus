@@ -27,7 +27,8 @@ Scripts specific to this board live in `scripts/gts9p/`.
 | Board DTS | first version built (gts9pwifi.dtb) |
 | First boot on S9+ | run 1: ABL accepts the boot set, USB shell, UFS and DRM probe; **panel black** (see porting-log) |
 | Ubuntu install (M3) | **boots to the desktop** in dual boot; S Pen, brightness and USB host (including devices present at boot) work |
-| Wi-Fi / Bluetooth (M4) | in progress |
+| Bluetooth | **works** (pairing; audio needs M6) |
+| Wi-Fi (M4) | chip boots its firmware; board data being added |
 | Panel (AMSA24VU05) | **works** after the X910's `pm_test=platform` cold-boot cycle (id 80 00 05) |
 
 Nothing on this board is marked working until it has been observed on the
@@ -39,5 +40,7 @@ physical tablet, following the rule in `AGENTS.md`.
   It was retested after the USB host fix and still fails. Next step: a
   journal of plugging it in, then `hid-apple` (`CONFIG_HID_APPLE=m` is not
   in the shipped module set).
+- USB devices drop and reconnect a few times when plugged in before staying
+  connected.
 - One unexplained hard hang when dark mode was chosen in the first-run
   wizard (porting-log, M3 run 1 follow-up). It has not recurred.

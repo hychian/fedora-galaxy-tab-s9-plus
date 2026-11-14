@@ -144,13 +144,19 @@ def main() -> None:
             writes.append((vendor / name, FW / name, 0o644))
 
         # Wi-Fi: QCA6490 = WCN6855 (ath11k).  ath11k looks in hw2.0 or hw2.1
-        # depending on the chip's revision; both get the tablet's own target
-        # firmware.  No board file yet: which of Samsung's bdwlan variants
-        # this unit needs is read from ath11k's QMI log first (M4 step 1).
+        # depending on the chip's revision (this unit: hw2.1); both get the
+        # tablet's own target firmware.
+        #
+        # Board data: ath11k reported board_id 0xff and soc_id 0x400c1211
+        # (M4 step 1).  The stock cnss2.ko only formats "bdwlan.elf" or
+        # "bdwlang.elf" for an unprogrammed board id, and soc 0x....12xx is
+        # the GF part (hci_qca chose hpnv21g.bin for the same chip), so the
+        # stock choice is bdwlang.elf.  ath11k takes an ELF BDF as board.bin.
         for hw in ("hw2.0", "hw2.1"):
             for src_name, dst_name in (("amss20.bin", "amss.bin"),
                                        ("m3.bin", "m3.bin"),
-                                       ("regdb.bin", "regdb.bin")):
+                                       ("regdb.bin", "regdb.bin"),
+                                       ("bdwlang.elf", "board.bin")):
                 writes.append((vendor / "qca6490" / src_name,
                                FW / "ath11k/WCN6855" / hw / dst_name, 0o644))
         # Bluetooth: hci_qca picks hpnv21.b<board id> or hpnv21g.* itself.
