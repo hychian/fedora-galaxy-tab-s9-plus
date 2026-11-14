@@ -49,6 +49,32 @@ if [ -w "$PM_TEST_DELAY" ]; then
 	echo 0 > "$PM_TEST_DELAY"
 fi
 
+# The Galaxy Tab S9+ QCA6490 (ath11k PCI) is normally bound by the time this
+# runs.  On the X910, suspending with the PCIe Wi-Fi endpoint bound failed in
+# mhi_sync_power_up() (docs/hardware-status.md), so detach it for the cycle
+# and bind it again afterwards.  No ath11k device, no change: the X910 path
+# is unaffected.
+ath11k=/sys/bus/pci/drivers/ath11k_pci
+ath11k_bdfs=
+if [ -d "$ath11k" ]; then
+	for device in "$ath11k"/????:??:??.?; do
+		[ -L "$device" ] || continue
+		bdf=${device##*/}
+		if printf '%s' "$bdf" > "$ath11k/unbind"; then
+			ath11k_bdfs="$ath11k_bdfs $bdf"
+			log "detached Wi-Fi $bdf for the cycle"
+		fi
+	done
+fi
+rebind_ath11k() {
+	for bdf in $ath11k_bdfs; do
+		printf '%s' "$bdf" > "$ath11k/bind" 2>/dev/null && \
+			log "reattached Wi-Fi $bdf" || log "could not reattach Wi-Fi $bdf"
+	done
+	ath11k_bdfs=
+}
+trap 'rebind_ath11k; restore_pm_test' EXIT INT TERM
+
 attempt=1
 while :; do
 	freeze_before=$(cat /sys/power/suspend_stats/failed_freeze 2>/dev/null || echo 0)
@@ -85,6 +111,7 @@ while :; do
 	sleep 2
 done
 log 'platform cycle returned'
+rebind_ath11k
 
 # Report what the panel driver saw, so the journal records whether the DDIC
 # actually came back rather than only that the cycle ran.
