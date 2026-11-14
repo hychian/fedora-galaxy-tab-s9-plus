@@ -1573,18 +1573,21 @@
 	/*
 	 * STMicroelectronics FTS1BA90A (stock tsp_stm: touchscreen@49): IRQ
 	 * GPIO25, io L12B, avdd L14B, 1752x2800, firmware
-	 * tsp_stm/fts1ba90a_gts9p.bin.  Mainline has no driver for this
-	 * generation yet; the node stays disabled until one exists.
+	 * tsp_stm/fts1ba90a_gts9p.bin.  Samsung host protocol, driven by
+	 * kernel/drivers/stm_fts1ba90a.c.  No reset line: the stock driver
+	 * resets it in software.  Orientation as the X910's GT9916 on the
+	 * same bus and IRQ (native portrait).
 	 */
 	touchscreen@49 {
-		compatible = "st,stmfts5";
+		compatible = "st,fts1ba90a";
 		reg = <0x49>;
-		status = "disabled";
 		interrupts-extended = <&tlmm 25 IRQ_TYPE_LEVEL_LOW>;
 		avdd-supply = <&vreg_l14b_3p2>;
 		vdd-supply = <&vreg_l12b_1p8>;
 		touchscreen-size-x = <1752>;
 		touchscreen-size-y = <2800>;
+		touchscreen-inverted-x;
+		touchscreen-swapped-x-y;
 	};
 };
 

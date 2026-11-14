@@ -547,6 +547,24 @@ grep -q 'samsung_wacom_w90xx.o' "$touch_dir/Makefile" || \
 	printf 'obj-$(CONFIG_TOUCHSCREEN_SAMSUNG_WACOM_W90XX) += samsung_wacom_w90xx.o\n' \
 		>> "$touch_dir/Makefile"
 
+# Galaxy Tab S9+ (SM-X810) touchscreen: ST FTS1BA90A with Samsung's host
+# protocol, which neither stmfts (FTS4) nor the FTS5 series speaks.
+install -m 0644 "$drv/stm_fts1ba90a.c" "$touch_dir/stm_fts1ba90a.c"
+if ! grep -q 'TOUCHSCREEN_STM_FTS1BA90A' "$touch_dir/Kconfig"; then
+	cat >> "$touch_dir/Kconfig" <<'EOF'
+
+config TOUCHSCREEN_STM_FTS1BA90A
+	tristate "STMicroelectronics FTS1BA90A (Samsung protocol) touchscreen"
+	depends on I2C
+	help
+	  Driver for the ST FTS1BA90A touch controller of Samsung's Galaxy
+	  Tab S9+ (SM-X810), which uses Samsung's 16-byte event protocol.
+EOF
+fi
+grep -q 'stm_fts1ba90a.o' "$touch_dir/Makefile" || \
+	printf 'obj-$(CONFIG_TOUCHSCREEN_STM_FTS1BA90A) += stm_fts1ba90a.o\n' \
+		>> "$touch_dir/Makefile"
+
 # The EL721 is permanently assigned to TrustZone on the shipping X910.  This
 # driver therefore mirrors only Samsung's power/reset ABI and intentionally
 # contains no SPI transfer or image-capture path.  Matching will be provided by

@@ -506,3 +506,14 @@ Owner's speed test (`wget youtube.com`, same spot; phone 10.7 MB/s, laptop
 on again gives about the same. **Power save is not the cause.** The
 `wireless-regdb` download itself averaged about 200 KB/s. The regdb test is
 pending.
+
+## 2026-11-14: M5, a touchscreen driver from the stock module
+
+The FTS1BA90A protocol was recovered from the stock `stm_ts_fts1b90a.ko`
+(not stripped): see touchscreen.md. It is Samsung's 16-byte `sec_ts` event
+format behind the FTS5-family reset and scan commands, so neither mainline
+`stmfts` nor the FTS5 v8 series applies. New built-in driver
+`kernel/drivers/stm_fts1ba90a.c` (`st,fts1ba90a`, `CONFIG_TOUCHSCREEN_STM_FTS1BA90A=y`).
+The DTS node is enabled with the X910 GT9916 orientation flags. The build is
+clean; the X910 DTB is unchanged; the S9+ DTB keeps 581 phandles. Not yet
+tested on the tablet.

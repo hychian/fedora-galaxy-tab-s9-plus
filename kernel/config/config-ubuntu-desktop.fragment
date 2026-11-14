@@ -114,6 +114,7 @@ CONFIG_TEE=y
 # W9002 and W9007A.  Carrying them would only make it ambiguous which driver a
 # future failure came from.
 CONFIG_TOUCHSCREEN_SAMSUNG_WACOM_W90XX=y
+CONFIG_TOUCHSCREEN_STM_FTS1BA90A=y
 
 # --- CPU frequency scaling ---------------------------------------------------
 # Without this the tablet has no cpufreq at all: no /sys/.../cpufreq, no
