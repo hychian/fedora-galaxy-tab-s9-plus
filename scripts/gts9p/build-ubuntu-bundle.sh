@@ -75,7 +75,15 @@ grep -q "root=LABEL=$rootfs_label " "$tmp/release-cmdline.txt" || die "unexpecte
 
 # --- boot set -------------------------------------------------------------
 rm -rf "$out/bundle"
+# hci_qca is built in and probes before the root filesystem is mounted, so
+# the QCA6490 Bluetooth firmware rides in the vendor_boot ramdisk, as the
+# X910's WCN7850 firmware does in its release.
+mkdir -p "$tmp/vendor-overlay/usr/lib/firmware/qca"
+tar -xf "$firmware/vendor-firmware.tar" -C "$tmp/vendor-overlay/usr/lib/firmware/qca" \
+	--wildcards 'hpbtfw21.tlv' 'hpnv21*'
+chmod 0644 "$tmp/vendor-overlay/usr/lib/firmware/qca"/*
 UBUNTU_WORKDIR=$base KERNEL_OUT_DIR=$kernel_out \
+INITRAMFS_OVERLAY_DIR=$tmp/vendor-overlay \
 KERNEL_DTB=$kernel_out/sm8550-samsung-gts9pwifi.dtb \
 INITRAMFS=$tmp/initramfs.lz4 CMDLINE_FILE=$repo/configs/vendor_boot/cmdline.txt \
 BUNDLE_OUT_DIR=$out/bundle \
@@ -97,7 +105,7 @@ rm -f "$out/rootfs.img"
 cp --reflink=auto "$release/rootfs.img" "$out/rootfs.img"
 python3 -I "$repo/scripts/gts9p/patch-release-rootfs.py" \
 	--image "$out/rootfs.img" --modules "$modules" --firmware-dir "$firmware" \
-	--repo "$repo" \
+	--repo "$repo" --overlay-out "$tmp/rootfs-overlay" \
 	--provenance "{\"base\": \"ubuntu-26.04-sm-x910-v2.0.0 rootfs.img $rootfs_sha\", \"repo_commit\": \"$(git -C "$repo" rev-parse --short HEAD)\", \"boot_sha256\": \"$(sha256sum < "$out/bundle/boot.img" | cut -d' ' -f1)\"}"
 
 # --- ZIPs -----------------------------------------------------------------
@@ -112,14 +120,12 @@ python3 "$repo/scripts/make-repartition-zip.py" "$out/split-ufs-sm-x810-android$
 	--android-percent "$percent" \
 	--label "SM-X810 UFS split: $percent% Android / $((100 - percent))% Linux"
 
-# Overlay update for an installed system: the same boot set plus the
-# device-package scripts this port changes; no filesystem is rewritten.
+# Overlay update for an installed system: the boot set plus every file the
+# rootfs patch writes (modules, firmware, scripts); no filesystem is
+# rewritten.  Files the patch removes stay removed on an installed system
+# because the full image never had them.
 rm -rf "$out/overlay"
-for script in $(python3 -I -c 'import importlib.util,sys
-spec = importlib.util.spec_from_file_location("p", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-print(" ".join(m.OVERLAY_SCRIPTS))' "$repo/scripts/gts9p/patch-release-rootfs.py"); do
-	install -D -m 0755 "$repo/packaging/ubuntu-gts9u-device/$script" "$out/overlay/$script"
-done
+cp -a "$tmp/rootfs-overlay" "$out/overlay"
 rm -f "$out"/ubuntu-26.04-sm-x810-dev-update*.zip
 python3 "$repo/scripts/make-twrp-zip.py" "$out/bundle" \
 	"$out/ubuntu-26.04-sm-x810-dev-update-$(git -C "$repo" rev-parse --short HEAD).zip" \

@@ -42,8 +42,7 @@ import tempfile
 
 FW = PurePosixPath("/usr/lib/firmware")
 DSP_DIR = FW / "qcom/sm8550"
-# Device-package scripts that differ from the X910 release.  The same list
-# goes into the overlay update ZIP (build-ubuntu-bundle.sh).
+# Device-package scripts that differ from the X910 release.
 OVERLAY_SCRIPTS = (
     "usr/libexec/ubuntu-gts9u-panel-coldboot-recover",
     "usr/libexec/ubuntu-gts9u-usb-host-resume",
@@ -100,6 +99,8 @@ def main() -> None:
     ap.add_argument("--firmware-dir", type=Path, required=True,
                     help="device-info/info/firmware from collect-device-info.sh")
     ap.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[2])
+    ap.add_argument("--overlay-out", type=Path, default=None,
+                    help="also copy every written file here, for an overlay update ZIP")
     ap.add_argument("--provenance", type=json.loads, default={},
                     help="JSON object recorded in /usr/lib/gts9p-port.json")
     args = ap.parse_args()
@@ -142,6 +143,21 @@ def main() -> None:
         for name in ("cs35l45-dsp1-spk-prot.bin", "cs35l45-dsp1-spk-prot-calib.bin"):
             writes.append((vendor / name, FW / name, 0o644))
 
+        # Wi-Fi: QCA6490 = WCN6855 (ath11k).  ath11k looks in hw2.0 or hw2.1
+        # depending on the chip's revision; both get the tablet's own target
+        # firmware.  No board file yet: which of Samsung's bdwlan variants
+        # this unit needs is read from ath11k's QMI log first (M4 step 1).
+        for hw in ("hw2.0", "hw2.1"):
+            for src_name, dst_name in (("amss20.bin", "amss.bin"),
+                                       ("m3.bin", "m3.bin"),
+                                       ("regdb.bin", "regdb.bin")):
+                writes.append((vendor / "qca6490" / src_name,
+                               FW / "ath11k/WCN6855" / hw / dst_name, 0o644))
+        # Bluetooth: hci_qca picks hpnv21.b<board id> or hpnv21g.* itself.
+        for p in sorted(vendor.iterdir()):
+            if p.is_file() and p.name.startswith(("hpbtfw21", "hpnv21")):
+                writes.append((p, FW / "qca" / p.name, 0o644))
+
         for script in OVERLAY_SCRIPTS:
             writes.append((args.repo / "packaging/ubuntu-gts9u-device" / script,
                            PurePosixPath("/") / script, 0o755))
@@ -155,6 +171,19 @@ def main() -> None:
         for src, _, _ in writes:
             if not src.is_file():
                 sys.exit(f"missing input {src}")
+
+        for _, dest, _ in writes:
+            for parent in reversed(dest.parents):
+                if str(parent).startswith(str(FW) + "/") and parent not in mkdirs:
+                    mkdirs.append(parent)
+        mkdirs.sort(key=lambda d: len(d.parts))
+
+        if args.overlay_out:
+            for src, dest, mode in writes:
+                target = args.overlay_out / dest.relative_to("/")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(src.read_bytes())
+                target.chmod(mode)
 
         cmds = [f"rm {p}" for p in removes]
         cmds += [f"mkdir {d}" for d in mkdirs]
