@@ -256,3 +256,31 @@ Observed by the owner:
   port ships a curated set of 63 modules and `hid-apple` is not among them,
   on the X910 release too. Confirmation from dmesg is pending.
 - Touch, Wi-Fi and Bluetooth do not work, as expected.
+
+## 2026-11-13: M3 run 1 follow-up, journal analysis
+
+Source: the owner's `journalctl -b` capture plus the persistent journal,
+copied in TWRP from a read-only `noload` mount of `linuxroot` (kept on the
+owner's PC, not in the repository).
+
+- **Devices plugged in before boot were lost: explained.**
+  `ubuntu-gts9u-panel-coldboot-recover` ran its platform cycle at 20.8 s.
+  On resume (27.9 s): `xhci-hcd xhci-hcd.2.auto: WARNING: Host System
+  Error`, then the GenesysLogic hub, mouse and keyboard all failed with
+  `-108`. They came back only on a physical replug (42.7 s). The script
+  already calls `ubuntu-gts9u-usb-host-resume`, which was never ported.
+  It is now ported from the postmarketOS helper: it bounces the DWC3 role
+  switch only when the role is `host`. The panel itself recovered as
+  expected (`00 00 00` at 2.2 s, then `80 00 05`).
+- **Apple Magic Keyboard**: no `05ac` device appears anywhere in the
+  journal. The most likely explanation is that it was plugged in while the
+  host was dead after the cycle. hid-generic would drive its basic keys
+  without `hid-apple`, so no kernel change was made. Retest after the fix.
+- **Crash when choosing dark mode in gnome-initial-setup**: that boot's
+  journal stops at 574 s, about 5 s after the setup session closed and the
+  user session started. There is no kernel message, no orderly shutdown,
+  and pstore is empty on the next boot. That is a hard hang or reset with
+  no evidence left, similar to unexplained X910 resets in the Ultra log.
+  It has not recurred, and is not diagnosed.
+- First-boot display oddity (logo shown only after a Power press): not
+  seen again on later boots.
