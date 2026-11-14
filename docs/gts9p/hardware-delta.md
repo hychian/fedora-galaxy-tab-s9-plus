@@ -79,3 +79,14 @@ Stock `sec-battery` reports a full capacity of 9800 mAh on both units, and
 4400 mV float on the S9+. The S9+ fuel gauge `battery_type` is
 `0x1130 0x4a59`: 4400 mV, Q-max `0x4a59`. The `simple-battery` node takes the
 4400 mV float voltage.
+
+## Notes for later cleanup (both boards)
+
+- **`display_avdd` on TLMM GPIO202.** In the stock X810 *and* X910 trees,
+  GPIO202 is `ldo_en` of the a96t396 grip sensor. The panel's 5.5 V AVDD is
+  `display_gpio_regulator@1` (`display_panel_avdd`), driven by **PM8550
+  GPIO11** and left on by the bootloader (`regulator-boot-on`). The X910
+  DTS's `display_avdd` therefore switches the grip-sensor LDO. That is
+  harmless, and the X910 display works with it because the real AVDD is
+  already on. Correcting it changes the X910 DTB, which ABL is sensitive to,
+  so this is recorded rather than changed.
