@@ -50,10 +50,15 @@ Split `userdata` with the S9+ variant of the split ZIP, then install the
 rootfs to `linuxroot`. Validate the boot, ssh over USB, the ext4 root and the
 Dualboot switch back to One UI.
 
+Status: M2 passed (runs 1 and 2). The M3 build exists: the X910 v2.0.0
+rootfs patched for the S9+ plus S9+ installers (install.md). It has not
+been installed yet. Until Galaxy Companion has an S9+ profile, the switch
+back is a TWRP boot-set flash.
+
 ### M4: display and Wi-Fi
 
-- The AMSA24VU05 panel from `GTS9P_ANA38407_AMSA24VU05.dat` (modes, DSC,
-  init and off sequences). Brightness uses the same 11-bit DCS 0x51.
+- The AMSA24VU05 panel: **works** after the cold-boot platform cycle
+  (diagnostic run 2). Brightness control is still to be checked under Ubuntu.
 - Wi-Fi/BT: `qcom,wcn6855-pmu`, ath11k (WCN6855 hw2.1), hci_qca
   `qcom,wcn6855-bt`. Firmware is staged from the tablet's own vendor files.
 

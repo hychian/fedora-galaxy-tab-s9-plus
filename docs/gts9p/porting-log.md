@@ -198,3 +198,40 @@ either the same as run 1 or a clean probe.
   charger is a laptop port without PPS. sm5714 charges at 5 V / 1.5 A.
 - ABL quirks also present: `Kernel image misaligned`, `x1-x3 nonzero`, and the
   `uh-heap`/`uh-guest` reservation overlap.
+
+## 2026-11-13: M3 development build
+
+Read from the tablet in TWRP (GPT and properties only, nothing written):
+
+- `ro.product.device=gts9p`, `ro.boot.em.model=SM-X810`.
+- GPT: disk GUID `98101B32-BBE2-4BF2-A06E-2BB33D000C20`, Samsung's fixed
+  value, the same as the X910. `userdata` (34) runs from sector **3568128**
+  (X910: 3626496) to 124755958, 462.3 GiB. Entry 35 does not exist yet.
+- vbmeta: AVB flags `00000002`, read-only to TWRP. TWRP has `sgdisk`,
+  `make_f2fs`, `e2fsck`, `resize2fs` and `tune2fs`, but no `blkid`. The
+  installer's label check falls back to `tune2fs`.
+- Copied the tablet's GPU firmware from a read-only mount of `vendor` into
+  `device-info/info/firmware/vendor-gpu-firmware.tar`. Its `a740_zap.mdt` and
+  `.b02` differ from both the X910 release and One UI 8. The zap shader is
+  signed per build, so the tablet's own copy is used.
+
+Firmware comparison (tablet against the X910 release rootfs):
+`cs35l45-dsp1-spk-prot.wmfw`, `stm32_gts9family.bin`, `a740_sqe.fw` and
+`gmu_gen70200.bin` are identical. `cs35l45-dsp1-spk-prot{.bin,-calib.bin}`
+and the zap shader differ. The whole ADSP/CDSP set differs (51 against 52
+ADSP segments).
+
+Build (`build-ubuntu-bundle.sh`): the kernel is rebuilt with modules (63
+`.ko`, the same file list as the release, signed with this build's key). The
+X910 DTB is still byte-identical to the release. The rebuilt `init_boot`
+payload equals the release's; only the avbtool release string in the AVB
+metadata differs (1.4.0 against 1.3.0). The rootfs patch wrote 161 files and
+removed 77 X910 DSP files, with read-back and `e2fsck -fn` clean.
+
+Checked for safety on the S9+:
+- `gts9u-upgrade` only runs by hand.
+- Galaxy Companion matches profiles on `samsung,gts9uwifi`, so the S9+ gets
+  the generic profile with no updater.
+- The pogo firmware updater needs a bound STM32 controller, which the S9+
+  DTS disables, and its firmware file is identical anyway.
+- `efs` is only mounted read-only with `noload`.
