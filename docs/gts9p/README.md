@@ -22,9 +22,10 @@ Scripts specific to this board live in `scripts/gts9p/`.
 | Stock firmware analysed | done: `X810XXS6EZI2`, see hardware-delta.md |
 | Hardware differences identified | done: panel, touchscreen, Wi-Fi/BT family, battery data, cameras |
 | Device facts from the owner's tablet | done: board-id 04, panel rev E |
-| TWRP + disabled vbmeta | prepared (Odin tars), not flashed |
+| TWRP + disabled vbmeta | flashed, TWRP works with touch and ADB |
 | Board DTS | first version built (gts9pwifi.dtb) |
-| First boot on S9+ | diagnostic bundle built, **waiting for the owner's test** |
+| First boot on S9+ | run 1: ABL accepts the boot set, USB shell, UFS and DRM probe; **panel black** (see porting-log) |
+| Panel cold-boot recovery | **waiting for the owner's test** |
 
 Nothing on this board is marked working until it has been observed on the
 physical tablet, following the rule in `AGENTS.md`.

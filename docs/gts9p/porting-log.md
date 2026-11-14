@@ -103,3 +103,51 @@ The init parses under the arm64 busybox ash (qemu-user), and every applet
 it uses is present.
 
 Not yet tested on the tablet.
+
+## 2026-11-13: run 1 of the RAM-only diagnostic on the owner's tablet
+
+Flashed by the owner: TWRP + empty vbmeta (Heimdall, one session), then the
+diagnostic set via `twrp-boot-set.sh` after a verified backup of the One UI
+boot set. Outcome reported by the owner plus `report.txt` read over telnet.
+
+Measured:
+
+- **ABL accepts the mainline boot set** on the X810: the appended
+  `gts9pwifi` DTB, the v4 header and legacy-LZ4 init_boot. ABL appends
+  `msm_drm.dsi_display0=GTS9P_ANA38407_AMSA24VU05:` and `lcd_id=800005`.
+- **USB gadget works**: bound to `a600000.usb`. The host saw both the NCM
+  interface and the serial port, and telnet to 172.16.42.1 worked. That
+  proves dwc3, the eUSB2 PHY and the `ptn3222` repeater (10-004f).
+- **UFS enumerates**: every LUN and partition label is the same as the
+  collected PIT. Nothing was mounted.
+- **DRM**: `card1-DSI-1: connected 2800x1752`, backlight `ae94000.dsi.0`.
+  **The panel stayed completely black.**
+  `panel-samsung-ana38407: failed to read panel cell id: 0`, followed by
+  `dpu_encoder_frame_done_timeout ... enc35 frame done timeout`.
+- Probed: sm5714 fuel gauge and USB-PD, sm5440, 4× cs35l45, ps5169, Wacom
+  W90xx (`Wacom EMR Digitizer`), pwrkey/resin, gpio-keys, vibrator.
+- Expected in a RAM-only boot: no `qcom/sm8550/adsp.mdt` (sound deferred),
+  and no `regulatory.db`.
+- `uh-heap@b0200000` and `uh-guest@b1000000` failed to reserve. ABL inserts
+  its own `uh_heap`/`uh_guest` carveouts at boot, and those overlap ours. The
+  memory stays reserved either way; to be compared with the X910 log.
+- `cpu7: Voltage update failed freq=3360000`: to be compared with the X910.
+- `hi1337-gts9u 5-0021` front camera: `-EBUSY` powering the module. Cameras
+  are out of scope for now.
+
+Hypothesis for the black panel (not yet proven): it is the cold-boot DDIC
+lock-up that the X910 shows. There the ANA38407 reads id `00 00 00` after
+Samsung's hand-off and recovers only after a `pm_test=platform`
+suspend/resume (`ubuntu-gts9u-panel-coldboot-recover`). The run-1 report
+filtered dmesg on error keywords, so it does not show the `ana38407 panel id`
+line. A cell-id read returning 0 bytes is consistent with an unresponsive
+DDIC. Separately, the DSC parameters the driver derives for 1400×73 slices
+were checked against the stock PPS in `GTS9P_ANA38407_AMSA24VU05.dat` and
+match field for field (scale decrement 19, nfl_bpg 342, slice_bpg 136, final
+offset 4304).
+
+Changed after run 1, to take effect in the next diagnostic build: the report
+always lists the panel/DSI/DPU lines, and the init writes
+`/diag/panel-recover.sh` (the X910's platform cycle, by hand).
+
+Not tested yet: the recovery cycle on the S9+.

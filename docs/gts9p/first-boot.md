@@ -84,3 +84,20 @@ evidence for every boot problem.
 | Linux text, then a reset after a few seconds | SoC firmware fault (on the X910: carveouts, NoC error) | last_kmsg + kernel log |
 | Black or logo screen, but USB network appears | boots; display needs work | read report.txt over telnet |
 | `gts9p-diag:` lines on screen and USB works | M2 passed | M3 (Ubuntu install) |
+
+## Run 1 (2026-11-13) and the panel follow-up
+
+Run 1 matched the third row: black screen, working USB network. Details are
+in porting-log.md. The follow-up test is a platform suspend cycle, run from
+the USB shell, because that is what revives the X910 panel after a cold boot:
+
+```sh
+dmesg | grep -iE 'ana38407|dsi|dpu'
+echo 0 > /sys/module/suspend/parameters/pm_test_delay
+echo platform > /sys/power/pm_test
+echo mem > /sys/power/state
+echo none > /sys/power/pm_test
+dmesg | grep -i 'ana38407 panel id'
+```
+
+Bundles built after run 1 carry this as `/diag/panel-recover.sh`.

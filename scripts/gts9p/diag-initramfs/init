@@ -124,10 +124,29 @@ sleep 5
 	done
 	echo "=== deferred probes"
 	cat /sys/kernel/debug/devices_deferred 2>/dev/null
+	echo "=== panel (always listed: the id line carries no error keyword)"
+	dmesg | grep -iE 'ana38407|dsi|dpu' | tail -n 40
 	echo "=== kernel errors and warnings"
 	dmesg | grep -iE 'error|fail|timeout|unable|denied|-110|-517' | tail -n 80
 } >> /diag/report.txt 2>&1
 dmesg > /diag/dmesg.txt
+
+# The Ultra's ANA38407 is unreachable after Samsung's cold-boot hand-off
+# (DCS id 00 00 00, black OLED); only a pm_test=platform suspend/resume
+# restores it.  Offer the same cycle here, run by hand from the USB shell.
+# It touches no storage; the gadget may re-enumerate while it runs.
+cat > /diag/panel-recover.sh <<'EOS'
+#!/bin/sh
+echo "before: $(dmesg | grep -i 'ana38407 panel id' | tail -1)"
+echo 0 > /sys/module/suspend/parameters/pm_test_delay 2>/dev/null
+echo platform > /sys/power/pm_test
+echo mem > /sys/power/state; rc=$?
+echo none > /sys/power/pm_test
+echo "suspend returned $rc"
+echo "after:  $(dmesg | grep -i 'ana38407 panel id' | tail -1)"
+dmesg > /diag/dmesg-after-recover.txt
+EOS
+chmod 755 /diag/panel-recover.sh
 
 log "report ready: /diag/report.txt and /diag/dmesg.txt"
 log "the tablet stays in this state; hold Power + Volume Down to restart"
