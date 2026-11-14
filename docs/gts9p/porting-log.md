@@ -598,3 +598,11 @@ Owner (update `e4487b7`):
   set` worked because installing the package had reloaded it.
   `gts9p-wifi-regdom` now runs `iw reg reload` first. The driver did set
   per-phy hints itself (`init=DRIVER alpha2=US`).
+
+Owner (update `205e2cd`): `iw reg get` now shows `global country US: DFS-FCC`.
+The `wget` test gives about 1.5 MB/s, a slight improvement, so the
+reference calibration remains the limit. Speakers: `speaker-test -c 2` plays
+Front Left and Front Right on the correct sides, both speakers per side.
+The earlier "weird" sound did not recur. There was one burst of static on
+the first sound after boot, and loud music sounded a little thin or hollow
+once. Expected without Samsung's tuning and protection DSP; no change made.
