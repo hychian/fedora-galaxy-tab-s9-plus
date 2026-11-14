@@ -36,3 +36,36 @@ Prepared, not flashed: `twrp-gts9p-V2.tar` and `vbmeta-disabled-gts9p.tar`
 
 Blocked on the tablet: board revision, live FDT and installed firmware
 versions, via `scripts/gts9p/collect-device-info.sh`.
+
+## 2026-11-13: facts from the owner's tablet (One UI 7, X810XXS5CYG1)
+
+Collected with `scripts/gts9p/collect-device-info.sh`. The private backup of
+efs/sec_efs/persist/param/modemst/fsg/steady/vbmeta and the boot set is kept
+by the owner, hashed (14 images) and readable only by the owner.
+
+Measured:
+
+- `/proc/device-tree/model`: `Samsung GTS9PWIFI PROJECT (board-id,04)`,
+  `qcom,board-id = <0x10008 0x4>`. ABL: `FindBestMatch GetBoardRev = 6`.
+  The `gts9pwifi` DTS already declares `0x04`.
+- `qcom,msm-id` matches the DTS.
+- Partitions: boot sda21, init_boot sda22, vendor_boot sda24, dtbo sda30
+  and userdata sda34 (496 GB), with the sizes the installer expects. vbmeta is
+  sde15 and read-only to the kernel, as on the X910.
+- Panel: XBL `lcd_id 0x800005` (revision E; the X910 unit is D). The panel
+  data's `DtoZ` branches apply. The driver now expects `80 00 05` for this
+  variant.
+- Touch: `fts_touch 59-0049`, vendor `STM_fts1ba90`, module
+  `ST27001600L1`, firmware v0x0016. A `gt9916` client is also instantiated
+  at 0x5d on the same bus (stock overlay leftover).
+- Wi-Fi: PCI `17cb:1103`, subsystem `17cb:0108` (QCA6490 = WCN6855
+  family), confirming the ath11k route.
+- ABL accepts a modified, unsigned `init_boot` on this unlocked tablet
+  (`AUTHENTICATE fail but allow Init_boot binary`).
+- Anti-rollback: `[AR] vbmeta, RpVerOnFuse = 5`. The downloaded One UI 8
+  firmware is binary revision 6, and flashing it would raise the fuse
+  permanently. It stays analysis-only.
+- The live FDT matches the One UI 8 stock analysis for every property used
+  so far. ABL adds `kaslr`, `uh_heap` and `uh_guest` (`0x3600000`) carveouts
+  at boot. The DTS reserves the X910's larger `uh_guest` (`0x3a00000`), which
+  covers it.

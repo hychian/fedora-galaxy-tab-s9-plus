@@ -49,8 +49,6 @@
 #define ANA38407_FOD_WATCHDOG_MS	15000
 #define ANA38407_FOD_SETTLE_MS		35
 
-/* Revision D, as read back by the bootloader (lcd_id=0x800004). */
-static const u8 ana38407_expected_id[3] = { 0x80, 0x00, 0x04 };
 
 /*
  * On a cold boot the DDIC answers 00:00:00 and emits black, even though the
@@ -78,6 +76,8 @@ struct ana38407_desc {
 	u16 slice_height;
 	/* AMSA46AS02 TSP_SYNC_SETTING also writes 0x15 at B9 offset 0x0e. */
 	bool tsp_sync_b9_0e;
+	/* DA/DB/DC as the bootloader reads them (cmdline lcd_id). */
+	u8 expected_id[3];
 };
 
 struct ana38407 {
@@ -539,12 +539,12 @@ static int ana38407_prepare(struct drm_panel *panel)
 	}
 	ctx->prepared = true;
 
-	if (memcmp(ctx->id, ana38407_expected_id, sizeof(ctx->id)))
+	if (memcmp(ctx->id, ctx->desc->expected_id, sizeof(ctx->id)))
 		dev_warn(&ctx->dsi->dev,
 			 "panel id %02x %02x %02x, expected %02x %02x %02x: the panel will stay dark until a suspend/resume re-initialises the DSI host\n",
 			 ctx->id[0], ctx->id[1], ctx->id[2],
-			 ana38407_expected_id[0], ana38407_expected_id[1],
-			 ana38407_expected_id[2]);
+			 ctx->desc->expected_id[0], ctx->desc->expected_id[1],
+			 ctx->desc->expected_id[2]);
 
 out_unlock:
 	mutex_unlock(&ctx->lock);
@@ -638,6 +638,8 @@ static const struct ana38407_desc amsa46as02_desc = {
 	.slice_width = 1480,
 	.slice_height = 77,
 	.tsp_sync_b9_0e = true,
+	/* Revision D, as read back by the bootloader (lcd_id=0x800004). */
+	.expected_id = { 0x80, 0x00, 0x04 },
 };
 
 static const struct ana38407_desc amsa24vu05_desc = {
@@ -651,6 +653,11 @@ static const struct ana38407_desc amsa24vu05_desc = {
 	.slice_width = 1400,
 	.slice_height = 73,
 	.tsp_sync_b9_0e = false,
+	/*
+	 * Revision E on the owner's X810 (XBL: lcd_id 0x800005).  The panel
+	 * data's "REVISION DtoZ" branches are the ones this driver sends.
+	 */
+	.expected_id = { 0x80, 0x00, 0x05 },
 };
 
 static int ana38407_get_modes(struct drm_panel *panel,
