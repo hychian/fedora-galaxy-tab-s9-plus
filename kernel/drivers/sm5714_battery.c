@@ -148,6 +148,8 @@ static struct sm5714_battery *sm5714_primary;
 
 bool sm5714_battery_charge_allowed(void);
 
+#define SM5714_CHARGE_END_MIN	20
+
 /*
  * For the SM5440 direct charger: may the pack take charge right now, given
  * the user's charge limit?
@@ -445,6 +447,28 @@ static int sm5714_configure_charging(struct sm5714_battery *sm)
 		 * for 50 C.
 		 */
 		fast_ma = min(fast_ma, 2100U);
+	}
+
+	/*
+	 * Sources re-announce their contract (1700 then 1660 mA at 9 V on the
+	 * S9+'s 15 W adapter) without anything changing for the charger.  The
+	 * sequence below briefly drops the input limit to 500 mA, which at 9 V
+	 * cannot carry the tablet, so redoing it needlessly made the desktop
+	 * indicator blink.  Skip it when the hardware already holds exactly
+	 * these settings with Q4 closed.
+	 */
+	{
+		int cntl1 = i2c_smbus_read_byte_data(sm->chg, SM5714_CHG_REG_CNTL1);
+		int vbus = i2c_smbus_read_byte_data(sm->chg, SM5714_CHG_REG_VBUSCNTL);
+		int fast = i2c_smbus_read_byte_data(sm->chg, SM5714_CHG_REG_CHGCNTL2);
+
+		if (cntl1 >= 0 && vbus >= 0 && fast >= 0 &&
+		    (cntl1 & SM5714_CHG_CNTL1_ENQ4FET) &&
+		    (vbus & 0x7f) == sm5714_input_current_reg(input_ma) &&
+		    fast == sm5714_fast_current_reg(fast_ma)) {
+			ret = 0;
+			goto out_unlock;
+		}
 	}
 
 	/*
@@ -1040,14 +1064,19 @@ static int sm5714_bat_set_property(struct power_supply *psy,
 
 	switch (psp) {
 	case POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD:
-		if (v < 0 || v > 100)
+		/* Resuming needs a start below the end (end 100 = no limit). */
+		if (v < 0 || v > 99 ||
+		    (READ_ONCE(sm->charge_end) < 100 && v >= READ_ONCE(sm->charge_end)))
 			return -EINVAL;
 		WRITE_ONCE(sm->charge_start, v);
 		break;
 	case POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD:
-		/* Below 50 % the tablet would idle half-empty on its charger. */
-		if (v < 50 || v > 100)
+		/* A floor keeps a typo from parking the tablet nearly empty. */
+		if (v < SM5714_CHARGE_END_MIN || v > 100)
 			return -EINVAL;
+		/* Keep start below end, as UPower expects of the pair. */
+		if (v < 100 && READ_ONCE(sm->charge_start) >= v)
+			WRITE_ONCE(sm->charge_start, v - 1);
 		WRITE_ONCE(sm->charge_end, v);
 		if (v == 100)
 			sm5714_release_limit(sm);

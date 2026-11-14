@@ -666,3 +666,23 @@ parameter `sm5440_direct.fast_charge` (default on), writable at runtime under
 adapter is treated like fixed PD. With the owner's current adapter it makes
 no difference: it has no PPS, and 9 V/15 W fixed PD is already its
 maximum. A GNOME/app toggle can use this file.
+
+Owner (update `bdf7500`): the long blink is gone. A short (under 0.5 s)
+infrequent blink remains on the 15 W adapter, and none on the laptop
+charger. GNOME Settings shows no charge-limit option (left for a Galaxy
+Companion S9+ profile). The limit could not be tested: the 50 % floor I had
+put on the end threshold rejected the 47 % the owner tried (`Invalid
+argument`), while my instructions had suggested a value just above the
+current level (44 %). My error.
+
+Fixes:
+- End threshold floor lowered to 20 %. A start at or above the end is
+  rejected, and setting an end below the current start moves the start to
+  end - 1.
+- `sm5714_configure_charging` no longer redoes its sequence when
+  ENQ4FET is closed and VBUSCNTL (7-bit field) and CHGCNTL2 already hold
+  the computed values. The sequence drops the input limit to 500 mA for a
+  moment, which at 9 V cannot carry the tablet. The 15 W adapter
+  re-announces its contract (1700/1660 mA) without any change for the
+  charger, which explains the remaining short blinks there and their
+  absence on the laptop charger.
