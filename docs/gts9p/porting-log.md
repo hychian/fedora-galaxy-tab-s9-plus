@@ -606,3 +606,30 @@ Front Left and Front Right on the correct sides, both speakers per side.
 The earlier "weird" sound did not recur. There was one burst of static on
 the first sound after boot, and loud music sounded a little thin or hollow
 once. Expected without Samsung's tuning and protection DSP; no change made.
+
+## 2026-11-14: M6, battery and charging review (offline)
+
+Stock values (live FDT of the owner's X810, against the X910 stock
+overlay):
+
+| | X810 | X910 |
+|---|---|---|
+| `chg_float_voltage` | 0x1130 = **4400 mV** | 0x1158 = 4440 mV |
+| `max_charging_current` / `max_input_current` | 3150 / 3000 mA | 3150 / 3000 mA |
+| direct-charge steps (vfloat / iout) | one: 4400 mV / 8400 mA | three: 4250/4420/4440 mV, 9000/8200/4000 mA |
+
+What the port does, from the driver source:
+- `sm5714_battery.c` changes only cable-dependent current limits (SDP
+  500 mA, CDP 1.5 A, DCP up to 2.1 A input / 2.8 A fast). It never
+  writes a voltage, PD/PPS or thermal setting, so the float voltage stays
+  as the X810's own bootloader programs it (4400 mV). Its only fuel-gauge
+  write is the SRAM read address, so the gauge keeps the S9+ battery model.
+- `sm5440_direct.c` regulates the pack at a fixed **4400 mV**
+  (`SM5440_VBATREG_MV`), only between 5 % and 90 % capacity, at about
+  2.2 A input, and stops on die temperature, pack temperature or capacity.
+  4400 mV is the X810's own limit, so no change is needed.
+- `simple-battery`: 9800 mAh (the stock full capacity), 4400 mV.
+
+Conclusion: no Ultra-specific charging value reaches the S9+ battery.
+Remaining: observe real charging on the tablet (capacity readout, status,
+current, and the direct-charge path with a PPS adapter).
