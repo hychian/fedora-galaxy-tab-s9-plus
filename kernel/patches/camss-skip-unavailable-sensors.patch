@@ -1,0 +1,23 @@
+--- a/drivers/media/platform/qcom/camss/camss.c
++++ b/drivers/media/platform/qcom/camss/camss.c
+@@ -4798,6 +4798,20 @@
+ 
+ 	fwnode_graph_for_each_endpoint(fwnode, ep) {
+ 		struct camss_async_subdev *csd;
++		struct fwnode_handle *remote;
++		bool available;
++
++		/*
++		 * A board may describe a CSIPHY port whose sensor it does not
++		 * fit (Galaxy Tab S9+: no front ultra-wide) and disable that
++		 * sensor node.  Waiting for it would keep the notifier from
++		 * completing, so no sensor at all would be linked.
++		 */
++		remote = fwnode_graph_get_remote_port_parent(ep);
++		available = remote && fwnode_device_is_available(remote);
++		fwnode_handle_put(remote);
++		if (!available)
++			continue;
+ 
+ 		csd = v4l2_async_nf_add_fwnode_remote(&camss->notifier, ep,
+ 						      typeof(*csd));

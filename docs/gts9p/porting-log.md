@@ -724,3 +724,38 @@ Changes:
 - The camera relays skip source 0 (front ultra-wide) on `samsung,gts9pwifi`.
   Their service now requires `/dev/video21` instead of `/dev/video20`, which
   exists on both boards.
+
+## 2026-11-14: cameras, first test: all black
+
+Owner (update `3997a7d`): GNOME Camera and Firefox list three cameras, all
+black. `/dev/gts9u-camera/{front-main,rear-main,rear-ultrawide}` point to
+video21-23.
+
+Journal:
+- `hi1337-gts9u 1-0021: rear-main model=0x1337 vendor=0x2000`: the rear
+  main sensor answers.
+- `hi1337-gts9u 3-0020: identity reads failed: model=-6 vendor=-6`: the
+  front sensor does not ACK at 0x20. The CCI1 master-1 pins (GPIO208/209,
+  `aon_cci`), MCLK4, reset 117, enable 17 and supplies all match stock.
+  The probe runs at 4.05 s, long before the ADSP claims the shared DMIC
+  pad, so that is not the cause. Leading hypothesis: the other HI1337
+  strap address.
+- `non endpoint node is used (.../port@5/unused-endpoint)` with a trace
+  from `camss_parse_ports`: the rename did not hide the endpoint, because
+  the disabled front ultra-wide still references it.
+- `ubuntu-gts9u-camera-relays.service` failed in a loop. Its ExecStartPost
+  `ubuntu-gts9u-camera-udev-refresh` exits 1 when `/dev/video20` is
+  missing, so the relays were killed at every start.
+
+Fixes:
+- `camss-skip-unavailable-sensors.patch`: `camss_parse_ports` skips
+  endpoints whose remote device is disabled. The DTS rename is reverted
+  (endpoint and phandle as before, no dtc warning).
+- `ubuntu-gts9u-camera-udev-refresh` skips absent video nodes.
+- `hi1337-gts9u`: if neither identity read ACKs at 0x20 or 0x21, it tries
+  the other strap once and logs `answered at 0x.., not the DT's 0x..`.
+  A no-op on the X910, whose sensors answer at the first try.
+
+Known limitation of this round: if the front answers at neither address,
+camss still waits for it and the rear cameras stay black. The next round
+would then disable the front.

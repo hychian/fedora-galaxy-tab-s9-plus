@@ -6,7 +6,9 @@ set -eu
 # Chrome and sandbox rules cache the final capture capability.
 sleep 2
 for node in 20 21 22 23; do
-	[ -e "/sys/class/video4linux/video$node" ] || exit 1
+	# Boards differ in camera count: the Galaxy Tab S9+ has no front
+	# ultra-wide (video20).  A missing node must not fail the relay service.
+	[ -e "/sys/class/video4linux/video$node" ] || continue
 	udevadm trigger --action=change "/sys/class/video4linux/video$node"
 done
 udevadm settle

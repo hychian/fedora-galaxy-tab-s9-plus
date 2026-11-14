@@ -249,6 +249,10 @@ apply_unless 'PTN3222_MAX_INIT_CELLS' \
 apply_unless 'pwrseq_qcom_wcn_program_wlan_pdc' \
 	drivers/power/sequencing/pwrseq-qcom-wcn.c \
 	wcn7850-pwrseq-cold-reset-aop.patch
+# Galaxy Tab S9+: camss must not wait for a disabled sensor (no front UW).
+apply_unless 'Galaxy Tab S9+: no front ultra-wide' \
+	drivers/media/platform/qcom/camss/camss.c \
+	camss-skip-unavailable-sensors.patch
 # Galaxy Tab S9+ (QCA6490, WCN6855 family): the same cold WLAN_EN start.
 apply_unless 'Galaxy Tab S9+ (QCA6490)' \
 	drivers/power/sequencing/pwrseq-qcom-wcn.c \

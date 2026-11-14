@@ -50,6 +50,7 @@ OVERLAY_SCRIPTS = (
     "usr/libexec/gts9p-wlan-samsung-dump",
     "usr/libexec/gts9p-wifi-regdom",
     "usr/libexec/ubuntu-gts9u-camera-relays",
+    "usr/libexec/ubuntu-gts9u-camera-udev-refresh",
 )
 # Non-executable device-package files the S9+ adds.
 OVERLAY_FILES = (

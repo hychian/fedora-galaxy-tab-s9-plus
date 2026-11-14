@@ -831,14 +831,12 @@
 
 		port@5 {
 			/*
-			 * The X810 has no front ultra-wide (stock cam-sensor8).  camss
-			 * waits for every graph endpoint before it links any sensor,
-			 * so a live endpoint here would leave all three real cameras
-			 * unusable.  Renamed rather than deleted: of_graph only walks
-			 * children called "endpoint", and keeping the node keeps its
-			 * phandle, so no other phandle is renumbered (ABL).
+			 * The X810 has no front ultra-wide (stock cam-sensor8).  Its
+			 * sensor node is disabled, and camss skips endpoints whose
+			 * sensor is unavailable (camss-skip-unavailable-sensors.patch).
+			 * The endpoint stays so that no phandle is renumbered (ABL).
 			 */
-			csiphy5_hi1337_front_uw_ep: unused-endpoint {
+			csiphy5_hi1337_front_uw_ep: endpoint {
 				clock-lanes = <4>;
 				data-lanes = <0 1 2 3>;
 				remote-endpoint = <&hi1337_front_uw_ep>;
