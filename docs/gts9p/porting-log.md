@@ -467,3 +467,35 @@ plus a one-entry board-2.bin wrapping bdwlang.elf under this unit's name,
 so the default path's reference board-2.bin cannot shadow it). It rebinds
 ath11k, saves the first devcoredump and its printable crash strings, and
 restores the default set. Nothing persists past a reboot.
+
+## 2026-11-13: M4 step 6, the HSP.2.0 crash dump
+
+Captured with `gts9p-wlan-samsung-dump` (16.6 MB devcoredump, kept on the
+owner's PC). HSP.2.0 + `bdwlang.elf` booted, `wlp1s0` appeared, and 1.0 s
+later came `firmware crashed: MHI_CB_EE_RDDM`. The dump's only dynamic
+crash record, repeated in several buffers:
+
+    ExIPC: Exception recieved tid=1a inst=17be7d0 cause=7003
+
+That is a QuRT exception in firmware thread 0x1a at 0x17be7d0. As read
+from memory of the Hexagon architecture, not checked against a manual:
+cause class 0x70 is a data TLB miss. No log text precedes it in the dump,
+and the firmware has no symbols, so the faulting module cannot be named. A
+fix would be guesswork (candidates: a target-memory request that ath11k
+answers differently from cnss2, or a WMI feature that HSP.2.0 does not
+support). **Parked**: per the owner, the port moves on. To retry later:
+`CONFIG_ATH11K_DEBUG` with QMI/WMI tracing to see the memory requests and
+the last command before the fault.
+
+Working state kept: linux-firmware HSP.1.1 with upstream `board-2.bin`.
+Owner's measurement next to the router, 5 GHz: `CHAN 40, RATE 270
+Mbit/s, SIGNAL 40`, with downloads at about 1 MB/s.
+
+Two cheaper suspects for the throughput gap (270 Mbit/s link, about 8
+Mbit/s real), both measured in the image:
+- NetworkManager sets `wifi.powersave = 3` (`default-wifi-powersave-on.conf`).
+  ath11k on WCN6855 is widely reported to be slow with power save on.
+- No `regulatory.db`. `wireless-regdb` is not installed and every boot logs
+  `cfg80211: failed to load regulatory.db`, so cfg80211 stays on the world
+  domain. The X910 release has the same gap, although its initramfs hook
+  expects the file.
