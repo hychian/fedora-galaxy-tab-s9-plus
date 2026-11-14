@@ -99,6 +99,9 @@ def main() -> None:
     ap.add_argument("--firmware-dir", type=Path, required=True,
                     help="device-info/info/firmware from collect-device-info.sh")
     ap.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[2])
+    ap.add_argument("--wlan-firmware", type=Path, default=None,
+                    help="directory with amss.bin/m3.bin/regdb.bin for ath11k "
+                    "(fetch-wcn6855-firmware.sh); default: the tablet's own")
     ap.add_argument("--overlay-out", type=Path, default=None,
                     help="also copy every written file here, for an overlay update ZIP")
     ap.add_argument("--provenance", type=json.loads, default={},
@@ -152,13 +155,25 @@ def main() -> None:
         # "bdwlang.elf" for an unprogrammed board id, and soc 0x....12xx is
         # the GF part (hci_qca chose hpnv21g.bin for the same chip), so the
         # stock choice is bdwlang.elf.  ath11k takes an ELF BDF as board.bin.
+        #
+        # Target firmware: linux-firmware's WLAN.HSP.1.1 (--wlan-firmware),
+        # because the tablet's Android WLAN.HSP.2.0 crash-looped under
+        # ath11k (M4 step 2).  The calibration stays Samsung's own.
+        if args.wlan_firmware:
+            target = [(args.wlan_firmware / n, n)
+                      for n in ("amss.bin", "m3.bin", "regdb.bin")]
+        else:
+            target = [(vendor / "qca6490" / s, d) for s, d in
+                      (("amss20.bin", "amss.bin"), ("m3.bin", "m3.bin"),
+                       ("regdb.bin", "regdb.bin"))]
+        target.append((vendor / "qca6490" / "bdwlang.elf", "board.bin"))
+        if args.wlan_firmware:
+            # linux-firmware's licence notice travels with its files.
+            writes.append((args.wlan_firmware / "Notice.txt",
+                           FW / "ath11k/WCN6855/hw2.0/Notice.txt", 0o644))
         for hw in ("hw2.0", "hw2.1"):
-            for src_name, dst_name in (("amss20.bin", "amss.bin"),
-                                       ("m3.bin", "m3.bin"),
-                                       ("regdb.bin", "regdb.bin"),
-                                       ("bdwlang.elf", "board.bin")):
-                writes.append((vendor / "qca6490" / src_name,
-                               FW / "ath11k/WCN6855" / hw / dst_name, 0o644))
+            for src, dst_name in target:
+                writes.append((src, FW / "ath11k/WCN6855" / hw / dst_name, 0o644))
         # Bluetooth: hci_qca picks hpnv21.b<board id> or hpnv21g.* itself.
         for p in sorted(vendor.iterdir()):
             if p.is_file() and p.name.startswith(("hpbtfw21", "hpnv21")):

@@ -1,0 +1,39 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+#
+# Fetch the linux-firmware ath11k WCN6855 hw2.0 target firmware at a pinned
+# tag and verify it.  hw2.1 (the Galaxy Tab S9+ QCA6490) uses the same files
+# upstream (linux-firmware WHENCE links hw2.1 -> hw2.0).
+#
+# Why not the tablet's own: its Android target firmware (WLAN.HSP.2.0.c11)
+# booted under ath11k but crashed into RDDM ~1.4 s after the interface came
+# up, every 15-70 s, also with a clean Gen2 link (docs/gts9p/porting-log.md).
+# ath11k is developed against the WLAN.HSP.1.1 line shipped here.
+#
+# Usage: fetch-wcn6855-firmware.sh DEST_DIR
+set -euo pipefail
+
+tag=20261019
+dest=${1:?usage: $0 DEST_DIR}
+base="https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/ath11k/WCN6855/hw2.0"
+
+declare -A sha=(
+	[amss.bin]=e12b23ddc4b8d2d2a10a651a5d6fdcd00f60fcae884d2cf5dad17627211fcdfd
+	[m3.bin]=0c590881870d0e6e98fc7d393ce05690e09287933b1b535e935bf5d98b77713f
+	[regdb.bin]=e1b774b1feda4cab01f5a26089124059539fc31544ac34129dce45c8ff26d645
+	[Notice.txt]=770720d03de70ff503c6d9bb6f6932fc7833d078647fe8352c6d5d49d44bbc5f
+)
+
+mkdir -p "$dest"
+for f in "${!sha[@]}"; do
+	if [ ! -f "$dest/$f" ] || \
+	   [ "$(sha256sum < "$dest/$f" | cut -d' ' -f1)" != "${sha[$f]}" ]; then
+		curl -fsSL -A 'linux-firmware-fetch' -o "$dest/$f.part" "$base/$f?h=$tag"
+		mv "$dest/$f.part" "$dest/$f"
+	fi
+	[ "$(sha256sum < "$dest/$f" | cut -d' ' -f1)" = "${sha[$f]}" ] || {
+		echo "fetch-wcn6855-firmware: $f does not match the pinned hash" >&2
+		exit 1
+	}
+done
+echo "linux-firmware $tag WCN6855 hw2.0 in $dest"

@@ -101,11 +101,13 @@ truncate -s 131072 "$out/bundle/vbmeta.img"
 ( cd "$out/bundle" && sha256sum boot.img init_boot.img vendor_boot.img dtbo.img vbmeta.img > SHA256SUMS )
 
 # --- root filesystem ------------------------------------------------------
+wlan_fw=$port/work/dl/linux-firmware-wcn6855/pinned
+bash "$repo/scripts/gts9p/fetch-wcn6855-firmware.sh" "$wlan_fw"
 rm -f "$out/rootfs.img"
 cp --reflink=auto "$release/rootfs.img" "$out/rootfs.img"
 python3 -I "$repo/scripts/gts9p/patch-release-rootfs.py" \
 	--image "$out/rootfs.img" --modules "$modules" --firmware-dir "$firmware" \
-	--repo "$repo" --overlay-out "$tmp/rootfs-overlay" \
+	--repo "$repo" --overlay-out "$tmp/rootfs-overlay" --wlan-firmware "$wlan_fw" \
 	--provenance "{\"base\": \"ubuntu-26.04-sm-x910-v2.0.0 rootfs.img $rootfs_sha\", \"repo_commit\": \"$(git -C "$repo" rev-parse --short HEAD)\", \"boot_sha256\": \"$(sha256sum < "$out/bundle/boot.img" | cut -d' ' -f1)\"}"
 
 # --- ZIPs -----------------------------------------------------------------

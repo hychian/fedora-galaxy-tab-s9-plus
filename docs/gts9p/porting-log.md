@@ -401,3 +401,25 @@ phandles.
 If crashes continue at Gen2, the next candidate is the target firmware:
 the tablet's Android `WLAN.HSP.2.0.c11` against the `WLAN.HSP.1.1` line
 that linux-firmware ships for ath11k WCN6855.
+
+## 2026-11-13: M4 step 3, a clean link still crashes; upstream target firmware
+
+Measured (update `89e7a32`): `PCIe Gen.2 x1 link up` and **no** RxErr/BadTLP
+reports any more (49 before). The owner reports less lag, but it is still
+present. The firmware still crashes into RDDM, 7 times in about 280 s,
+again about 1.4 s after `wlp1s0` comes up (during the WMI vdev setup). The
+Gen2 cap stays, since it is what stock uses and it cleared the link
+errors.
+
+Next experiment: replace the target firmware, keep the calibration.
+`linux-firmware` tag 20261019 `ath11k/WCN6855/hw2.0/{amss,m3,regdb}.bin`
+(`WLAN.HSP.1.1-03125-QCAHSPSWPL_V1_V2_SILICONZ_LITE-3.6510.41`, the line
+ath11k is developed against), fetched and hash-checked by
+`scripts/gts9p/fetch-wcn6855-firmware.sh`. Upstream's `m3.bin` and
+`regdb.bin` also differ from Samsung's.
+`board.bin` stays Samsung's `bdwlang.elf`.
+
+Fallback if this firmware rejects Samsung's BDF: upstream `board-2.bin` has
+an exact entry for this unit's name
+(`...subsystem-device=0108,qmi-chip-id=18,qmi-board-id=255`). That is a
+Qualcomm reference calibration, not this tablet's antenna tuning.
