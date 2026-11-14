@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Turn a copy of the SM-X910 release rootfs.img into an SM-X810 one.
+
+Works without root: every change goes through `debugfs -w` on the image, and
+every changed file is read back and compared (content, owner, mode) before
+the script reports success.  `e2fsck -fn` must pass at the end.
+
+What changes, and why (docs/gts9p/porting-log.md):
+
+  - /usr/lib/modules/<release>: replaced by the modules of the kernel this
+    bundle boots.  Same source and config as the release, but each build
+    signs its modules with its own throw-away key.
+  - /usr/lib/firmware/qcom/sm8550/{adsp,cdsp}*: the X910's split images are
+    removed and the tablet's own (NON-HLOS, One UI 7) are written.  The
+    segment layouts differ (b00-b51 against b00-b50), so the sets are
+    replaced whole, never merged.
+  - /usr/lib/firmware/qcom/a740_zap.*: the GPU zap shader is signed per
+    build; the tablet's own installed copy is used.
+  - /usr/lib/firmware/cs35l45-dsp1-spk-prot{.bin,-calib.bin}: speaker
+    protection tuning is board-specific.  The X910's must never drive the
+    X810's speakers.  The .wmfw program is identical on both and stays.
+  - /usr/libexec/ubuntu-gts9u-panel-coldboot-recover: accepts any 80 00 xx
+    panel id (the X810's AMSA24VU05 answers 80 00 05).
+  - /usr/lib/gts9p-port.json: what this image was built from.
+
+The firmware comes from the owner's tablet (collect-device-info.sh) and is
+not redistributable: the output image is for that tablet only.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+FW = PurePosixPath("/usr/lib/firmware")
+DSP_DIR = FW / "qcom/sm8550"
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def debugfs(image: Path, commands: list[str], write: bool) -> str:
+    with tempfile.NamedTemporaryFile("w", suffix=".cmds", delete=False) as f:
+        f.write("\n".join(commands) + "\n")
+        name = f.name
+    try:
+        args = ["debugfs"] + (["-w"] if write else []) + ["-f", name, str(image)]
+        res = subprocess.run(args, capture_output=True, text=True)
+    finally:
+        os.unlink(name)
+    if res.returncode != 0:
+        sys.exit(f"debugfs failed ({res.returncode}): {res.stderr[-2000:]}")
+    return res.stdout + res.stderr
+
+
+def listing(image: Path, directory: PurePosixPath) -> list[str]:
+    out = debugfs(image, [f"ls -p {directory}"], write=False)
+    names = []
+    for line in out.splitlines():
+        # /inode/mode/uid/gid/name/size/
+        parts = line.split("/")
+        if len(parts) >= 7 and parts[5] not in (".", ".."):
+            names.append(parts[5])
+    return names
+
+
+def extract(tar: Path, dest: Path) -> Path:
+    dest.mkdir(parents=True)
+    with tarfile.open(tar) as archive:
+        archive.extractall(dest, filter="data")
+    return dest
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--image", type=Path, required=True,
+                    help="copy of the release rootfs.img, modified in place")
+    ap.add_argument("--modules", type=Path, required=True,
+                    help="built .../usr/lib/modules/<release> directory")
+    ap.add_argument("--firmware-dir", type=Path, required=True,
+                    help="device-info/info/firmware from collect-device-info.sh")
+    ap.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[2])
+    ap.add_argument("--provenance", type=json.loads, default={},
+                    help="JSON object recorded in /usr/lib/gts9p-port.json")
+    args = ap.parse_args()
+
+    release = args.modules.name
+    mod_root = PurePosixPath("/usr/lib/modules") / release
+    if not listing(args.image, mod_root):
+        sys.exit(f"{mod_root} is not in the image: kernel release mismatch")
+
+    with tempfile.TemporaryDirectory() as tmpd:
+        tmp = Path(tmpd)
+        fw_mnt = extract(args.firmware_dir / "firmware-mnt.tar", tmp / "mnt")
+        vendor = extract(args.firmware_dir / "vendor-firmware.tar", tmp / "vendor")
+        gpu = extract(args.firmware_dir / "vendor-gpu-firmware.tar", tmp / "gpu")
+
+        writes: list[tuple[Path, PurePosixPath, int]] = []
+        removes: list[PurePosixPath] = []
+        mkdirs: list[PurePosixPath] = []
+
+        for src in sorted(args.modules.rglob("*")):
+            rel = src.relative_to(args.modules).as_posix()
+            if src.is_dir():
+                mkdirs.append(mod_root / rel)
+            elif src.is_file():
+                writes.append((src, mod_root / rel, 0o644))
+
+        old_dsp = [n for n in listing(args.image, DSP_DIR)
+                   if n.startswith(("adsp", "cdsp"))]
+        if not old_dsp:
+            sys.exit("no adsp/cdsp firmware found in the image")
+        removes += [DSP_DIR / n for n in old_dsp]
+        new_dsp = sorted(p for p in fw_mnt.iterdir()
+                         if p.is_file() and p.name.startswith(("adsp", "cdsp")))
+        if not any(p.name == "adsp.mdt" for p in new_dsp):
+            sys.exit("the tablet firmware has no adsp.mdt")
+        writes += [(p, DSP_DIR / p.name, 0o644) for p in new_dsp]
+
+        for name in ("a740_zap.mdt", "a740_zap.b00", "a740_zap.b01", "a740_zap.b02"):
+            writes.append((gpu / name, FW / "qcom" / name, 0o644))
+        for name in ("cs35l45-dsp1-spk-prot.bin", "cs35l45-dsp1-spk-prot-calib.bin"):
+            writes.append((vendor / name, FW / name, 0o644))
+
+        recover = "usr/libexec/ubuntu-gts9u-panel-coldboot-recover"
+        writes.append((args.repo / "packaging/ubuntu-gts9u-device" / recover,
+                       PurePosixPath("/") / recover, 0o755))
+
+        marker = tmp / "gts9p-port.json"
+        provenance = dict(args.provenance)
+        provenance.update(board="samsung,gts9pwifi", kernel_release=release)
+        marker.write_text(json.dumps(provenance, indent=2, sort_keys=True) + "\n")
+        writes.append((marker, PurePosixPath("/usr/lib/gts9p-port.json"), 0o644))
+
+        for src, _, _ in writes:
+            if not src.is_file():
+                sys.exit(f"missing input {src}")
+
+        cmds = [f"rm {p}" for p in removes]
+        cmds += [f"mkdir {d}" for d in mkdirs]
+        for src, dest, mode in writes:
+            cmds += [f"cd {dest.parent}", f"rm {dest.name}",
+                     f"write {src} {dest.name}",
+                     f"sif {dest.name} uid 0", f"sif {dest.name} gid 0",
+                     f"sif {dest.name} mode 0{0o100000 | mode:o}"]
+        out = debugfs(args.image, cmds, write=True)
+        allowed = ("File not found by ext2_lookup", "Ext2 directory already exists",
+                   "Ext2 file already exists")
+        for line in out.splitlines():
+            if line.startswith("debugfs ") or line.startswith("debugfs:") or not line.strip():
+                continue
+            if any(a in line for a in allowed):
+                continue
+            # debugfs prints "Allocated inode: N" for each write
+            if line.startswith("Allocated inode"):
+                continue
+            sys.exit(f"debugfs reported: {line}")
+
+        # Read everything back.
+        check = tmp / "check"
+        check.mkdir()
+        dumps = []
+        for i, (_, dest, _) in enumerate(writes):
+            dumps.append(f"dump {dest} {check / str(i)}")
+        debugfs(args.image, dumps, write=False)
+        stats = debugfs(args.image, [f"stat {dest}" for _, dest, _ in writes],
+                        write=False)
+        for i, (src, dest, mode) in enumerate(writes):
+            got = check / str(i)
+            if not got.is_file() or sha256(got) != sha256(src):
+                sys.exit(f"read-back mismatch: {dest}")
+        owners = [l for l in stats.splitlines() if l.startswith("User:")]
+        modes = [l for l in stats.splitlines() if "Mode:" in l]
+        if len(owners) != len(writes) or any(
+                not (o.split()[1] == "0" and o.split()[3] == "0") for o in owners):
+            sys.exit("an inode did not come back owned by root:root")
+        for (_, dest, mode), line in zip(writes, modes):
+            if f"Mode:  0{mode:o}" not in line and f"Mode: 0{mode:o}" not in line:
+                sys.exit(f"wrong mode on {dest}: {line.strip()}")
+        left = set(listing(args.image, DSP_DIR))
+        stale = sorted(n for n in left if n.startswith(("adsp", "cdsp"))
+                       and n not in {p.name for p in new_dsp})
+        if stale:
+            sys.exit(f"X910 DSP files left behind: {stale}")
+
+    fsck = subprocess.run(["e2fsck", "-fn", str(args.image)],
+                          capture_output=True, text=True)
+    if fsck.returncode != 0:
+        sys.exit(f"e2fsck -fn failed ({fsck.returncode}):\n{fsck.stdout[-3000:]}")
+    print(f"patched {len(writes)} files, removed {len(removes)} X910 DSP files; "
+          "read-back and e2fsck clean")
+
+
+if __name__ == "__main__":
+    main()
