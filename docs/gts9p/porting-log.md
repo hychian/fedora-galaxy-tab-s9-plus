@@ -499,3 +499,10 @@ Mbit/s real), both measured in the image:
   `cfg80211: failed to load regulatory.db`, so cfg80211 stays on the world
   domain. The X910 release has the same gap, although its initramfs hook
   expects the file.
+
+Owner's speed test (`wget youtube.com`, same spot; phone 10.7 MB/s, laptop
+10.8 MB/s): S9+ 1.13 MB/s on the first run, then 404 KB/s. With
+`iw dev wlp1s0 set power_save off`: 456 KB/s and 222 KB/s, and power save
+on again gives about the same. **Power save is not the cause.** The
+`wireless-regdb` download itself averaged about 200 KB/s. The regdb test is
+pending.
