@@ -538,3 +538,19 @@ Wi-Fi with `wireless-regdb` installed by the owner via apt:
 country. A small gain at most; the reference calibration remains the
 limit. Image follow-up: ship `regulatory.db` (`wireless-regdb`) in the
 S9+ image.
+
+## 2026-11-14: rotation confirmed, Wi-Fi country
+
+The owner confirms auto-rotation now always ends up the right way up
+(update `8c97906`). `iw reg set US` (the owner's country) doubled throughput
+to about 2 MB/s. To keep the country out of the repository, the owner
+writes it to `/etc/gts9p/wifi-country`. `62-gts9p-wifi-regdom.rules` runs
+`/usr/libexec/gts9p-wifi-regdom` (`iw reg set`) whenever an ieee80211
+device appears. Without the file, nothing changes.
+
+GPU status from the last boot: `msm 1.13.0` binds `3d00000.gpu`, and after
+the root mounts it loads `qcom/a740_sqe.fw` and `qcom/gmu_gen70200.bin`
+(GMU v4.1.9). No zap, fault or hang messages were logged; zap success
+itself is silent. GNOME creates GBM renderers on card0 and card1. Whether
+GNOME renders through freedreno is not yet confirmed (owner check: Settings
+→ About → Graphics).

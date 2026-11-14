@@ -48,10 +48,12 @@ OVERLAY_SCRIPTS = (
     "usr/libexec/ubuntu-gts9u-panel-coldboot-recover",
     "usr/libexec/ubuntu-gts9u-usb-host-resume",
     "usr/libexec/gts9p-wlan-samsung-dump",
+    "usr/libexec/gts9p-wifi-regdom",
 )
 # Non-executable device-package files the S9+ adds.
 OVERLAY_FILES = (
     "usr/lib/udev/rules.d/62-gts9p-sensor-mount-matrix.rules",
+    "usr/lib/udev/rules.d/62-gts9p-wifi-regdom.rules",
 )
 
 
