@@ -1,7 +1,7 @@
 # SM-X810 (Galaxy Tab S9+ Wi-Fi) hardware status
 
 State of the development build (`ubuntu-26.04-sm-x810-dev`, Ubuntu 26.04 /
-GNOME 50 / Linux 7.2.9, branch `gts9p-port`) as of **2026-11-14**, on the
+GNOME 50 / Linux 7.2.9, branch `gts9p-port`) as of **2026-11-14** (cameras updated the same day), on the
 owner's tablet (board-id 04, panel rev E, One UI 7 bootloader
 `X810XXS5CYG1`). It runs in dual boot beside One UI.
 
@@ -95,13 +95,22 @@ the S9+ has not been checked, it is listed as **untested**, not inherited.
 |---|---|---|
 | Accelerometer | ✅ | Through the ADSP sensor stack |
 | Gyroscope, compass | ❔ | |
-| Front camera | ⏸ | One front camera (the X910 has two); the X910's second sensor node is disabled |
-| Rear cameras | ⏸ | Reset moved to GPIO119; camera block disabled |
+| Front camera (HI1337, 0x21) | 🟡 | Live picture in GNOME Camera and Firefox. Colours are faded and slightly blue, with noise and some edge distortion; the first open once showed a dark frozen frame |
+| Rear main camera (HI1337 + DW9808 focus) | 🟡 | Live and sharp once focused. The continuous AF keeps probing after it locks, so the image breathes and the focus motor clicks. Noise and some coloured pixels |
+| Rear ultra-wide camera (HI847) | 🟡 | Live; as the front, with more edge distortion |
+| Camera list | ❔ | Six entries were listed (three dead "(V4L2)" duplicates); update `4068ee2` hides the duplicates, not yet confirmed |
 | Flashlight | ❔ | |
 | NPU, Gunyah VMs | ❔ | |
 
 ## Deferred list (owner's priorities)
 
+- Cameras **B, autofocus**: stop the continuous AF's periodic probes once
+  it has locked, and refocus only on scene changes. Needs a rebuild of the
+  patched libcamera soft IPA.
+- Cameras **C, image tuning**: S9+ colour tuning (blue cast, faded colour)
+  in the soft-ISP tuning files, adjusted over a few rounds of the owner's
+  photos. Noise and lens distortion are largely beyond what the soft ISP
+  can do.
 - Wi-Fi speed: Samsung calibration (HSP.2.0 crash) or another route.
 - Apple Magic Keyboard over USB.
 - USB devices reconnecting a few times on plug-in.
