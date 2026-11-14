@@ -292,3 +292,28 @@ Measured by the owner: the mouse and the Razer keyboard, plugged in before
 power-on, **work without replugging**. The Apple Magic Keyboard still does
 not work. The owner deferred it until the major hardware is done (see the
 to-do list in README.md).
+
+## 2026-11-13: M4 step 1 build (Wi-Fi/Bluetooth power-up)
+
+Goal: power the QCA6490 and let ath11k boot its target firmware, without a
+board-data file yet. ath11k then logs `qmi chip_id ... board_id ...` and the
+board name it searched for. The Samsung `bdwlan*` variant is chosen from
+that, never guessed: a wrong one means wrong RF calibration and TX power
+tables. The stock boot-time choice had rotated out of the collected One UI
+dmesg.
+
+Changes:
+- DTS: `wcn6855_pmu`, `pcie0`, `pcie0_phy` and `uart14` (Bluetooth) enabled.
+  580 phandles, unchanged.
+- Kernel: ath11k (`ath11k`, `ath11k_pci`, `ath11k_ahb`) as an M= module set;
+  `pci:v000017CBd00001103` maps to `ath11k_pci`. The pwrseq WCN6855 data
+  gets the X910 patch's `cold_reset_wlan` (WLAN_EN driven low first).
+- Firmware: the tablet's `qca6490/{amss20.bin,m3.bin,regdb.bin}` as
+  `ath11k/WCN6855/hw2.{0,1}/{amss,m3,regdb}.bin`. Bluetooth
+  `hpbtfw21.tlv` and all `hpnv21*` go in the rootfs and in the vendor_boot
+  ramdisk, because hci_qca is built in.
+- The panel cold-boot cycle unbinds `ath11k_pci` devices first and rebinds
+  them afterwards (the X910 failed suspending with Wi-Fi bound).
+
+Delivered as `ubuntu-26.04-sm-x810-dev-update-37d5508.zip` (overlay of 184
+files plus the new boot set). Not yet tested on the tablet.
