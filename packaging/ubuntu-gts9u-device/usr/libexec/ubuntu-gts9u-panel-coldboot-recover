@@ -6,7 +6,8 @@
 # the ANA38407 is unreachable after Samsung's cold-boot hand-off, reading back
 # a DCS ID of 00 00 00, and only the kernel's platform-level suspend test
 # repairs it. Suspending devices alone does not: pm_test=devices returns with
-# the panel still dead, while pm_test=platform brings the ID back to 80 00 04.
+# the panel still dead, while pm_test=platform brings the ID back to 80 00 04
+# (80 00 05 on the X810's AMSA24VU05).
 #
 # The platform test returns on its own after the configured diagnostic pause,
 # so it needs no RTC and no wake event. Its pause can be zero for this recovery.
@@ -57,7 +58,9 @@ while :; do
 		# A successful suspend syscall does not prove that the DDIC recovered.
 		# If the short test leaves its ID at zero, repeat once with the stock
 		# delay before allowing the display manager to start.
-		if dmesg 2>/dev/null | grep -i 'ana38407 panel id' | tail -1 | grep -q '80 00 04'; then
+		# 80 00 04 on the X910 (AMSA46AS02 rev D), 80 00 05 on the X810
+		# (AMSA24VU05 rev E): any 80 00 xx means the DDIC answers again.
+		if dmesg 2>/dev/null | grep -i 'ana38407 panel id' | tail -1 | grep -qE '80 00 [0-9a-f]{2}'; then
 			break
 		fi
 		if [ -n "$saved_pm_test_delay" ]; then
