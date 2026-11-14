@@ -759,3 +759,35 @@ Fixes:
 Known limitation of this round: if the front answers at neither address,
 camss still waits for it and the rear cameras stay black. The next round
 would then disable the front.
+
+## 2026-11-14: cameras, second test: all three live
+
+Owner (update `a533770`): **all three cameras show a live picture**.
+- Front: the first open showed a dark frozen frame; after switching away
+  and back it was normal, and this did not recur. Edges are a little
+  distorted, colours faded and slightly blue, with some noise.
+- Rear ultra-wide: like the front, with a bit more edge distortion.
+- Rear main: sharp once focused, but it keeps refocusing ("zooming in and
+  out") with audible clicking. There is noise and some coloured pixels.
+- Six cameras are listed; the three "(V4L2)" entries do not work.
+
+Measured: `hi1337-gts9u 3-0020: answered at 0x21, not the DT's 0x20`, so
+the S9+ front HI1337 is strapped to **0x21**. The DTS node is now
+`camera@21` (`reg = <0x21>`); the phandle count is unchanged at 581.
+
+Explained, not fixed this round:
+- The clicking and breathing are the continuous contrast AF of the X910's
+  patched libcamera soft ISP, which keeps "periodic local probes" after
+  locking (docs/camera-focus-and-enumeration.md). The clicks are the DW9808
+  voice-coil motor, not OIS.
+- The noise, tint, faded colour and edge distortion come from the soft ISP
+  with the X910 tuning files (`hi1337-gts9u.yaml`, `hi847.yaml`) and no lens
+  shading or distortion correction. The X910 lists factory calibration as
+  open too.
+
+Fixes:
+- The relays use the S9+ front node name (`..._camera_21`).
+- `packaging/gts9p/.../52-gts9p-cameras.conf`: names the S9+ front node and
+  disables the virtual (v4l2loopback) devices in WirePlumber's V4L2 monitor.
+  Those were the "(V4L2)" duplicates; WirePlumber 0.5 only reads `.conf`, and
+  the X910's hiding rule exists only in the legacy Lua file.

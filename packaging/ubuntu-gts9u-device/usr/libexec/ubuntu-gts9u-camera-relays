@@ -65,6 +65,8 @@ splash="dataurisrc uri=data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAI
 indexes="0 1 2 3"
 if grep -aqs 'samsung,gts9pwifi' /sys/firmware/devicetree/base/compatible; then
 	indexes="1 2 3"
+	# Its single front HI1337 is strapped to 0x21, so its node is camera@21.
+	sources[1]=libcamera_input._base_soc_0_cci_ac16000_i2c-bus_1_camera_21
 fi
 for index in $indexes; do
 	node=$((20 + index))

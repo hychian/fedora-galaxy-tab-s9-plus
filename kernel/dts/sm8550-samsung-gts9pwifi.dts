@@ -926,10 +926,14 @@
 };
 
 &cci1_i2c1 {
-	hi1337_front: camera@20 {
+	hi1337_front: camera@21 {
 		compatible = "hynix,hi1337-gts9u-front";
-		/* Stock CamX slaveAddress 0x40 is a 7-bit Linux address of 0x20. */
-		reg = <0x20>;
+		/*
+		 * The X910's front main sits at 0x20; the X810's single front
+		 * HI1337 is strapped to 0x21 (measured: it answered at 0x21 and
+		 * not at 0x20, M7 camera test 2).
+		 */
+		reg = <0x21>;
 		clocks = <&camcc CAM_CC_MCLK4_CLK>;
 		assigned-clocks = <&camcc CAM_CC_MCLK4_CLK>;
 		assigned-clock-rates = <19200000>;
