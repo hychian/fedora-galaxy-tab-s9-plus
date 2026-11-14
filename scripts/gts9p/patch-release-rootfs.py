@@ -253,9 +253,11 @@ def main() -> None:
             sys.exit("the image has no X910 topology to reuse")
         writes.append((tplg, DSP_DIR / "Samsung-Galaxy-Tab-S9-Plus-tplg.bin", 0o644))
 
+        # Every parent of every target, outermost first; debugfs reports
+        # existing ones as "already exists", which is tolerated below.
         for _, dest, _ in writes:
             for parent in reversed(dest.parents):
-                if str(parent).startswith(str(FW) + "/") and parent not in mkdirs:
+                if len(parent.parts) > 2 and parent not in mkdirs:
                     mkdirs.append(parent)
         mkdirs.sort(key=lambda d: len(d.parts))
 
@@ -274,12 +276,17 @@ def main() -> None:
                      f"sif {dest.name} uid 0", f"sif {dest.name} gid 0",
                      f"sif {dest.name} mode 0{0o100000 | mode:o}"]
         out = debugfs(args.image, cmds, write=True)
-        allowed = ("File not found by ext2_lookup", "Ext2 directory already exists",
-                   "Ext2 file already exists")
+        # Only these are expected: rm of a file that is not there yet, and
+        # mkdir of a directory that already exists.  A failed cd must never
+        # be tolerated: the following write would land in the wrong place.
+        allowed = ("rm: File not found by ext2_lookup",
+                   "ext2fs_mkdir2: Ext2 directory already exists",
+                   "mkdir: Ext2 directory already exists",
+                   "mkdir: Ext2 file already exists")
         for line in out.splitlines():
             if line.startswith("debugfs ") or line.startswith("debugfs:") or not line.strip():
                 continue
-            if any(a in line for a in allowed):
+            if any(line.startswith(a) for a in allowed):
                 continue
             # debugfs prints "Allocated inode: N" for each write
             if line.startswith("Allocated inode"):
