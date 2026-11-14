@@ -7,6 +7,7 @@ project. A build selects the board, and the Ultra build must stay unchanged.
 
 | Document | Contents |
 |---|---|
+| [hardware-status.md](hardware-status.md) | **What works on the S9+ today**: working / partial / untested / not working / not ported |
 | [hardware-delta.md](hardware-delta.md) | Every hardware difference from the Ultra, with stock-firmware evidence |
 | [plan.md](plan.md) | Milestones, order of work and what each one needs from the tablet |
 | [device-info.md](device-info.md) | Read-only data and backups to collect from the tablet before anything is flashed |

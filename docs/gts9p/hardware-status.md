@@ -1,0 +1,112 @@
+# SM-X810 (Galaxy Tab S9+ Wi-Fi) hardware status
+
+State of the development build (`ubuntu-26.04-sm-x810-dev`, Ubuntu 26.04 /
+GNOME 50 / Linux 7.2.9, branch `gts9p-port`) as of **2026-11-14**, on the
+owner's tablet (board-id 04, panel rev E, One UI 7 bootloader
+`X810XXS5CYG1`). It runs in dual boot beside One UI.
+
+Everything here was observed on this tablet or read in its own logs (see
+[porting-log.md](porting-log.md)). Where the X910 has a feature working but
+the S9+ has not been checked, it is listed as **untested**, not inherited.
+
+| Mark | Meaning |
+|---|---|
+| ✅ | **Working**: the owner used it, or the logs show it working |
+| 🟡 | **Partial**: works, with a known limitation |
+| ❔ | **Untested**: the driver and configuration are in place, but nobody has tried it on the S9+ |
+| ❌ | **Not working** |
+| ⏸ | **Not ported**: deliberately disabled until it is brought up |
+
+## Boot and system
+
+| Component | State | Notes |
+|---|---|---|
+| Mainline boot chain (ABL accepts kernel + gts9pwifi DTB) | ✅ | Appended-DTB route, legacy-LZ4 `init_boot`, same as the X910 |
+| Dual boot beside One UI | ✅ | Split ZIP (50/50) and install ZIP by sideload. Android is restored with a TWRP boot-set flash |
+| Switching systems from the UI | ⏸ | Galaxy Companion has no S9+ profile yet. Use TWRP and `twrp-boot-set.sh` |
+| Internal UFS, root on `linuxroot` | ✅ | Filesystem grows on first boot |
+| Update ZIPs (keep account and data) | ✅ | Overlay ZIPs sideloaded many times |
+| GNOME desktop, GDM, first-run wizard | ✅ | Account created with the S Pen and the on-screen keyboard |
+| Reboot / power off | ✅ | |
+| Suspend / resume | ❔ | Only the boot-time `pm_test=platform` panel cycle has run. It is clean, including the Wi-Fi detach and reattach. Real sleep is untested |
+| Stability | 🟡 | One unexplained hard hang when dark mode was chosen in the first-run wizard. It has not recurred |
+
+## Display and graphics
+
+| Component | State | Notes |
+|---|---|---|
+| Internal panel AMSA24VU05, 2800×1752 | ✅ | Needs the X910's cold-boot `pm_test=platform` cycle (id `00 00 00` → `80 00 05`), now automatic |
+| Boot logo / splash | 🟡 | A few seconds of black after the Samsung logo while the panel recovers. Once, on the first boot, the logo only appeared after a Power press |
+| Brightness control | ✅ | |
+| Automatic brightness (light sensor) | ❔ | The sensors stack runs; brightness following room light is untested |
+| Auto-rotation (accelerometer) | ✅ | S9+ mount matrix (180° from the X910's) |
+| Adreno GPU, hardware rendering | ✅ | GNOME About shows the Adreno GPU (freedreno), and the tablet's own zap shader loads |
+| USB-C DisplayPort out | ❔ | |
+
+## Input
+
+| Component | State | Notes |
+|---|---|---|
+| Touchscreen (STM FTS1BA90A) | ✅ | New driver from the stock module's protocol. Multi-touch, scrolling, pinch, correct orientation |
+| S Pen (Wacom W90xx) | ✅ | Pointer and drawing; dock detection in the logs |
+| S Pen pressure, buttons, battery | ❔ | |
+| Power button | ✅ | |
+| Volume buttons | ❔ | |
+| USB mouse / keyboards (host mode) | ✅ | Also when plugged in before boot (USB host helper after the panel cycle) |
+| USB plug-in | 🟡 | Devices drop and reconnect a few times when plugged in before they settle |
+| Apple Magic Keyboard (USB) | ❌ | Other keyboards work. `hid-apple` is not in the shipped module set. Deferred by the owner |
+| Keyboard cover (pogo) | ⏸ | The S9+ has no keyboard booster, so the X910's STM32 driver needs adapting |
+| Lid / Hall sensor | ❔ | |
+| Fingerprint (under-display) | ⏸ | X910-specific geometry and calibration |
+| Vibration | ❔ | `gpio-vibrator` probes |
+
+## Connectivity
+
+| Component | State | Notes |
+|---|---|---|
+| Wi-Fi (QCA6490 / WCN6855, ath11k) | 🟡 | Connects, but slow: about 1.5–2 MB/s next to the router, where the owner's phone and laptop get about 10.7 MB/s. Runs linux-firmware HSP.1.1 with Qualcomm's **reference** calibration. Samsung's own calibration only works with Samsung's HSP.2.0 firmware, which crashes under ath11k (crash dump captured, parked) |
+| Wi-Fi country (regulatory) | ✅ | `/etc/gts9p/wifi-country`, applied at each Wi-Fi bring-up. US doubled throughput |
+| Bluetooth (QCA6490, hci_qca) | ✅ | Toggle, scan and pairing. A2DP audio to a speaker plays |
+| USB gadget networking (tablet as USB device) | ❔ | Only in the RAM diagnostic; Ubuntu does not set it up |
+| microSD | ❔ | |
+
+## Audio
+
+| Component | State | Notes |
+|---|---|---|
+| Speakers (4× CS35L45) | 🟡 | All four play, with correct left/right and volume control. Capped about 14 dB below full because speaker protection is not loaded. A burst of static on the first sound once, and loud music sometimes sounds thin (no Samsung tuning) |
+| Microphones (DMIC) | ✅ | |
+| Bluetooth audio | ✅ | |
+| USB-C audio / DisplayPort audio | ❔ | |
+
+## Power
+
+| Component | State | Notes |
+|---|---|---|
+| Battery percentage, status, current | ✅ | SM5714 fuel gauge with the S9+'s own battery model |
+| Charging (fixed USB-PD, 9 V 15 W) | 🟡 | Charges at about +1.9 A. A short, infrequent blink of the desktop charging icon remains on the 15 W adapter (none on the laptop charger). Deferred |
+| Charge limit (`charge_control_end_threshold`) | ✅ | Holds exactly at the limit (tested at 48 %: Not charging, 0 mA) and resumes when removed. No GNOME setting; planned for Galaxy Companion |
+| PPS "super fast" direct charging (SM5440) | ❔ | Capped at 4400 mV, 5–90 %, about 2.2 A. Needs a PPS adapter. Off/on switch: `sm5440_direct.fast_charge` |
+| Charge voltage safety | ✅ | 4400 mV (the S9+'s own), never the X910's 4440 |
+
+## Sensors and other hardware
+
+| Component | State | Notes |
+|---|---|---|
+| Accelerometer | ✅ | Through the ADSP sensor stack |
+| Gyroscope, compass | ❔ | |
+| Front camera | ⏸ | One front camera (the X910 has two); the X910's second sensor node is disabled |
+| Rear cameras | ⏸ | Reset moved to GPIO119; camera block disabled |
+| Flashlight | ❔ | |
+| NPU, Gunyah VMs | ❔ | |
+
+## Deferred list (owner's priorities)
+
+- Wi-Fi speed: Samsung calibration (HSP.2.0 crash) or another route.
+- Apple Magic Keyboard over USB.
+- USB devices reconnecting a few times on plug-in.
+- Short charging-icon blinks on the 15 W adapter.
+- Galaxy Companion S9+ profile: dual-boot switch, charge limit, fast-charge
+  toggle.
+- `regulatory.db` (`wireless-regdb`) in the image itself. The owner
+  installed it with apt.

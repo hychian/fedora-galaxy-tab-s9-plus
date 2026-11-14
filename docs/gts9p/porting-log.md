@@ -686,3 +686,11 @@ Fixes:
   re-announces its contract (1700/1660 mA) without any change for the
   charger, which explains the remaining short blinks there and their
   absence on the laptop charger.
+
+Owner (update `ff3fcc9`): **charge limit works**. With the end at 48 %:
+`Not charging`, 48 %, `current_now 0`, and the kernel logs `charge limit:
+holding at 48% (limit 48%)`. Removing the limit resumes charging. The
+short blinks on the 15 W adapter remain; the owner deferred them because
+charging itself is unaffected.
+
+New: [hardware-status.md](hardware-status.md), the S9+ status matrix.
