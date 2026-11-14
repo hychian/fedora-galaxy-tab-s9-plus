@@ -574,3 +574,27 @@ Changes:
   digital volume capped at **400** instead of 420 (457 = 0 dB, so about 14
   dB of headroom instead of 9). Speaker protection is still not loaded
   and the S9+ speakers are smaller. Mic and HDMI profiles are the X910's.
+
+## 2026-11-14: sound works; GPU confirmed; country fix, take 2
+
+Owner (update `e4487b7`):
+- **GPU**: GNOME About shows Adreno, so hardware rendering through freedreno
+  works.
+- **Speakers work**: all four play, loudly enough, and the volume control
+  works, but they "sound a bit weird". No amplifier, ASoC or DSP error was
+  logged, so this is a sound-quality question; the owner is asked to
+  describe it. Candidates: the X910's channel map not matching the S9+
+  speaker positions, and no Samsung tuning or protection DSP (expected to
+  sound thinner than One UI).
+- **Microphone works.**
+- Bluetooth A2DP streamed to the paired speaker until the speaker side
+  dropped the link at 644 s (`connection terminated unexpectedly`).
+- The country rule had no effect after the reboot: `iw reg get` still
+  showed `global country 00`. Measured: `cfg80211: failed to load
+  regulatory.db` at 3.76 s, from the initramfs (the X910 initramfs hook
+  prunes the file). My understanding of cfg80211 (not verified against
+  this kernel's reg.c): a failed load leaves an error in place of the
+  database, and later user hints are rejected. The owner's manual `iw reg
+  set` worked because installing the package had reloaded it.
+  `gts9p-wifi-regdom` now runs `iw reg reload` first. The driver did set
+  per-phy hints itself (`init=DRIVER alpha2=US`).
