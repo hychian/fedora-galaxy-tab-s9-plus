@@ -10,8 +10,8 @@
  * the X910 tree on purpose: ABL patches this DTB by phandle, so differences
  * are expressed as property and status changes wherever possible.
  *
- * Bring-up state (first S9+ boot): cameras, PCIe0 Wi-Fi, Bluetooth, the
- * touchscreen and the pogo keyboard are disabled until each is brought up.
+ * Bring-up state: cameras, the touchscreen and the pogo keyboard are
+ * disabled until each is brought up.  PCIe0 Wi-Fi and Bluetooth: M4.
  */
 
 /dts-v1/;
@@ -214,12 +214,11 @@
 	 * io L15B 1.8 V, aon S2G 1.012 V, dig/rfa 0.8 S4E 0.966 V,
 	 * rfa2 S4G 1.35 V, rfa1 S6G 1.9 V.
 	 *
-	 * Disabled for the first boot (the X910 notes advise validating the
-	 * base system before enabling PCIe0/WCN).
+	 * Enabled for M4, after the base system was validated on the tablet
+	 * (M2/M3).
 	 */
 	wcn6855_pmu: wcn6855-pmu {
 		compatible = "qcom,wcn6855-pmu";
-		status = "disabled";
 		pinctrl-names = "default";
 		pinctrl-0 = <&wlan_en>, <&bt_default>, <&pmk8550_sleep_clk>;
 
@@ -1669,8 +1668,7 @@
  * the upstream WCN6855 boards (sc8280xp-lenovo-thinkpad-x13s).
  */
 &uart14 {
-	/* Disabled with the WCN6855 PMU for the first boot. */
-	status = "disabled";
+	status = "okay";
 
 	bluetooth {
 		compatible = "qcom,wcn6855-bt";
@@ -1708,14 +1706,14 @@
 
 /*
  * X810 downstream uses PCIe0 and GPIO94/96 for the QCA6490 WLAN endpoint, like
- * the X910 does for its WCN7850.  Disabled for the first boot.
+ * the X910 does for its WCN7850.
  */
 &pcie0 {
 	wake-gpios = <&tlmm 96 GPIO_ACTIVE_HIGH>;
 	perst-gpios = <&tlmm 94 GPIO_ACTIVE_LOW>;
 	pinctrl-0 = <&pcie0_default_state>;
 	pinctrl-names = "default";
-	status = "disabled";
+	status = "okay";
 };
 
 /*
@@ -1751,7 +1749,7 @@
 &pcie0_phy {
 	vdda-phy-supply = <&vreg_l1e_0p88>;
 	vdda-pll-supply = <&vreg_l3e_1p2>;
-	status = "disabled";
+	status = "okay";
 };
 
 &sleep_clk {
