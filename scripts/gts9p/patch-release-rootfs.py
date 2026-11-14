@@ -54,6 +54,8 @@ OVERLAY_SCRIPTS = (
 OVERLAY_FILES = (
     "usr/lib/udev/rules.d/62-gts9p-sensor-mount-matrix.rules",
     "usr/lib/udev/rules.d/62-gts9p-wifi-regdom.rules",
+    "usr/share/alsa/ucm2/conf.d/sm8550/Samsung-Galaxy-Tab-S9-Plus.conf",
+    "usr/share/alsa/ucm2/Qualcomm/sm8550/GTS9P/HiFi.conf",
 )
 
 
@@ -239,6 +241,17 @@ def main() -> None:
         for src, _, _ in writes:
             if not src.is_file():
                 sys.exit(f"missing input {src}")
+
+        # Sound: the S9+ card ("Samsung-Galaxy-Tab-S9-Plus" in the DTS) has
+        # the X910's DAI links (four CS35L45 on PRIMARY MI2S, DMICs on the
+        # VA macro), so it loads the X910's AudioReach topology under its
+        # own name.
+        tplg = tmp / "s9plus-tplg.bin"
+        debugfs(args.image, [f"dump {DSP_DIR}/Samsung-Galaxy-Tab-S9-Ultra-tplg.bin {tplg}"],
+                write=False)
+        if not tplg.is_file() or tplg.stat().st_size == 0:
+            sys.exit("the image has no X910 topology to reuse")
+        writes.append((tplg, DSP_DIR / "Samsung-Galaxy-Tab-S9-Plus-tplg.bin", 0o644))
 
         for _, dest, _ in writes:
             for parent in reversed(dest.parents):

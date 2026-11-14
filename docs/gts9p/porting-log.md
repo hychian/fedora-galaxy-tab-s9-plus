@@ -554,3 +554,23 @@ the root mounts it loads `qcom/a740_sqe.fw` and `qcom/gmu_gen70200.bin`
 itself is silent. GNOME creates GBM renderers on card0 and card1. Whether
 GNOME renders through freedreno is not yet confirmed (owner check: Settings
 → About → Graphics).
+
+## 2026-11-14: M6, sound
+
+Measured on the last boot: the tablet's own ADSP firmware boots through
+`ubuntu-gts9u-adsp-boot` (`remote processor adsp is now up`), GPR services
+register, and the four amplifiers probe (`cs35l45 2-0030..0033`, REVID A0,
+OTPID 0B). The only failure is `qcom-apm: tplg firmware loading
+qcom/sm8550/Samsung-Galaxy-Tab-S9-Plus-tplg.bin failed -2`: the S9+ card
+name has no topology, so no card is created. The LPASS LPI pinctrl and the
+VA macro defer until the ADSP clocks exist, the same order as on the X910.
+
+Changes:
+- Topology: the X910's `Samsung-Galaxy-Tab-S9-Ultra-tplg.bin`, installed
+  under the S9+ name. The S9+ DTS has the same DAI links: four CS35L45 on
+  PRIMARY MI2S, DMICs on the VA macro.
+- UCM `conf.d/sm8550/Samsung-Galaxy-Tab-S9-Plus.conf` plus
+  `Qualcomm/sm8550/GTS9P/HiFi.conf`: the X910 routing, with the amplifier
+  digital volume capped at **400** instead of 420 (457 = 0 dB, so about 14
+  dB of headroom instead of 9). Speaker protection is still not loaded
+  and the S9+ speakers are smaller. Mic and HDMI profiles are the X910's.
