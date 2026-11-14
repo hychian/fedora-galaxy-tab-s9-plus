@@ -22,6 +22,8 @@ What changes, and why (docs/gts9p/porting-log.md):
     X810's speakers.  The .wmfw program is identical on both and stays.
   - /usr/libexec/ubuntu-gts9u-panel-coldboot-recover: accepts any 80 00 xx
     panel id (the X810's AMSA24VU05 answers 80 00 05).
+  - /usr/libexec/ubuntu-gts9u-usb-host-resume: recreates the USB host after
+    that cycle, which otherwise leaves xHCI dead (Host System Error).
   - /usr/lib/gts9p-port.json: what this image was built from.
 
 The firmware comes from the owner's tablet (collect-device-info.sh) and is
@@ -40,6 +42,12 @@ import tempfile
 
 FW = PurePosixPath("/usr/lib/firmware")
 DSP_DIR = FW / "qcom/sm8550"
+# Device-package scripts that differ from the X910 release.  The same list
+# goes into the overlay update ZIP (build-ubuntu-bundle.sh).
+OVERLAY_SCRIPTS = (
+    "usr/libexec/ubuntu-gts9u-panel-coldboot-recover",
+    "usr/libexec/ubuntu-gts9u-usb-host-resume",
+)
 
 
 def sha256(path: Path) -> str:
@@ -134,9 +142,9 @@ def main() -> None:
         for name in ("cs35l45-dsp1-spk-prot.bin", "cs35l45-dsp1-spk-prot-calib.bin"):
             writes.append((vendor / name, FW / name, 0o644))
 
-        recover = "usr/libexec/ubuntu-gts9u-panel-coldboot-recover"
-        writes.append((args.repo / "packaging/ubuntu-gts9u-device" / recover,
-                       PurePosixPath("/") / recover, 0o755))
+        for script in OVERLAY_SCRIPTS:
+            writes.append((args.repo / "packaging/ubuntu-gts9u-device" / script,
+                           PurePosixPath("/") / script, 0o755))
 
         marker = tmp / "gts9p-port.json"
         provenance = dict(args.provenance)

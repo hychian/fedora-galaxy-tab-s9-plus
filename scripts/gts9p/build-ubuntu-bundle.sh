@@ -112,6 +112,21 @@ python3 "$repo/scripts/make-repartition-zip.py" "$out/split-ufs-sm-x810-android$
 	--android-percent "$percent" \
 	--label "SM-X810 UFS split: $percent% Android / $((100 - percent))% Linux"
 
+# Overlay update for an installed system: the same boot set plus the
+# device-package scripts this port changes; no filesystem is rewritten.
+rm -rf "$out/overlay"
+for script in $(python3 -I -c 'import importlib.util,sys
+spec = importlib.util.spec_from_file_location("p", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+print(" ".join(m.OVERLAY_SCRIPTS))' "$repo/scripts/gts9p/patch-release-rootfs.py"); do
+	install -D -m 0755 "$repo/packaging/ubuntu-gts9u-device/$script" "$out/overlay/$script"
+done
+rm -f "$out"/ubuntu-26.04-sm-x810-dev-update*.zip
+python3 "$repo/scripts/make-twrp-zip.py" "$out/bundle" \
+	"$out/ubuntu-26.04-sm-x810-dev-update-$(git -C "$repo" rev-parse --short HEAD).zip" \
+	--update-binary "$repo/configs/twrp/gts9p/ubuntu-update-binary" \
+	--rootfs-overlay "$out/overlay" \
+	--label "Ubuntu 26.04 SM-X810 dev update ($(git -C "$repo" rev-parse --short HEAD))"
+
 ( cd "$out" && sha256sum ./*.zip bundle/*.img rootfs.img > SHA256SUMS )
 echo "S9+ Ubuntu build in $out"
 cat "$out/SHA256SUMS"
