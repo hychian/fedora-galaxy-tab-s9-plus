@@ -69,3 +69,37 @@ Measured:
   so far. ABL adds `kaslr`, `uh_heap` and `uh_guest` (`0x3600000`) carveouts
   at boot. The DTS reserves the X910's larger `uh_guest` (`0x3a00000`), which
   covers it.
+
+## 2026-11-13: first kernel build and diagnostic bundle
+
+Built on the Arch host (CachyOS, clang/LLD) with `scripts/build-mainline-kernel.sh`
+against the pinned v7.2.9 (`5fce161649b4`), with `BUILD_WIFI_MODULES=0`.
+
+- The X910 DTB is **byte-identical** to the one in the published v2.0.0
+  `vendor_boot` (`613b3bb7…cc4`, checked by the build script and against the
+  release ZIP). This is evidence that the host build reproduces the
+  validated pipeline.
+- `sm8550-samsung-gts9pwifi.dtb`: `92d9fa37b7ee9a9204f085ae992e14d3813296216c808af0e47a36bebed50f2d`.
+  It has 580 `__symbols__`, as the X910 DTB does. Outside the WCN PMU, every
+  phandle number equals the X910's.
+- Gadget support for the diagnostic is built in: `USB_CONFIGFS_{ACM,NCM}`,
+  dwc3 dual role, TCPM.
+
+Diagnostic bundle (`scripts/gts9p/build-diag-bundle.sh`, busybox
+`1:1.37.0-7ubuntu1` verified through the signed resolute index):
+
+| Image | SHA-256 |
+|---|---|
+| boot.img | `da4c56b848b1fc5a071a7bf1274219d4bd01bb5874f38c4e6495147e2dc85312` |
+| init_boot.img | `e1f750aa7fb86cfb23a4b86a68829f17295fded4107fe3a26e59c169bacb9462` |
+| vendor_boot.img | `cfe1ea1890b2e0afcb5dd7fe2f094be148ce5e0ea66e5f7f9da39b3e21ed7a6e` |
+| dtbo.img | `dcec1ada3d35b566029eafeeaabaf570dfa1640ead7cfa96bbe4b6782c05d980` |
+
+Checked offline: header v4 on all images; boot carries Image.gz followed by
+the gts9pwifi DTB; vendor_boot carries the same DTB and the diagnostic
+cmdline; init_boot is legacy LZ4 holding only `/init`, busybox,
+`/dev/console` and `/dev/tty0`; dtbo starts with zeros (appended-DTB route).
+The init parses under the arm64 busybox ash (qemu-user), and every applet
+it uses is present.
+
+Not yet tested on the tablet.
