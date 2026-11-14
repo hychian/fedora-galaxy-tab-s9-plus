@@ -81,6 +81,7 @@ test -d "$kernel_src/.git" || {
 	exit 1
 }
 test -f "$dts/sm8550-samsung-gts9uwifi.dts"
+test -f "$dts/sm8550-samsung-gts9pwifi.dts"
 test -f "$cfg/config-mainline.aarch64"
 test -f "$cfg/config-gts9uwifi.fragment"
 test -f "$pat/gunyah-host-vm-manager.patch"
@@ -139,6 +140,19 @@ fi
 if ! grep -q '^DTC_FLAGS_sm8550-samsung-gts9uwifi := -@$' \
 	"$kernel_tree/arch/arm64/boot/dts/qcom/Makefile"; then
 	sed -i '/sm8550-samsung-gts9uwifi\.dtb/a DTC_FLAGS_sm8550-samsung-gts9uwifi := -@' \
+		"$kernel_tree/arch/arm64/boot/dts/qcom/Makefile"
+fi
+
+# Galaxy Tab S9+ Wi-Fi (SM-X810).  Its tree is derived from the pinned X910
+# one above and keeps the same node layout and phandle numbering; see
+# docs/gts9p/hardware-delta.md.  Built alongside, never instead of, the X910.
+install -m 0644 "$dts/sm8550-samsung-gts9pwifi.dts" \
+	"$kernel_tree/arch/arm64/boot/dts/qcom/sm8550-samsung-gts9pwifi.dts"
+if ! grep -q 'sm8550-samsung-gts9pwifi.dtb' \
+	"$kernel_tree/arch/arm64/boot/dts/qcom/Makefile"; then
+	sed -i '/^DTC_FLAGS_sm8550-samsung-gts9uwifi := -@$/a \
+dtb-$(CONFIG_ARCH_QCOM)\t+= sm8550-samsung-gts9pwifi.dtb\
+DTC_FLAGS_sm8550-samsung-gts9pwifi := -@' \
 		"$kernel_tree/arch/arm64/boot/dts/qcom/Makefile"
 fi
 
@@ -808,7 +822,8 @@ if [ -f "$build_dir/certs/signing_key.pem" ]; then
 	fi
 fi
 make -C "$kernel_tree" O="$build_dir" ARCH=arm64 LLVM=1 -j"$(nproc)" \
-	Image.gz qcom/sm8550-samsung-gts9uwifi.dtb
+	Image.gz qcom/sm8550-samsung-gts9uwifi.dtb \
+	qcom/sm8550-samsung-gts9pwifi.dtb
 if [ -n "$key_before" ]; then
 	key_after=$(openssl x509 -in "$build_dir/certs/signing_key.pem" -noout -serial | sed 's/^serial=//')
 	if [ "$key_after" != "$key_before" ]; then
@@ -1005,10 +1020,14 @@ install -m 0644 \
 printf '%s  %s\n' \
 	'613b3bb7729d55d1c60aaeda348a098163b79aed1efbf24cdcc582ff0d58ccc4' \
 	"$out_dir/sm8550-samsung-gts9uwifi.dtb" | sha256sum -c -
+install -m 0644 \
+	"$build_dir/arch/arm64/boot/dts/qcom/sm8550-samsung-gts9pwifi.dtb" \
+	"$out_dir/sm8550-samsung-gts9pwifi.dtb"
 install -m 0644 "$build_dir/.config" "$out_dir/config"
 
 sha256sum "$out_dir/Image.gz" \
 	"$out_dir/sm8550-samsung-gts9uwifi.dtb" \
+	"$out_dir/sm8550-samsung-gts9pwifi.dtb" \
 	"$out_dir/config" > "$out_dir/SHA256SUMS"
 
 cat > "$out_dir/fingerprint.layers" <<EOF
