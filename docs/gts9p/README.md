@@ -1,0 +1,30 @@
+# Ubuntu on the Galaxy Tab S9+ Wi-Fi (SM-X810, `gts9pwifi`)
+
+This branch (`gts9p-port`) adapts the Tab S9 Ultra port to the Tab S9+.
+Both tablets use the same SM8550 SoC and nearly the same board, so the plan is
+to describe the S9+ as a second board in the same tree, not to fork the
+project. A build selects the board, and the Ultra build must stay unchanged.
+
+| Document | Contents |
+|---|---|
+| [hardware-delta.md](hardware-delta.md) | Every hardware difference from the Ultra, with stock-firmware evidence |
+| [plan.md](plan.md) | Milestones, order of work and what each one needs from the tablet |
+| [device-info.md](device-info.md) | Read-only data and backups to collect from the tablet before anything is flashed |
+| [flashing.md](flashing.md) | TWRP and vbmeta for the S9+, and the dual-boot install route |
+| [porting-log.md](porting-log.md) | Chronological engineering record for this board |
+
+Scripts specific to this board live in `scripts/gts9p/`.
+
+## Current status
+
+| Area | State |
+|---|---|
+| Stock firmware analysed | done: `X810XXS6EZI2`, see hardware-delta.md |
+| Hardware differences identified | done: panel, touchscreen, Wi-Fi/BT family, battery data, cameras |
+| Device facts from the owner's tablet | **pending**: needs `collect-device-info.sh` |
+| TWRP + disabled vbmeta | prepared (Odin tars), not flashed |
+| Board DTS | in progress |
+| First boot on S9+ | not attempted |
+
+Nothing on this board is marked working until it has been observed on the
+physical tablet, following the rule in `AGENTS.md`.
