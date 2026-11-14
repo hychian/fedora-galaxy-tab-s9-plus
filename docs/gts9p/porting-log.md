@@ -443,3 +443,27 @@ sha256 `3a92de58...`). Its exact entry for this name is Qualcomm's
 reference-design calibration, not this tablet's antenna tuning, so range
 and TX power may differ from One UI. Samsung's `board.bin` stays installed
 but is unused, because ath11k tries board-2.bin first.
+
+## 2026-11-13: M4 step 5, Wi-Fi works with reference calibration, but weak
+
+Measured (update `ea57a77`): the upstream HSP.1.1 firmware with upstream
+`board-2.bin` stays up. Networks are listed and connecting works. No lag.
+**Signal is poor**: on 5 GHz, right next to the router, 1 bar and about
+1 MB/s. The owner wants proper speed. (This boot's journal capture came
+through empty.)
+
+Reading: weak **receive** (bars are RSSI), not only weak transmit. A BDF
+also configures the antenna switching and front end. The reference entry
+is for an M.2-style reference design, not this tablet's antennas and FEM, so
+only Samsung's `bdwlang.elf` can be right here. It works only with
+Samsung's HSP.2.0 firmware, which crashes under ath11k during vdev setup.
+The X910 is no help: it runs the official firmware with a Qualcomm QRD BDF
+and its throughput was never measured.
+
+Next: capture the HSP.2.0 crash dump. `gts9p-wlan-samsung-dump`
+(`/usr/libexec`) switches `firmware_class.path` at runtime to
+`/usr/lib/firmware/gts9p-wlan-samsung` (the tablet's HSP.2.0 amss/m3/regdb
+plus a one-entry board-2.bin wrapping bdwlang.elf under this unit's name,
+so the default path's reference board-2.bin cannot shadow it). It rebinds
+ath11k, saves the first devcoredump and its printable crash strings, and
+restores the default set. Nothing persists past a reboot.

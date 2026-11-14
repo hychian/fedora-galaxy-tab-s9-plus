@@ -34,6 +34,7 @@ import argparse
 import hashlib
 import json
 import os
+import struct
 from pathlib import Path, PurePosixPath
 import subprocess
 import sys
@@ -46,7 +47,24 @@ DSP_DIR = FW / "qcom/sm8550"
 OVERLAY_SCRIPTS = (
     "usr/libexec/ubuntu-gts9u-panel-coldboot-recover",
     "usr/libexec/ubuntu-gts9u-usb-host-resume",
+    "usr/libexec/gts9p-wlan-samsung-dump",
 )
+
+
+# ath11k's board name for this unit (M4 step 1: chip 0x12, board id 0xff).
+BOARD_NAME = ("bus=pci,vendor=17cb,device=1103,subsystem-vendor=17cb,"
+              "subsystem-device=0108,qmi-chip-id=18,qmi-board-id=255")
+
+
+def board2(name: str, data: bytes) -> bytes:
+    """A one-entry ath11k board-2.bin: magic, then one BOARD IE holding a
+    NAME and a DATA sub-IE (drivers/net/wireless/ath/ath11k/hw.h)."""
+    def ie(ie_id: int, payload: bytes) -> bytes:
+        pad = (-len(payload)) % 4
+        return struct.pack("<II", ie_id, len(payload)) + payload + b"\0" * pad
+    magic = b"QCA-ATH11K-BOARD\0"
+    magic += b"\0" * ((-len(magic)) % 4)
+    return magic + ie(0, ie(0, name.encode()) + ie(1, data))
 
 
 def sha256(path: Path) -> str:
@@ -172,6 +190,21 @@ def main() -> None:
                       (("amss20.bin", "amss.bin"), ("m3.bin", "m3.bin"),
                        ("regdb.bin", "regdb.bin"))]
         target.append((vendor / "qca6490" / "bdwlang.elf", "board.bin"))
+        # The tablet's own HSP.2.0 set with Samsung's calibration, kept apart
+        # for gts9p-wlan-samsung-dump (a one-shot firmware_class.path switch
+        # that captures the HSP.2.0 crash dump).  Its board-2.bin holds
+        # bdwlang.elf under this unit's name, so the default path's
+        # reference board-2.bin cannot shadow it.
+        samsung_b2 = tmp / "samsung-board-2.bin"
+        samsung_b2.write_bytes(board2(BOARD_NAME,
+                                      (vendor / "qca6490" / "bdwlang.elf").read_bytes()))
+        for hw in ("hw2.0", "hw2.1"):
+            base = FW / "gts9p-wlan-samsung/ath11k/WCN6855" / hw
+            for src, dst_name in ((vendor / "qca6490" / "amss20.bin", "amss.bin"),
+                                  (vendor / "qca6490" / "m3.bin", "m3.bin"),
+                                  (vendor / "qca6490" / "regdb.bin", "regdb.bin"),
+                                  (samsung_b2, "board-2.bin")):
+                writes.append((src, base / dst_name, 0o644))
         if args.wlan_firmware:
             # linux-firmware's licence notice travels with its files.
             writes.append((args.wlan_firmware / "Notice.txt",
