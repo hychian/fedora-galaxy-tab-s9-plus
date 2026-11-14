@@ -284,3 +284,11 @@ owner's PC, not in the repository).
   It has not recurred, and is not diagnosed.
 - First-boot display oddity (logo shown only after a Power press): not
   seen again on later boots.
+
+## 2026-11-13: USB host helper confirmed
+
+The update ZIP `ubuntu-26.04-sm-x810-dev-update-db25ad5.zip` was sideloaded.
+Measured by the owner: the mouse and the Razer keyboard, plugged in before
+power-on, **work without replugging**. The Apple Magic Keyboard still does
+not work. The owner deferred it until the major hardware is done (see the
+to-do list in README.md).
