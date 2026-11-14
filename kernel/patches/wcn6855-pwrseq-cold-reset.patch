@@ -1,0 +1,15 @@
+--- a/drivers/power/sequencing/pwrseq-qcom-wcn.c
++++ b/drivers/power/sequencing/pwrseq-qcom-wcn.c
+@@ -384,6 +384,12 @@
+ 	.pwup_delay_ms = 50,
+ 	.gpio_enable_delay_ms = 5,
+ 	.targets = pwrseq_qcom_wcn6855_targets,
++	/*
++	 * Galaxy Tab S9+ (QCA6490): the bootloader and recovery hand Linux
++	 * WLAN_EN in whatever state they left it, like the WCN7850 on the
++	 * S9 Ultra.  Start the sequence from a driven-low pin.
++	 */
++	.cold_reset_wlan = true,
+ };
+ 
+ static const char *const pwrseq_wcn7850_vregs[] = {

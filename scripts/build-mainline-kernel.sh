@@ -249,6 +249,10 @@ apply_unless 'PTN3222_MAX_INIT_CELLS' \
 apply_unless 'pwrseq_qcom_wcn_program_wlan_pdc' \
 	drivers/power/sequencing/pwrseq-qcom-wcn.c \
 	wcn7850-pwrseq-cold-reset-aop.patch
+# Galaxy Tab S9+ (QCA6490, WCN6855 family): the same cold WLAN_EN start.
+apply_unless 'Galaxy Tab S9+ (QCA6490)' \
+	drivers/power/sequencing/pwrseq-qcom-wcn.c \
+	wcn6855-pwrseq-cold-reset.patch
 apply_unless 'default y if ARCH_QCOM' \
 	drivers/pci/pwrctrl/Kconfig build-wcn-pcie-providers-in.patch
 apply_unless 'clk_set_rate(qmp->pipe_clks\[0\].clk, ULONG_MAX)' \
@@ -853,6 +857,16 @@ if [ "${BUILD_WIFI_MODULES:-1}" = 1 ]; then
 		M="$module_tree" modules
 	make -C "$kernel_tree" O="$build_dir" ARCH=arm64 LLVM=1 \
 		M="$module_tree" \
+		INSTALL_MOD_PATH="$modules_root" INSTALL_MOD_STRIP=1 \
+		DEPMOD=true modules_install
+	# Galaxy Tab S9+ Wi-Fi: QCA6490 is the WCN6855 family, driven by ath11k
+	# over PCI (17cb:1103).  Built the same way as ath12k above; the X910
+	# never loads it.
+	ath11k_tree=$kernel_tree/drivers/net/wireless/ath/ath11k
+	make -C "$kernel_tree" O="$build_dir" ARCH=arm64 LLVM=1 -j"$(nproc)" \
+		M="$ath11k_tree" modules
+	make -C "$kernel_tree" O="$build_dir" ARCH=arm64 LLVM=1 \
+		M="$ath11k_tree" \
 		INSTALL_MOD_PATH="$modules_root" INSTALL_MOD_STRIP=1 \
 		DEPMOD=true modules_install
 	if grep -qx 'CONFIG_QCOMTEE=m' "$build_dir/.config"; then
