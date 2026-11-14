@@ -10,7 +10,9 @@ Description=Galaxy Tab S9 Ultra standard V4L2 cameras
 After=systemd-modules-load.service systemd-user-sessions.service
 Requires=ubuntu-gts9u-desktop-user.service
 After=ubuntu-gts9u-desktop-user.service
-ConditionPathExists=/dev/video20
+# video21 (front main) exists on both the X910 and the X810; the X810 has
+# no video20 (front ultra-wide).
+ConditionPathExists=/dev/video21
 ConditionPathExists=/run/systemd/system/ubuntu-gts9u-camera-relays.service.d/50-desktop-user.conf
 StartLimitIntervalSec=0
 

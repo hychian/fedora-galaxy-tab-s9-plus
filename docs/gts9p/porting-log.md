@@ -694,3 +694,33 @@ short blinks on the 15 W adapter remain; the owner deferred them because
 charging itself is unaffected.
 
 New: [hardware-status.md](hardware-status.md), the S9+ status matrix.
+
+## 2026-11-14: M7, cameras
+
+The owner's order of work: cameras, suspend/resume, fingerprint,
+vibration, then the Galaxy Companion profile.
+
+Stock evidence (the owner's live FDT against the X910 stock overlay):
+`cam-sensor0` (rear main), `cam-sensor2` (rear ultra-wide), `cam-sensor1`
+and `cam-sensor12` (front, two modes of one camera) are identical on both:
+CCI controller and master, CSIPHY (1, 2, 4), MCLK, reset and LDO GPIOs,
+supplies, mount roll and yaw, the AF actuator and the flash. The X910's
+`cam-sensor8` (front ultra-wide on a GENI I2C) does not exist on the X810.
+The stock vendor camera modules name the same sensors:
+`com.samsung.sensormodule.{0_hynix_hi1337,2_hynix_hi847_uw,1_hynix_hi1337_front,12_hynix_hi1337_front_full}`.
+The "rear reset moved to GPIO119" note in hardware-delta.md is not borne
+out by the sensor nodes; it is corrected in the DTS comment.
+
+Changes:
+- DTS: `camss`, `cci0` and `cci1` enabled. The camss `port@5` endpoint (the
+  absent front ultra-wide) is renamed `unused-endpoint`. camss registers
+  sensor links only once every graph endpoint has bound, so a dangling
+  endpoint would block all three real cameras; of_graph only walks nodes
+  named `endpoint`. Renaming keeps the node and its phandle (0x49): all
+  581 phandles keep their nodes, and only dtc's `graph_endpoint` naming
+  warning appears.
+- `packaging/gts9p/` (new, S9+ image only): `zz-gts9p-cameras.conf` gives
+  v4l2loopback three devices, `video21`-`23`, with the X910's labels.
+- The camera relays skip source 0 (front ultra-wide) on `samsung,gts9pwifi`.
+  Their service now requires `/dev/video21` instead of `/dev/video20`, which
+  exists on both boards.

@@ -49,6 +49,7 @@ OVERLAY_SCRIPTS = (
     "usr/libexec/ubuntu-gts9u-usb-host-resume",
     "usr/libexec/gts9p-wlan-samsung-dump",
     "usr/libexec/gts9p-wifi-regdom",
+    "usr/libexec/ubuntu-gts9u-camera-relays",
 )
 # Non-executable device-package files the S9+ adds.
 OVERLAY_FILES = (
@@ -56,6 +57,7 @@ OVERLAY_FILES = (
     "usr/lib/udev/rules.d/62-gts9p-wifi-regdom.rules",
     "usr/share/alsa/ucm2/conf.d/sm8550/Samsung-Galaxy-Tab-S9-Plus.conf",
     "usr/share/alsa/ucm2/Qualcomm/sm8550/GTS9P/HiFi.conf",
+    "usr/lib/systemd/system/ubuntu-gts9u-camera-relays.service",
 )
 
 
@@ -231,6 +233,13 @@ def main() -> None:
         for rule in OVERLAY_FILES:
             writes.append((args.repo / "packaging/ubuntu-gts9u-device" / rule,
                            PurePosixPath("/") / rule, 0o644))
+        # S9+-only files (packaging/gts9p, not part of the shared package).
+        gts9p_tree = args.repo / "packaging/gts9p"
+        for src in sorted(gts9p_tree.rglob("*")):
+            if src.is_file() and src.name != "README.md":
+                mode = 0o755 if os.access(src, os.X_OK) else 0o644
+                writes.append((src, PurePosixPath("/") /
+                               src.relative_to(gts9p_tree).as_posix(), mode))
 
         marker = tmp / "gts9p-port.json"
         provenance = dict(args.provenance)

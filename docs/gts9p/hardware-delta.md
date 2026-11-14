@@ -54,7 +54,7 @@ that this port does not have.
 | Vibrator | GPIO18 | `dc_vibrator` identical | **same** |
 | Fingerprint | EgisTec EL721 UDFPS | `etspi,el7xx` node present, `support-optical-fingerprint` on the panel | **adapt later**: geometry and calibration differ |
 | Grip (SAR) sensors | a96t396 main/sub/wifi | main + wifi only | not used by this port |
-| Cameras | rear 13 MP + 8 MP UW, front 12 MP + 12 MP UW | rear same CCI sensors 0/1/2/12. **One** front camera (no `cam-sensor8`/`eeprom8`/`eeprom51`). Rear reset 3 moves GPIO105→119. Extra MCLK0/3/5 pinctrl | **adapt late**: last priority |
+| Cameras | rear 13 MP + 8 MP UW, front 12 MP + 12 MP UW | the same sensors (HI1337 rear, HI847 UW, HI1337 front) in slots 0/2/1+12 with identical wiring. **One** front camera (no `cam-sensor8`/`eeprom8`/`eeprom51`). Extra MCLK0/3/5 pinctrl. (An earlier "rear reset to GPIO119" note was wrong: the sensor nodes show no such change.) | **adapt**: the X910 nodes minus the front ultra-wide |
 | Sensors (SSC) | ADSP sensors with registry from vendor | S9+ `vendor/etc/sensors` and S9+ `adsp*` in NON-HLOS | **adapt**: stage the S9+ files |
 | Audio DSP firmware | X910 ADSP | S9+ ADSP in NON-HLOS.bin | **adapt**: stage S9+ firmware |
 

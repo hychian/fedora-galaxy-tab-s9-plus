@@ -10,8 +10,8 @@
  * the X910 tree on purpose: ABL patches this DTB by phandle, so differences
  * are expressed as property and status changes wherever possible.
  *
- * Bring-up state: cameras, the touchscreen and the pogo keyboard are
- * disabled until each is brought up.  PCIe0 Wi-Fi and Bluetooth: M4.
+ * Bring-up state: the pogo keyboard is disabled until it is brought up.
+ * Cameras, touchscreen, PCIe0 Wi-Fi and Bluetooth are enabled.
  */
 
 /dts-v1/;
@@ -791,12 +791,16 @@
  * and GPIO116 is its active-low reset.
  */
 /*
- * The X810 differs here: one front camera and the rear reset 3 on GPIO119
- * instead of GPIO105.  The whole camera block stays off until the S9+
- * sensors are identified.
+ * The X810 differs here only in having one front camera.  (An earlier
+ * note claimed a rear reset move to GPIO119; the stock cam-sensor nodes
+ * show none: every sensor's reset/LDO/MCLK matches the X910.)  Sensors identified from the stock X810 vendor
+ * (com.samsung.sensormodule.{0_hynix_hi1337,2_hynix_hi847_uw,
+ * 1_hynix_hi1337_front,12_hynix_hi1337_front_full}): the X910's minus the
+ * front ultra-wide, on the same CCI masters, CSIPHYs, MCLKs and reset/LDO
+ * GPIOs.
  */
 &camss {
-	status = "disabled";
+	status = "okay";
 	vdda-phy-supply = <&vreg_l1e_0p88>;
 	vdda-pll-supply = <&vreg_l3e_1p2>;
 
@@ -826,7 +830,15 @@
 		};
 
 		port@5 {
-			csiphy5_hi1337_front_uw_ep: endpoint {
+			/*
+			 * The X810 has no front ultra-wide (stock cam-sensor8).  camss
+			 * waits for every graph endpoint before it links any sensor,
+			 * so a live endpoint here would leave all three real cameras
+			 * unusable.  Renamed rather than deleted: of_graph only walks
+			 * children called "endpoint", and keeping the node keeps its
+			 * phandle, so no other phandle is renumbered (ABL).
+			 */
+			csiphy5_hi1337_front_uw_ep: unused-endpoint {
 				clock-lanes = <4>;
 				data-lanes = <0 1 2 3>;
 				remote-endpoint = <&hi1337_front_uw_ep>;
@@ -836,7 +848,7 @@
 };
 
 &cci0 {
-	status = "disabled";
+	status = "okay";
 };
 
 &cci0_i2c0 {
@@ -895,7 +907,7 @@
 };
 
 &cci1 {
-	status = "disabled";
+	status = "okay";
 	pinctrl-0 = <&cci1_0_default &cci1_1_default>;
 	pinctrl-1 = <&cci1_0_sleep &cci1_1_sleep>;
 
