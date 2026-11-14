@@ -633,3 +633,36 @@ What the port does, from the driver source:
 Conclusion: no Ultra-specific charging value reaches the S9+ battery.
 Remaining: observe real charging on the tablet (capacity readout, status,
 current, and the direct-charge path with a PPS adapter).
+
+## 2026-11-14: charging check, blinking indicator, charge limit, fast-charge switch
+
+Owner's measurements: on battery `Discharging 31 % 3744 mV -1331 mA`; on
+the charger `Charging 31 % 3863 mV +1893 mA`. Contract `9000 mV, 1660 mA`
+(fixed PD, about 15 W), `USB type 6` (PD, no PPS). The battery icon blinks off
+and on for about a second while charging.
+
+Cause of the blink: every 30 s `sm5440-direct` tried a PPS start, failed
+(`direct-charge start failed: -22`), and on the way switched the SM5714
+path and bounced the PD contract (1700/1660 mA), re-running "enabled
+charging". Fix: direct charging is now eligible only when TCPM reports
+`PD_PPS` or `PD_PPS_SPR_AVS`.
+
+Charge limit, at the owner's request (e.g. 80 %): `sm5714-battery` now
+exposes the standard `charge_control_start_threshold` and
+`charge_control_end_threshold` (written by UPower and GNOME's
+"Preserve battery health"). At the end threshold, charging pauses
+through `ENQ4FET`. That bit is Samsung's own charging switch: the stock
+`sm5714_chg_set_property` calls `chg_set_enq4fet`, a read-modify-write of
+register 0x13 bit 3, with the enable flag. Charging resumes once the
+battery is at or below the start threshold. Every path that enables
+charging (cable/TCPM, thermal transitions, Q4 recovery after shutdown)
+respects the hold. The direct charger checks it through the new
+`sm5714_battery_charge_allowed()`. Defaults: start 95, end 100 (no limit).
+The end threshold is restricted to 50-100.
+
+Fast-charge switch, like Samsung's "Super fast charging": the module
+parameter `sm5440_direct.fast_charge` (default on), writable at runtime under
+`/sys/module/sm5440_direct/parameters/fast_charge`. Off means a PPS
+adapter is treated like fixed PD. With the owner's current adapter it makes
+no difference: it has no PPS, and 9 V/15 W fixed PD is already its
+maximum. A GNOME/app toggle can use this file.

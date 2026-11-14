@@ -131,10 +131,42 @@ struct sm5714_battery {
 	enum sm5714_charge_thermal_state thermal_state;
 	bool direct_charging;
 	bool otg_active;
+	/*
+	 * Charge limit (charge_control_{start,end}_threshold, as GNOME's
+	 * "Preserve Battery Health" / UPower write them).  At end% charging
+	 * pauses through ENQ4FET, the bit Samsung's own chg_set_enq4fet()
+	 * toggles to switch charging off while the adapter keeps powering the
+	 * tablet; below start% it resumes.  end = 100 means no limit.
+	 */
+	int charge_start;
+	int charge_end;
+	bool limit_hold;
 };
 
 static DEFINE_MUTEX(sm5714_global_lock);
 static struct sm5714_battery *sm5714_primary;
+
+bool sm5714_battery_charge_allowed(void);
+
+/*
+ * For the SM5440 direct charger: may the pack take charge right now, given
+ * the user's charge limit?
+ */
+bool sm5714_battery_charge_allowed(void)
+{
+	struct sm5714_battery *sm;
+	bool allowed = true;
+
+	mutex_lock(&sm5714_global_lock);
+	sm = sm5714_primary;
+	if (sm)
+		allowed = !READ_ONCE(sm->limit_hold) &&
+			  sm->last_capacity < READ_ONCE(sm->charge_end);
+	mutex_unlock(&sm5714_global_lock);
+
+	return allowed;
+}
+EXPORT_SYMBOL_GPL(sm5714_battery_charge_allowed);
 
 static int sm5714_get_online_raw(struct sm5714_battery *sm);
 static int sm5714_get_online(struct sm5714_battery *sm);
@@ -368,6 +400,12 @@ static int sm5714_configure_charging(struct sm5714_battery *sm)
 			dev_warn(sm->dev,
 				 "charging suspended at battery temperature %d.%d C\n",
 				 temp / 10, abs(temp % 10));
+		goto out_unlock;
+	}
+
+	if (READ_ONCE(sm->limit_hold)) {
+		ret = sm5714_chg_update_bits(sm, SM5714_CHG_REG_CNTL1,
+					     SM5714_CHG_CNTL1_ENQ4FET, 0);
 		goto out_unlock;
 	}
 
@@ -970,11 +1008,65 @@ static int sm5714_bat_get_property(struct power_supply *psy,
 			return -ENODATA;
 		val->intval = sm->info->voltage_min_design_uv;
 		return 0;
+	case POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD:
+		val->intval = READ_ONCE(sm->charge_start);
+		return 0;
+	case POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD:
+		val->intval = READ_ONCE(sm->charge_end);
+		return 0;
 	default:
 		return -EINVAL;
 	}
 
 	return ret;
+}
+
+static void sm5714_release_limit(struct sm5714_battery *sm)
+{
+	if (!READ_ONCE(sm->limit_hold))
+		return;
+	WRITE_ONCE(sm->limit_hold, false);
+	dev_info(sm->dev, "charge limit released at %d%%\n", sm->last_capacity);
+	if (sm5714_get_online(sm) > 0)
+		sm5714_configure_charging(sm);
+}
+
+static int sm5714_bat_set_property(struct power_supply *psy,
+				   enum power_supply_property psp,
+				   const union power_supply_propval *val)
+{
+	struct sm5714_battery *sm = power_supply_get_drvdata(psy);
+	int v = val->intval;
+
+	switch (psp) {
+	case POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD:
+		if (v < 0 || v > 100)
+			return -EINVAL;
+		WRITE_ONCE(sm->charge_start, v);
+		break;
+	case POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD:
+		/* Below 50 % the tablet would idle half-empty on its charger. */
+		if (v < 50 || v > 100)
+			return -EINVAL;
+		WRITE_ONCE(sm->charge_end, v);
+		if (v == 100)
+			sm5714_release_limit(sm);
+		break;
+	default:
+		return -EINVAL;
+	}
+
+	/* Re-evaluate at once instead of on the next 1 s poll. */
+	mod_delayed_work(system_wq, &sm->poll_work, 0);
+	power_supply_changed(sm->psy_bat);
+	return 0;
+}
+
+static int sm5714_bat_property_is_writeable(struct power_supply *psy,
+					    enum power_supply_property psp)
+{
+	return psp == POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD ||
+	       psp == POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD;
 }
 
 static int sm5714_usb_get_property(struct power_supply *psy,
@@ -1025,6 +1117,8 @@ static enum power_supply_property sm5714_bat_props[] = {
 	POWER_SUPPLY_PROP_CURRENT_AVG,
 	POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN,
 	POWER_SUPPLY_PROP_TEMP,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD,
+	POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,
 };
 
 static enum power_supply_property sm5714_usb_props[] = {
@@ -1040,6 +1134,8 @@ static const struct power_supply_desc sm5714_bat_desc = {
 	.properties	= sm5714_bat_props,
 	.num_properties	= ARRAY_SIZE(sm5714_bat_props),
 	.get_property	= sm5714_bat_get_property,
+	.set_property	= sm5714_bat_set_property,
+	.property_is_writeable = sm5714_bat_property_is_writeable,
 };
 
 static const struct power_supply_desc sm5714_usb_desc = {
@@ -1089,12 +1185,30 @@ static void sm5714_poll_work(struct work_struct *work)
 		status = sm5714_get_status(sm);
 	}
 
+	/* Charge limit: pause at end%, resume once below start%. */
+	if (READ_ONCE(sm->charge_end) < 100 && online > 0) {
+		int end = READ_ONCE(sm->charge_end);
+		int start = min(READ_ONCE(sm->charge_start), end - 1);
+
+		if (!READ_ONCE(sm->limit_hold) && capacity >= end) {
+			WRITE_ONCE(sm->limit_hold, true);
+			dev_info(sm->dev, "charge limit: holding at %d%% (limit %d%%)\n",
+				 capacity, end);
+			sm5714_configure_charging(sm);
+			status = sm5714_get_status(sm);
+		} else if (READ_ONCE(sm->limit_hold) && capacity <= start) {
+			sm5714_release_limit(sm);
+			status = sm5714_get_status(sm);
+		}
+	}
+
 	/*
 	 * Samsung's shutdown leaves Q4 open.  Recover it at boot or after a
 	 * cable insertion, but do not override thermal/full-charge decisions
-	 * when the charging path is already enabled.
+	 * when the charging path is already enabled, nor the charge limit.
 	 */
 	if (online > 0 && !READ_ONCE(sm->direct_charging) &&
+	    !READ_ONCE(sm->limit_hold) &&
 	    status == POWER_SUPPLY_STATUS_NOT_CHARGING &&
 	    sm->thermal_state != SM5714_THERMAL_STOP) {
 		cntl1 = i2c_smbus_read_byte_data(sm->chg, SM5714_CHG_REG_CNTL1);
@@ -1183,6 +1297,9 @@ static int sm5714_probe(struct i2c_client *client)
 	sm = devm_kzalloc(dev, sizeof(*sm), GFP_KERNEL);
 	if (!sm)
 		return -ENOMEM;
+	/* No limit until userspace (UPower/GNOME) asks for one. */
+	sm->charge_start = 95;
+	sm->charge_end = 100;
 
 	sm->dev = dev;
 	sm->chg = client;

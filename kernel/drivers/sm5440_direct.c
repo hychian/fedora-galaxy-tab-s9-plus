@@ -201,6 +201,21 @@ static int sm5440_request_ma(int target_mv)
 
 int sm5714_battery_set_direct_charge(bool active);
 int sm5714_battery_get_raw_capacity(void);
+bool sm5714_battery_charge_allowed(void);
+
+/*
+ * The "fast charging" switch Samsung exposes in its battery settings: with it
+ * off, a PPS adapter is used like a fixed-PD one and the switching charger
+ * alone charges the pack.  Writable at runtime:
+ *
+ *	/sys/module/sm5440_direct/parameters/fast_charge
+ *
+ * Turning it off stops a running direct-charge session on the next poll.
+ */
+static bool fast_charge = true;
+module_param(fast_charge, bool, 0644);
+MODULE_PARM_DESC(fast_charge,
+		 "use PPS direct charging when the adapter offers it (default on)");
 
 struct sm5440_direct {
 	struct device *dev;
@@ -505,14 +520,27 @@ restore:
 
 static bool sm5440_eligible(struct sm5440_direct *sm)
 {
-	int capacity, online, temp, voltage;
+	int capacity, online, temp, voltage, usb_type;
 
 	online = sm5440_psy_get(sm->tcpm, POWER_SUPPLY_PROP_ONLINE);
 	capacity = sm5714_battery_get_raw_capacity();
 	temp = sm5440_psy_get(sm->battery, POWER_SUPPLY_PROP_TEMP);
 	voltage = sm5440_psy_get(sm->battery, POWER_SUPPLY_PROP_VOLTAGE_NOW);
 
-	return online > 0 && capacity >= 5 && capacity < 90 &&
+	/*
+	 * Only an adapter that advertises a PPS APDO can be driven by the pump.
+	 * Trying anyway on fixed-PD adapters failed with -EINVAL every 30 s,
+	 * and each attempt bounced the SM5714 path and the PD contract, which
+	 * made the desktop's charging indicator blink (Galaxy Tab S9+, 9 V
+	 * fixed-PD adapter).
+	 */
+	usb_type = sm5440_psy_get(sm->tcpm, POWER_SUPPLY_PROP_USB_TYPE);
+	if (usb_type != POWER_SUPPLY_USB_TYPE_PD_PPS &&
+	    usb_type != POWER_SUPPLY_USB_TYPE_PD_PPS_SPR_AVS)
+		return false;
+
+	return READ_ONCE(fast_charge) && sm5714_battery_charge_allowed() &&
+	       online > 0 && capacity >= 5 && capacity < 90 &&
 	       temp >= 100 && temp < 420 &&
 	       voltage >= 3500000 && voltage < 4350000;
 }
@@ -622,6 +650,7 @@ static void sm5440_work(struct work_struct *work)
 	if (capacity < 0 || pack_temp < 0 || op_mode < 0 || status3 < 0 ||
 	    vbus < 0 || ibus < 0 || vbat < 0 || die_temp < 0 ||
 	    capacity >= 90 || pack_temp >= 450 ||
+	    !READ_ONCE(fast_charge) || !sm5714_battery_charge_allowed() ||
 	    !(op_mode & SM5440_CNTL5_CHG_ON) ||
 	    !(status3 & SM5440_STATUS3_VBUSPOK) ||
 	    vbus > 10800 || vbat > 4450 || die_temp >= 1100) {
