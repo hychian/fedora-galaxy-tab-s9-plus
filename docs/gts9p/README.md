@@ -26,7 +26,7 @@ Scripts specific to this board live in `scripts/gts9p/`.
 | TWRP + disabled vbmeta | flashed, TWRP works with touch and ADB |
 | Board DTS | first version built (gts9pwifi.dtb) |
 | First boot on S9+ | run 1: ABL accepts the boot set, USB shell, UFS and DRM probe; **panel black** (see porting-log) |
-| Ubuntu install (M3) | built (`build-ubuntu-bundle.sh`), **waiting for the owner's install** |
+| Ubuntu install (M3) | **boots to the desktop** in dual boot; S Pen, brightness and USB host work |
 | Panel (AMSA24VU05) | **works** after the X910's `pm_test=platform` cold-boot cycle (id 80 00 05) |
 
 Nothing on this board is marked working until it has been observed on the

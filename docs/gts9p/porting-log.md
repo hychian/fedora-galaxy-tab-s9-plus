@@ -235,3 +235,24 @@ Checked for safety on the S9+:
 - The pogo firmware updater needs a bound STM32 controller, which the S9+
   DTS disables, and its firmware file is identical anyway.
 - `efs` is only mounted read-only with `noload`.
+
+## 2026-11-13: M3 run 1, Ubuntu installed in dual boot
+
+The owner flashed the split ZIP (50/50), ran Format Data and installed
+`ubuntu-26.04-sm-x810-dev.zip` by sideload. No errors were noticed (the
+TWRP output was not watched closely).
+
+Observed by the owner:
+
+- **Ubuntu boots to the desktop on the SM-X810.**
+- Boot display: the screen misbehaved during the first boot. The Ubuntu
+  boot logo appeared only after a press of the Power button. After that,
+  the display was fine. Cause not yet known; logs requested.
+- **S Pen works** as the pointer. **Brightness control works** (DCS 0x51 on
+  AMSA24VU05).
+- **USB host mode works**: a USB mouse and a Razer BlackWidow keyboard
+  both work.
+- An Apple Magic Keyboard does not work. `CONFIG_HID_APPLE=m`, but the
+  port ships a curated set of 63 modules and `hid-apple` is not among them,
+  on the X910 release too. Confirmation from dmesg is pending.
+- Touch, Wi-Fi and Bluetooth do not work, as expected.
