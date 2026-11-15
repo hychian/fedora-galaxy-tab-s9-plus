@@ -994,3 +994,36 @@ The owner asked for everything Galaxy Companion implements that the S9+
 hardware supports, plus two pages: S Pen information, and a battery page
 with all battery information, the charge limit, and the switch between
 normal and fast charging. Also switching systems (dual boot).
+
+What Galaxy Companion 1.0.0 did on the S9+ until now: it matched no
+profile (only `samsung,gts9uwifi` and the S9+ phone), so it ran the
+generic device: Home, Haptics and Fingerprint. The charge-limit service
+exited at boot, and the S Pen pairing service logged "has no docked S Pen
+to pair".
+
+Done (details in [galaxy-companion.md](galaxy-companion.md)):
+- `external/galaxy-companion` is on a new `gts9p` branch with five commits:
+  - the threshold charge limit writes only on change;
+  - a fast-charging switch (`battery` and `fast-charge` profile features,
+    and the root helper's `fast-charge on|off`);
+  - a Battery page;
+  - S Pen information and a "Try the S Pen" box;
+  - the `gts9pwifi` profile: dual boot on the same four partitions,
+    Android device `gts9pwifi`.
+- Its tests pass on this host (17 suites). Four suites fail here and
+  equally on the untouched 1.0.0, because the host has no `dpkg` and the
+  fprintd fixture does not start. A real-window page test confirms the
+  S9+ gets Home, S Pen, Haptics, Fingerprint, Battery and Dualboot.
+- `sm5440_direct` has a read-only `active` parameter.
+- `build-ubuntu-bundle.sh` overlays Companion's committed `usr/` tree.
+- The Dualboot Android app was built with the S9+ profile (Gradle 8.10.2
+  and SDK platform 35 in `work/android-tools`; debug signed; 23 unit tests
+  pass, including the parse of every profile).
+
+Build problem found on the way: `e2fsck -fn` failed after the overlay,
+with an orphan directory under `/usr/share/polkit-1`. On a clean copy of
+the release image, `debugfs -w` with `mkdir` of any existing directory
+(`/usr/libexec`, for example) is enough to make e2fsck fail: debugfs
+1.47.4 reports "already exists" but leaves an inode and a block
+allocated. `patch-release-rootfs.py` now runs `mkdir` only for directories
+that `stat` cannot find.

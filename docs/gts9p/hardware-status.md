@@ -23,7 +23,7 @@ the S9+ has not been checked, it is listed as **untested**, not inherited.
 |---|---|---|
 | Mainline boot chain (ABL accepts kernel + gts9pwifi DTB) | ✅ | Appended-DTB route, legacy-LZ4 `init_boot`, same as the X910 |
 | Dual boot beside One UI | ✅ | Split ZIP (50/50) and install ZIP by sideload. Android is restored with a TWRP boot-set flash |
-| Switching systems from the UI | ⏸ | Galaxy Companion has no S9+ profile yet. Use TWRP and `twrp-boot-set.sh` |
+| Switching systems from the UI | ❔ | Galaxy Companion's S9+ profile ([galaxy-companion.md](galaxy-companion.md)): Dualboot page and Quick Settings button on Ubuntu, the Dualboot app (built with the S9+ profile) on Android. Until confirmed, TWRP and `twrp-boot-set.sh` |
 | Internal UFS, root on `linuxroot` | ✅ | Filesystem grows on first boot |
 | Update ZIPs (keep account and data) | ✅ | Overlay ZIPs sideloaded many times |
 | GNOME desktop, GDM, first-run wizard | ✅ | Account created with the S Pen and the on-screen keyboard |
@@ -88,8 +88,8 @@ the S9+ has not been checked, it is listed as **untested**, not inherited.
 |---|---|---|
 | Battery percentage, status, current | ✅ | SM5714 fuel gauge with the S9+'s own battery model |
 | Charging (fixed USB-PD, 9 V 15 W) | 🟡 | Charges at about +1.9 A. A short, infrequent blink of the desktop charging icon remains on the 15 W adapter (none on the laptop charger). Deferred |
-| Charge limit (`charge_control_end_threshold`) | ✅ | Holds exactly at the limit (tested at 48 %: Not charging, 0 mA) and resumes when removed. No GNOME setting; planned for Galaxy Companion |
-| PPS "super fast" direct charging (SM5440) | ❔ | Capped at 4400 mV, 5–90 %, about 2.2 A. Needs a PPS adapter. Off/on switch: `sm5440_direct.fast_charge` |
+| Charge limit (`charge_control_end_threshold`) | ✅ | Holds exactly at the limit (tested at 48 %: Not charging, 0 mA) and resumes when removed. Set from Galaxy Companion's Battery page (50-95 %), not yet tried there |
+| PPS "super fast" direct charging (SM5440) | ❔ | Capped at 4400 mV, 5–90 %, about 2.2 A. Needs a PPS adapter. Off/on switch: `sm5440_direct.fast_charge`, on Galaxy Companion's Battery page; `sm5440_direct.active` reports a running session |
 | Charge voltage safety | ✅ | 4400 mV (the S9+'s own), never the X910's 4440 |
 
 ## Sensors and other hardware
@@ -118,7 +118,5 @@ the S9+ has not been checked, it is listed as **untested**, not inherited.
 - Apple Magic Keyboard over USB.
 - USB devices reconnecting a few times on plug-in.
 - Short charging-icon blinks on the 15 W adapter.
-- Galaxy Companion S9+ profile: dual-boot switch, charge limit, fast-charge
-  toggle.
 - `regulatory.db` (`wireless-regdb`) in the image itself. The owner
   installed it with apt.
