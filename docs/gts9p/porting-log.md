@@ -1417,3 +1417,17 @@ and `PDEV_FEATURESET` payload (qcacld's log shows only 4 words; needs
 disassembly of qcacld's `send_init_cmd_tlv`/featureset sender), the
 `PDEV_SET_MAC_CONFIG` command, and bisecting the replay set without the
 guessed coex entries.
+
+## 2026-11-15 (later): the 5 GHz front-end field in the BDF
+
+**HSP.1.1-04866.5 accepts spliced BDFs** (the reference with Samsung's
+bytes in some regions), unlike 03125. `rxbisect.py` minimised the set of
+Samsung regions that gives strong 5 GHz receive (5200 MHz scan > −60 dBm;
+good ≈ −37, bad ≈ −86, very clean): 16 tests, result **one region, 263:
+24 bytes at payload 0xcc67**. Reference + that region: receive −35 dBm,
+and 5 GHz **transmit fails** (88 of 165), exactly like Samsung's whole
+file. So this field switches the 5 GHz external front-end on (LNA and PA
+path together). Differing bytes (ref → Samsung): 0xcc67 00→01, 0xcc6e
+10→00, 0xcc72 00→01, 0xcc74..0xcc78 `77 80 00 6f 01`→0, 0xcc7a b6→36,
+0xcc7e 00→0a. Next: which of these bytes the receive gain needs, and
+whether a subset gives strong receive with working transmit.
