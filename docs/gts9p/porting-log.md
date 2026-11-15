@@ -1375,3 +1375,13 @@ leave transmit power to the host's TPC command (the reference BDF does
 not), so without it 5 GHz transmit has no valid power. Test switch
 `gts_tpc_5g=<dBm>` added: one non-PSD level per bandwidth (20/40/80 MHz
 centres), EIRP = min(regulatory max, value).
+- `gts_tpc_5g=30` on HSP.2.0 + Samsung (WMM held back): the command goes out
+  after vdev start (3 levels, 80 MHz), the STA associates on 5 GHz
+  (receive −37 dBm), but the 4-way handshake times out after 10 s (EAPOL
+  replies never reach the AP; wpa_supplicant reports WRONG_KEY). 5 GHz
+  transmit is still broken. **TPC power alone is not the fix.**
+- Still unexplored from the stock sequence: `PDEV_FEATURESET`,
+  `PDEV_SET_MAC_CONFIG`, `COEX_CONFIG` x8, the pdev params 0x90-0xe4,
+  `VDEV_SET_GTX_PARAMS` (green TX), `VENDOR_OUI_ACTION`, and the contents of
+  `WMI_INIT` itself (resource config, host capabilities), which the log
+  shows only by its first words.

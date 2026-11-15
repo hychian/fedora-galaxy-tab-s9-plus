@@ -60,7 +60,18 @@
  	ath11k_dbg(ar->ab, ATH11K_DBG_MAC,
  		   "vdev %d up (associated) bssid %pM aid %d\n",
  		   arvif->vdev_id, bss_conf->bssid, vif->cfg.aid);
-@@ -5485,6 +5502,12 @@
+@@ -3514,6 +3531,10 @@
+ 	return 0;
+ }
+ 
++static int gts_tpc_5g;
++module_param(gts_tpc_5g, int, 0644);
++MODULE_PARM_DESC(gts_tpc_5g, "gts9p: send VDEV_SET_TPC_POWER on 5 GHz, capped at this dBm (0 = off)");
++
+ static bool ath11k_mac_supports_station_tpc(struct ath11k *ar,
+ 					    struct ath11k_vif *arvif,
+ 					    const struct cfg80211_chan_def *chandef)
+@@ -5485,6 +5506,12 @@
  	p->aifs = u8_get_bits(params->mu_edca_param_rec.aifsn, GENMASK(3, 0));
  	p->txop = params->mu_edca_param_rec.mu_edca_timer;
  
@@ -73,7 +84,7 @@
  	ret = ath11k_wmi_send_wmm_update_cmd_tlv(ar, arvif->vdev_id,
  						 &arvif->muedca_params,
  						 WMI_WMM_PARAM_TYPE_11AX_MU_EDCA);
-@@ -5528,12 +5551,42 @@
+@@ -5528,12 +5555,42 @@
  	p->aifs = params->aifs;
  	p->txop = params->txop;
  
@@ -122,7 +133,7 @@
  	}
  
  	if (params->mu_edca) {
-@@ -6047,6 +6100,9 @@
+@@ -6047,6 +6104,9 @@
  	return idx;
  }
  
@@ -132,7 +143,7 @@
  static void ath11k_mac_setup_he_cap(struct ath11k *ar,
  				    struct ath11k_pdev_cap *cap)
  {
-@@ -6063,7 +6119,7 @@
+@@ -6063,7 +6123,7 @@
  						 count);
  	}
  
@@ -141,6 +152,49 @@
  		count = ath11k_mac_copy_he_cap(ar, cap,
  					       ar->mac.iftype[NL80211_BAND_5GHZ],
  					       NL80211_BAND_5GHZ);
+@@ -7658,6 +7718,42 @@
+ 		ath11k_wmi_send_vdev_set_tpc_power(ar, arvif->vdev_id,
+ 						   &arvif->reg_tpc_info);
+ 	}
++	else if (gts_tpc_5g && chandef->chan &&
++		 chandef->chan->band == NL80211_BAND_5GHZ &&
++		 arvif->vdev_type == WMI_VDEV_TYPE_STA) {
++		/* gts9p: stock qcacld sends VDEV_SET_TPC_POWER on 5 GHz too
++		 * (non-PSD, EIRP = regulatory max, one level per bandwidth).
++		 */
++		struct ath11k_reg_tpc_power_info *t = &arvif->reg_tpc_info;
++		int bw = cfg80211_chandef_get_width(chandef);
++		s8 pwr = min_t(int, chandef->chan->max_reg_power, gts_tpc_5g);
++		u8 n = 0;
++
++		memset(t, 0, sizeof(*t));
++		t->chan_power_info[n].chan_cfreq = chandef->chan->center_freq;
++		t->chan_power_info[n++].tx_power = pwr;
++		if (bw >= 40) {
++			/* centre of the 40 MHz block holding the primary */
++			u32 c40 = chandef->center_freq1;
++
++			if (bw >= 80)
++				c40 = chandef->chan->center_freq < chandef->center_freq1 ?
++				      chandef->center_freq1 - 20 : chandef->center_freq1 + 20;
++			t->chan_power_info[n].chan_cfreq = c40;
++			t->chan_power_info[n++].tx_power = pwr;
++		}
++		if (bw >= 80) {
++			t->chan_power_info[n].chan_cfreq = chandef->center_freq1;
++			t->chan_power_info[n++].tx_power = pwr;
++		}
++		t->num_pwr_levels = n;
++		t->is_psd_power = false;
++		t->eirp_power = pwr;
++		t->ap_power_type = 0;
++		ath11k_info(ab, "gts: 5 GHz tpc power %d dBm, %d levels, freq %d/%d bw %d\n",
++			    pwr, n, chandef->chan->center_freq, chandef->center_freq1, bw);
++		ath11k_wmi_send_vdev_set_tpc_power(ar, arvif->vdev_id, t);
++	}
+ 
+ 	if (!restart)
+ 		ar->num_started_vdevs++;
 --- a/drivers/net/wireless/ath/ath11k/wmi.c
 +++ b/drivers/net/wireless/ath/ath11k/wmi.c
 @@ -1370,6 +1370,26 @@
