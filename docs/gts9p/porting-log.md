@@ -982,3 +982,15 @@ gaps were fixed on the way:
 The built `libfprint-2.so.2.0.0` contains `samsung,gts9pwifi`,
 `/sys/bus/i2c/drivers/stm-fts1ba90a` and `798 2583 954 2738`. The update
 `91a692b` overlays it together with the matching `libfprint-2-tod.so.1`.
+
+Owner (update `91a692b`): **the fingerprint reader works**. Enrolment in
+GNOME Settings completed without problems, the screen brightened under
+the finger at the on-screen target, and the enrolled finger unlocks the
+tablet.
+
+## 2026-11-14: Galaxy Companion for the S9+
+
+The owner asked for everything Galaxy Companion implements that the S9+
+hardware supports, plus two pages: S Pen information, and a battery page
+with all battery information, the charge limit, and the switch between
+normal and fast charging. Also switching systems (dual boot).

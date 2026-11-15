@@ -1,7 +1,7 @@
 # SM-X810 (Galaxy Tab S9+ Wi-Fi) hardware status
 
 State of the development build (`ubuntu-26.04-sm-x810-dev`, Ubuntu 26.04 /
-GNOME 50 / Linux 7.2.9, branch `gts9p-port`) as of **2026-11-14** (cameras updated the same day), on the
+GNOME 50 / Linux 7.2.9, branch `gts9p-port`) as of **2026-11-14** (cameras and fingerprint updated the same day), on the
 owner's tablet (board-id 04, panel rev E, One UI 7 bootloader
 `X810XXS5CYG1`). It runs in dual boot beside One UI.
 
@@ -60,7 +60,7 @@ the S9+ has not been checked, it is listed as **untested**, not inherited.
 | Apple Magic Keyboard (USB) | ❌ | Other keyboards work. `hid-apple` is not in the shipped module set. Deferred by the owner |
 | Keyboard cover (pogo) | ⏸ | The S9+ has no keyboard booster, so the X910's STM32 driver needs adapting |
 | Lid / Hall sensor | ❔ | |
-| Fingerprint (under-display) | ⏸ | X910-specific geometry and calibration |
+| Fingerprint (under-display) | ✅ | Egis EL721 through Samsung's secure app. Enrolment in GNOME Settings with an on-screen target and the panel brightening under the finger; unlocks the tablet |
 | Vibration | ✅ | Confirmed by the owner |
 
 ## Connectivity
