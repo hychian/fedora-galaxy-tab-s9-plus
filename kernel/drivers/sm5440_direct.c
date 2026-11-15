@@ -217,6 +217,15 @@ module_param(fast_charge, bool, 0644);
 MODULE_PARM_DESC(fast_charge,
 		 "use PPS direct charging when the adapter offers it (default on)");
 
+/*
+ * Read-only: whether a direct-charge session is running right now, so a
+ * settings page can say "fast charging" from fact rather than from the
+ * adapter type.  There is one SM5440 on the board.
+ */
+static bool active;
+module_param(active, bool, 0444);
+MODULE_PARM_DESC(active, "a PPS direct-charge session is running (read-only)");
+
 struct sm5440_direct {
 	struct device *dev;
 	struct i2c_client *client;
@@ -349,6 +358,7 @@ static void sm5440_restore_switching(struct sm5440_direct *sm)
 	sm5714_battery_set_direct_charge(false);
 	sm->pps_ticks = 0;
 	sm->active = false;
+	WRITE_ONCE(active, false);
 }
 
 static void sm5440_put_power_supply(void *data)
@@ -506,6 +516,7 @@ static int sm5440_start(struct sm5440_direct *sm)
 	}
 
 	sm->active = true;
+	WRITE_ONCE(active, true);
 	sm->target_mv = target_mv;
 	sm->target_ma = target_ma;
 	sm->pps_ticks = 0;
