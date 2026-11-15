@@ -84,6 +84,67 @@ def board2(name: str, data: bytes) -> bytes:
     return magic + ie(0, ie(0, name.encode()) + ie(1, data))
 
 
+def board2_entries(blob: bytes) -> dict[str, bytes]:
+    """name -> data for every BOARD IE of an ath11k board-2.bin."""
+    magic = b"QCA-ATH11K-BOARD\0"
+    if not blob.startswith(magic):
+        sys.exit("board-2.bin: bad magic")
+    pos = len(magic) + (-len(magic)) % 4
+    out: dict[str, bytes] = {}
+    while pos + 8 <= len(blob):
+        ie_id, ln = struct.unpack_from("<II", blob, pos)
+        body = blob[pos + 8:pos + 8 + ln]
+        pos += 8 + ln + (-ln) % 4
+        if ie_id != 0:
+            continue
+        q, names, data = 0, [], None
+        while q + 8 <= len(body):
+            sid, sl = struct.unpack_from("<II", body, q)
+            v = body[q + 8:q + 8 + sl]
+            q += 8 + sl + (-sl) % 4
+            if sid == 0:
+                names.append(v.decode())
+            elif sid == 1:
+                data = v
+        for n in names:
+            out.setdefault(n, data)
+    return out
+
+
+# Qualcomm BDF payload (the ELF's single .data segment) and its checksum:
+# the XOR of all u16 words is 0xffff, the word at payload offset 0x0a
+# makes it so.
+BDF_OFF, BDF_LEN, BDF_CSUM = 0x400, 0xE344, 0x0A
+# The 5 GHz front-end field (porting log 2026-11-15): Samsung's version
+# switches the external front-end path on, which receives well but whose
+# transmit fails under ath11k; the reference version transmits.  Byte
+# 0xcc77 inside it (reference 0x6f) set to 0 gives Samsung-level 5 GHz
+# receive with the reference transmit path.
+FEM_FIELD = (0xCC67, 24)
+FEM_RX_BYTE = 0xCC77
+
+
+def gts9p_bdf(samsung: bytes, reference: bytes) -> bytes:
+    """Samsung's bdwlang.elf with the reference 5 GHz front-end field and
+    the receive-gain byte cleared, checksum fixed."""
+    for name, b in (("bdwlang.elf", samsung), ("reference BDF", reference)):
+        if len(b) < BDF_OFF + BDF_LEN or b[BDF_OFF + 0x10:BDF_OFF + 0x14] != bytes.fromhex("7f123456"):
+            sys.exit(f"{name}: not the expected QCA6490 BDF layout")
+    a, n = FEM_FIELD
+    if reference[BDF_OFF + FEM_RX_BYTE] != 0x6F:
+        sys.exit("reference BDF: unexpected front-end field")
+    out = bytearray(samsung)
+    p = BDF_OFF
+    out[p + a:p + a + n] = reference[p + a:p + a + n]
+    out[p + FEM_RX_BYTE] = 0
+    out[p + BDF_CSUM:p + BDF_CSUM + 2] = b"\0\0"
+    x = 0
+    for (w,) in struct.iter_unpack("<H", bytes(out[p:p + BDF_LEN])):
+        x ^= w
+    struct.pack_into("<H", out, p + BDF_CSUM, x ^ 0xFFFF)
+    return bytes(out)
+
+
 def sha256(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -220,8 +281,21 @@ def main() -> None:
             # reference calibration.  HSP.1.1 crashed on Samsung's
             # HSP.2.0-era bdwlang.elf the moment it was downloaded (M4
             # step 4), and ath11k prefers board-2.bin over board.bin.
-            target = [(args.wlan_firmware / n, n)
-                      for n in ("amss.bin", "m3.bin", "regdb.bin", "board-2.bin")]
+            # 2026-11-15: the nfa765 build WLAN.HSP.1.1-04866.5 with
+            # Samsung's calibration, its 5 GHz front-end field taken from
+            # the reference entry (gts9p_bdf).  5 GHz goes from about
+            # -85 dBm and 16-30 Mbit/s to -35 dBm and 960-1200 Mbit/s
+            # link rates; 2.4 GHz keeps Samsung's better transmit.
+            ref = board2_entries((args.wlan_firmware / "board-2.bin").read_bytes()).get(BOARD_NAME)
+            if ref is None:
+                sys.exit("upstream board-2.bin has no entry for this board name")
+            hybrid_b2 = tmp / "gts9p-board-2.bin"
+            hybrid_b2.write_bytes(board2(BOARD_NAME, gts9p_bdf(
+                (vendor / "qca6490" / "bdwlang.elf").read_bytes(), ref)))
+            nfa = args.wlan_firmware / "nfa765"
+            target = [(nfa / "amss.bin", "amss.bin"), (nfa / "m3.bin", "m3.bin"),
+                      (args.wlan_firmware / "regdb.bin", "regdb.bin"),
+                      (hybrid_b2, "board-2.bin")]
         else:
             target = [(vendor / "qca6490" / s, d) for s, d in
                       (("amss20.bin", "amss.bin"), ("m3.bin", "m3.bin"),

@@ -37,4 +37,26 @@ for f in "${!sha[@]}"; do
 		exit 1
 	}
 done
-echo "linux-firmware $tag WCN6855 hw2.0 in $dest"
+
+# The newer "nfa765" usecase build, WLAN.HSP.1.1-04866.5 (linux-firmware
+# commit b56c03b6, 2026-03-25).  It accepts Samsung's front-end calibration
+# (bdwlang.elf) that 03125 crashes on, which is what makes 5 GHz work
+# (docs/gts9p/porting-log.md, 2026-11-15).  Same regdb and Notice as above.
+nfa_commit=b56c03b621391558627e3aafe5a8dc32d3997680
+declare -A nfa_sha=(
+	[amss.bin]=8cb5e63877c7cfdc5002a7d28bc5d7f7d20368183e6f93b12c977bfd0351c7b7
+	[m3.bin]=d20460e104b85a7be9cdb5199c4d8b94a9787912e3f920acd845694d4d71f730
+)
+mkdir -p "$dest/nfa765"
+for f in "${!nfa_sha[@]}"; do
+	if [ ! -f "$dest/nfa765/$f" ] || \
+	   [ "$(sha256sum < "$dest/nfa765/$f" | cut -d' ' -f1)" != "${nfa_sha[$f]}" ]; then
+		curl -fsSL -A 'linux-firmware-fetch' -o "$dest/nfa765/$f.part" "$base/nfa765/$f?id=$nfa_commit"
+		mv "$dest/nfa765/$f.part" "$dest/nfa765/$f"
+	fi
+	[ "$(sha256sum < "$dest/nfa765/$f" | cut -d' ' -f1)" = "${nfa_sha[$f]}" ] || {
+		echo "fetch-wcn6855-firmware: nfa765/$f does not match the pinned hash" >&2
+		exit 1
+	}
+done
+echo "linux-firmware $tag WCN6855 hw2.0 (+ nfa765 $nfa_commit) in $dest"
