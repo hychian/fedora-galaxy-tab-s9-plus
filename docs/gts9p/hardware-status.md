@@ -28,7 +28,10 @@ the S9+ has not been checked, it is listed as **untested**, not inherited.
 | Update ZIPs (keep account and data) | ✅ | Overlay ZIPs sideloaded many times |
 | GNOME desktop, GDM, first-run wizard | ✅ | Account created with the S Pen and the on-screen keyboard |
 | Reboot / power off | ✅ | |
-| Suspend / resume | ❔ | Only the boot-time `pm_test=platform` panel cycle has run. It is clean, including the Wi-Fi detach and reattach. Real sleep is untested |
+| Suspend (idle timeout, power button, power menu) | ✅ | Deep suspend; ten cycles in a row exited cleanly |
+| Wake (power button, volume keys, S Pen) | ✅ | One press every time, 2-3 s to a lit screen by any method. A press on an idle-blanked display wakes it instead of suspending. Taking the S Pen out also wakes the tablet. The rear camera's focus motor clicks on resume |
+| Double-tap to wake | ⏸ | Deferred by the owner. Needs the FTS1BA90A's low-power gesture mode (stock `enable_settings_aot`) |
+| Media playback with the screen off | ⏸ | Deferred by the owner. Needs the power button to blank instead of suspend, plus a sleep inhibitor while audio plays |
 | Stability | 🟡 | One unexplained hard hang when dark mode was chosen in the first-run wizard. It has not recurred |
 
 ## Display and graphics
@@ -51,14 +54,14 @@ the S9+ has not been checked, it is listed as **untested**, not inherited.
 | S Pen (Wacom W90xx) | ✅ | Pointer and drawing; dock detection in the logs |
 | S Pen pressure, buttons, battery | ❔ | |
 | Power button | ✅ | |
-| Volume buttons | ❔ | |
+| Volume buttons | ✅ | Volume control, and they wake the tablet from suspend |
 | USB mouse / keyboards (host mode) | ✅ | Also when plugged in before boot (USB host helper after the panel cycle) |
 | USB plug-in | 🟡 | Devices drop and reconnect a few times when plugged in before they settle |
 | Apple Magic Keyboard (USB) | ❌ | Other keyboards work. `hid-apple` is not in the shipped module set. Deferred by the owner |
 | Keyboard cover (pogo) | ⏸ | The S9+ has no keyboard booster, so the X910's STM32 driver needs adapting |
 | Lid / Hall sensor | ❔ | |
 | Fingerprint (under-display) | ⏸ | X910-specific geometry and calibration |
-| Vibration | ❔ | `gpio-vibrator` probes |
+| Vibration | ✅ | Confirmed by the owner |
 
 ## Connectivity
 
@@ -99,7 +102,7 @@ the S9+ has not been checked, it is listed as **untested**, not inherited.
 | Rear main camera (HI1337 + DW9808 focus) | 🟡 | Live and sharp once focused. The continuous AF keeps probing after it locks, so the image breathes and the focus motor clicks. Noise and some coloured pixels |
 | Rear ultra-wide camera (HI847) | 🟡 | Live; as the front, with more edge distortion |
 | Camera list | ❔ | Six entries were listed (three dead "(V4L2)" duplicates); update `4068ee2` hides the duplicates, not yet confirmed |
-| Flashlight | ❔ | |
+| Flashlight | ✅ | Confirmed by the owner ("works perfectly") |
 | NPU, Gunyah VMs | ❔ | |
 
 ## Deferred list (owner's priorities)

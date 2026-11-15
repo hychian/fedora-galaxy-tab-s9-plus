@@ -843,3 +843,9 @@ within 50 ms before the event was read, so the press woke it. If the
 watch is unavailable, the release-time query remains the fallback. An
 offline test of the parser and decision covered three cases: blank, lit by
 the press, and on for a while.
+
+Owner (update `7d16177`): **suspend/resume works**. A power press on an
+idle-blanked display wakes it, a press on a lit display suspends, one press
+always wakes from suspend, and the long press still asks before shutdown.
+Also confirmed by the owner: flashlight and vibration work. M8 is closed;
+double-tap wake and screen-off media are deferred.
