@@ -1400,3 +1400,20 @@ centres), EIRP = min(regulatory max, value).
   (`cbcal_restart_fw = false`): calibration completes ("cold boot
   calibration done"), then the firmware crashes entering mission mode. The
   restart variant was already tested (no change). Reverted to restart.
+- Bluetooth NVM: Linux loads `qca/hpnv21g.bin` (no board id from the
+  controller); the `hpnv21g.b9a/.b9b/.baa/.bb7/.bb9` variants belong to other
+  board ids (`.bb9` differs from `.bin` in 6 bytes). No lead.
+- Regulatory: `iw reg set 00` does not reach the firmware (self-managed
+  regd; no `reg Country 00` event). Test invalid; result unchanged (74 of
+  101 failed).
+- Observation: association always succeeds (auth/assoc are management
+  frames, retried up to 15 times), while data frames (EAPOL, DHCP) mostly
+  fail. Consistent with a very weak 5 GHz transmit signal, not a frame
+  format problem.
+
+Status at the end of 2026-11-15: 5 GHz transmit with front-end BDFs is
+still broken under ath11k. Leads left: the full `WMI_INIT` resource config
+and `PDEV_FEATURESET` payload (qcacld's log shows only 4 words; needs
+disassembly of qcacld's `send_init_cmd_tlv`/featureset sender), the
+`PDEV_SET_MAC_CONFIG` command, and bisecting the replay set without the
+guessed coex entries.
