@@ -1103,3 +1103,39 @@ Tools on the tablet for the next phase: the kernel has `cdc_ether`,
 `r8152`, `ax88179` and configfs NCM gadget support, so SSH can run over
 USB while Wi-Fi is taken down repeatedly. `iw phy set antenna` needs the
 interface down (mac80211 refuses while running).
+
+## 2026-11-14: Wi-Fi, phase 2 setup; one unintended reset
+
+Wired path for experiments that take Wi-Fi down: a runtime-only configfs
+NCM gadget on the tablet (`a600000.usb`, role `device`), cabled to the
+laptop. SSH runs over IPv6 link-local, so the laptop needs no root and no
+address setup. The laptop's ufw drops inbound traffic, so all connections
+go laptop → tablet. Gone after a reboot.
+
+Test harness (`wlt-run.sh`, kept in the session scratchpad for now): per
+candidate, a firmware directory with the HSP.1.1 amss/m3/regdb and a
+one-entry `board-2.bin` (this unit's board name, checksum fixed); then
+`firmware_class.path` points at it, ath11k is rebound, and the result is
+recorded. Candidates: c0 the reference entry repacked, c1 Samsung's
+`bdwlang.elf`, c2 Samsung's payload in the reference ELF container.
+
+**The tablet hard-reset during the run.** It was not intended, and AGENTS.md
+requires asking before anything that may reboot. Evidence: the journal shows
+the runner start (22:35:40) and two network changes (22:35:50, 22:36:10),
+which fit c0 coming up and c1 starting. The laptop saw the USB device
+disappear at 22:36:33. The persistent journal kept no kernel lines from
+that window (written but not flushed), and pstore is empty. So it was not
+a logged panic but a reset below the kernel.
+
+Hypothesis, not proven: c1 crashed HSP.1.1 into RDDM, as in M4 step 4,
+where the same crash did **not** reset the tablet. What is new is that the
+runner unbinds and rebinds ath11k right after detecting the crash. Touching
+the endpoint while its firmware is in RDDM can stall the bus, and Qualcomm
+SoCs reset on an unrecoverable bus stall. The results file was in `/tmp`
+and was lost.
+
+Rules for the next runs: stream the kernel log live to the laptop over
+the USB SSH link, so a reset still leaves the log; keep results in the
+home directory; after a crash, let ath11k finish its own recovery before
+unbinding; and treat any candidate that can crash the firmware as
+reset-capable, which needs the owner's go-ahead.
