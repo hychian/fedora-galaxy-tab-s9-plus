@@ -71,6 +71,29 @@
 		enable-gpios = <&tlmm 18 GPIO_ACTIVE_HIGH>;
 	};
 
+	/*
+	 * EgisTec EL721 optical under-display fingerprint sensor, as on the
+	 * X910 (see that DTS for why the node is disabled and names no GPIO:
+	 * the driver publishes a software device and only borrows the supply
+	 * and these strings).  The strings are the X810's own, from its live
+	 * stock FDT: same chip, sleep pins and VDD_BTP_3P3 rail as the X910,
+	 * but the sensor sits 13.30 mm from the edge (X910: 16.70) and has
+	 * different optical tuning ("rb").
+	 */
+	fingerprint {
+		compatible = "egistec,el721";
+		status = "disabled";
+		/*
+		 * No vdd-supply: this tree has no vreg_l2b_3p3 node, and adding
+		 * one would create a new phandle.  The driver publishes the L2B
+		 * rail itself when the reader is powered (el721_publish_rail).
+		 */
+		egistec,model = "X816";
+		egistec,position =
+			"13.30,0.00,9.10,9.10,14.80,14.80,12.00,12.00,5.00";
+		egistec,rb = "585,-1,-1,FFFFFF";
+	};
+
 	reserved-memory {
 		/*
 		 * Samsung ABL patches the /memory ranges but, without the stock

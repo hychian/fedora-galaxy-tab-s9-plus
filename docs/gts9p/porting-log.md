@@ -849,3 +849,49 @@ idle-blanked display wakes it, a press on a lit display suspends, one press
 always wakes from suspend, and the long press still asks before shutdown.
 Also confirmed by the owner: flashlight and vibration work. M8 is closed;
 double-tap wake and screen-off media are deferred.
+
+## 2026-11-14: M9, fingerprint, survey and first changes
+
+The X910's EL721 stack (docs/fingerprint-reader.md): the EL721 power/reset
+companion driver, the SPSS IRQ bridge `qcom_spss_irq`, QTEE with Samsung's
+signed TAs (`dualfp`, `skeymast`, `hwvault`), the Android `sec_nvm` and
+`spdaemon` runtime, the per-unit calibration from `sec_efs`, the patched
+libfprint `el721` driver, panel HBM (`fod_mode`), FOD contact from the touch
+controller, and the GNOME overlay that draws the target.
+
+Measured on the S9+ (boot journal of the suspend test):
+- `egis-el721: EGISTEC EL721 secure companion ready`.
+- `ubuntu-gts9u-fingerprint-provision`: `provisioned: firmware=False
+  runtime=True complete=False`. Reason not yet known (`--check` requested).
+- `ubuntu-gts9u-fingerprint-secure`: `modprobe qcom_spss_irq: No such
+  device`. The module accepted only `samsung,gts9uwifi`.
+
+Stock comparison (live FDTs):
+- `qsee_ipc_irq_spss`: IPCC client 0x10, signal 1, rising, identical on both.
+  SPSS remoteproc, spcom and spss_utils firmware names are identical too.
+- `etspi,el7xx`: the same `EL721`, `VDD_BTP_3P3` and sleep pins, but model
+  `X816` (X910: `X916`), position `13.30,...` (X910: `16.70,...`, the
+  sensor's distance from the edge in mm) and rb `585,-1,-1,FFFFFF` (X910:
+  `634,-1,-1,D9D9D9`).
+- The stock X810 NON-HLOS has `dualfp`, `skeymast` and `hwvault`
+  (`.mdt` + `b00-b08`).
+
+X910-specific constants that still need S9+ values (not done yet):
+- libfprint `el721.c`: touch sysfs `13-005d` (Goodix; S9+ `9-0049`) and
+  `fod_rect "854 2732 994 2872"` (X910 touch units). For the S9+, the same
+  geometry rule gives a 155 px square centred at (876, 2660) in its
+  1752x2800 touch frame: a 14.8 mm target, 13.3 mm from the edge, at
+  2800 px / 267 mm.
+- The GNOME overlay's `sensorGeometry()`: 196 mm short axis, 16.7 mm inset
+  (S9+: 167 mm, 13.3 mm).
+- FOD contact: the X910 gets it from Goodix sponge events through patches
+  (`fod_enable`, `fod_rect`, `fod_state`). The S9+ FTS driver needs the
+  same three attributes; synthesizing them from ordinary contacts inside
+  `fod_rect` avoids reverse-engineering the sponge.
+- The libfprint package build needs root (mmdebstrap buildroot with bind
+  mounts).
+
+Done here: `qcom_spss_irq` also accepts `samsung,gts9pwifi`. The S9+ DTS
+gets the disabled `fingerprint` node with its own strings. It has no
+`vdd-supply`, because this tree has no `vreg_l2b_3p3`; the driver publishes
+the L2B rail itself at power-on. Phandle count unchanged (581).
