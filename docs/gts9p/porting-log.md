@@ -1139,3 +1139,20 @@ the USB SSH link, so a reset still leaves the log; keep results in the
 home directory; after a crash, let ath11k finish its own recovery before
 unbinding; and treat any candidate that can crash the firmware as
 reset-capable, which needs the owner's go-ahead.
+
+Runner v2 (no unbind after a crash; results in `~/wlt`; kernel log
+streamed live to the laptop):
+- c0 (reference repacked): up. Scan 2.4 GHz −7 dBm, 5 GHz −75 dBm; link
+  `[-78, -86]` on 5 GHz. Matches the default set, so the harness is valid.
+- c2 (Samsung payload in the reference ELF container): `firmware crashed:
+  MHI_CB_EE_RDDM` 0.35 s after `fw_version`, then `ignore reset dev flags
+  0x8000` and, 10 s later, `failed to wait board file download request:
+  -110`. ath11k does **not** recover by itself from a crash during board
+  data download. So the container is not the problem; the payload content
+  is.
+- Deliberate test: unbinding ath11k from the endpoint in that state **froze
+  the tablet at once**. The USB gadget link stayed enumerated on the
+  laptop, but the tablet stopped answering, and the streamed kernel log
+  had no message. The first unintended reset was the same mechanism. Rule:
+  **never unbind or rebind ath11k after a firmware crash**. Recover with a
+  reboot (a forced restart if it hangs).
