@@ -21,6 +21,7 @@
 #include <linux/input/touchscreen.h>
 #include <linux/interrupt.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/regulator/consumer.h>
 
@@ -55,12 +56,37 @@
 
 static const char * const fts_supplies[] = { "vdd", "avdd" };
 
+/*
+ * Under-display fingerprint (FOD) contact, with the same sysfs ABI as this
+ * port's Goodix patch (support-goodix-samsung-fod.patch) so libfprint's EL721
+ * driver can use either touch controller: fod_rect takes a raw-coordinate
+ * rectangle, fod_enable arms it, and fod_state reports
+ * "<idle|pressed|released> x y sequence".  The contact is derived from the
+ * ordinary coordinate events, as the Goodix patch does for firmware without
+ * the dedicated gesture; a contact that starts inside the rectangle is kept
+ * out of the input stream until it is lifted.
+ */
+enum fts_fod_state {
+	FTS_FOD_IDLE,
+	FTS_FOD_PRESSED,
+	FTS_FOD_RELEASED,
+};
+
 struct fts_ts {
 	struct i2c_client *client;
 	struct input_dev *input;
 	struct touchscreen_properties prop;
 	struct regulator_bulk_data supplies[ARRAY_SIZE(fts_supplies)];
 	u8 events[FTS_EVENT_SIZE * (FTS_MAX_LEFT_EVENTS + 1)];
+
+	struct mutex fod_lock;
+	bool fod_enabled;
+	bool fod_rect_valid;
+	u16 fod_rect[4];
+	enum fts_fod_state fod_state;
+	u16 fod_x, fod_y;
+	u64 fod_sequence;
+	unsigned long fod_slots;
 };
 
 static int fts_read(struct fts_ts *ts, u8 cmd, u8 *buf, size_t len)
@@ -149,6 +175,46 @@ static int fts_start(struct fts_ts *ts)
 	return fts_set_scan(ts, true);
 }
 
+/* True when this contact belongs to the fingerprint target. */
+static bool fts_fod_filter(struct fts_ts *ts, unsigned int tid,
+			   unsigned int action, u16 x, u16 y)
+{
+	bool suppress = false, notify = false;
+
+	mutex_lock(&ts->fod_lock);
+	if (!ts->fod_enabled)
+		goto out;
+
+	if (action == FTS_ACTION_RELEASE) {
+		suppress = test_and_clear_bit(tid, &ts->fod_slots);
+		if (suppress) {
+			ts->fod_state = FTS_FOD_RELEASED;
+			ts->fod_x = x;
+			ts->fod_y = y;
+			ts->fod_sequence++;
+			notify = true;
+		}
+		goto out;
+	}
+
+	if (action == FTS_ACTION_PRESS && ts->fod_rect_valid &&
+	    x >= ts->fod_rect[0] && x <= ts->fod_rect[2] &&
+	    y >= ts->fod_rect[1] && y <= ts->fod_rect[3] &&
+	    !test_and_set_bit(tid, &ts->fod_slots)) {
+		ts->fod_state = FTS_FOD_PRESSED;
+		ts->fod_x = x;
+		ts->fod_y = y;
+		ts->fod_sequence++;
+		notify = true;
+	}
+	suppress = test_bit(tid, &ts->fod_slots);
+out:
+	mutex_unlock(&ts->fod_lock);
+	if (notify)
+		sysfs_notify(&ts->client->dev.kobj, NULL, "fod_state");
+	return suppress;
+}
+
 static void fts_report(struct fts_ts *ts, const u8 *ev)
 {
 	unsigned int tid = (ev[0] >> 2) & 0x0f;
@@ -159,6 +225,9 @@ static void fts_report(struct fts_ts *ts, const u8 *ev)
 	unsigned int z = ev[6] & 0x3f;
 
 	if (tid >= FTS_MAX_FINGERS)
+		return;
+
+	if (fts_fod_filter(ts, tid, action, x, y))
 		return;
 
 	input_mt_slot(ts->input, tid);
@@ -205,6 +274,110 @@ static irqreturn_t fts_irq(int irq, void *data)
 	return IRQ_HANDLED;
 }
 
+static ssize_t fod_enable_show(struct device *dev,
+			       struct device_attribute *attr, char *buf)
+{
+	struct fts_ts *ts = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%u\n", READ_ONCE(ts->fod_enabled));
+}
+
+static ssize_t fod_enable_store(struct device *dev,
+				struct device_attribute *attr,
+				const char *buf, size_t count)
+{
+	struct fts_ts *ts = dev_get_drvdata(dev);
+	bool enable;
+	int error;
+
+	error = kstrtobool(buf, &enable);
+	if (error)
+		return error;
+
+	mutex_lock(&ts->fod_lock);
+	if (enable != ts->fod_enabled) {
+		ts->fod_enabled = enable;
+		if (!enable) {
+			ts->fod_slots = 0;
+			ts->fod_state = FTS_FOD_IDLE;
+			ts->fod_x = 0;
+			ts->fod_y = 0;
+			ts->fod_sequence++;
+		}
+	}
+	mutex_unlock(&ts->fod_lock);
+	if (!enable)
+		sysfs_notify(&dev->kobj, NULL, "fod_state");
+	return count;
+}
+static DEVICE_ATTR_ADMIN_RW(fod_enable);
+
+static ssize_t fod_rect_show(struct device *dev,
+			     struct device_attribute *attr, char *buf)
+{
+	struct fts_ts *ts = dev_get_drvdata(dev);
+	ssize_t count;
+
+	mutex_lock(&ts->fod_lock);
+	count = sysfs_emit(buf, "%u %u %u %u\n", ts->fod_rect[0],
+			   ts->fod_rect[1], ts->fod_rect[2], ts->fod_rect[3]);
+	mutex_unlock(&ts->fod_lock);
+	return count;
+}
+
+static ssize_t fod_rect_store(struct device *dev,
+			      struct device_attribute *attr,
+			      const char *buf, size_t count)
+{
+	struct fts_ts *ts = dev_get_drvdata(dev);
+	unsigned int v[4];
+	int i;
+
+	if (sscanf(buf, "%u %u %u %u", &v[0], &v[1], &v[2], &v[3]) != 4)
+		return -EINVAL;
+	for (i = 0; i < 4; i++)
+		if (v[i] > U16_MAX)
+			return -ERANGE;
+	if (v[0] >= v[2] || v[1] >= v[3])
+		return -EINVAL;
+
+	mutex_lock(&ts->fod_lock);
+	for (i = 0; i < 4; i++)
+		ts->fod_rect[i] = v[i];
+	ts->fod_rect_valid = true;
+	mutex_unlock(&ts->fod_lock);
+	return count;
+}
+static DEVICE_ATTR_ADMIN_RW(fod_rect);
+
+static ssize_t fod_state_show(struct device *dev,
+			      struct device_attribute *attr, char *buf)
+{
+	static const char *const names[] = {
+		[FTS_FOD_IDLE] = "idle",
+		[FTS_FOD_PRESSED] = "pressed",
+		[FTS_FOD_RELEASED] = "released",
+	};
+	struct fts_ts *ts = dev_get_drvdata(dev);
+	ssize_t count;
+
+	mutex_lock(&ts->fod_lock);
+	count = sysfs_emit(buf, "%s %u %u %llu\n", names[ts->fod_state],
+			   ts->fod_x, ts->fod_y,
+			   (unsigned long long)ts->fod_sequence);
+	mutex_unlock(&ts->fod_lock);
+	return count;
+}
+static DEVICE_ATTR_RO(fod_state);
+
+static struct attribute *fts_attrs[] = {
+	&dev_attr_fod_enable.attr,
+	&dev_attr_fod_rect.attr,
+	&dev_attr_fod_state.attr,
+	NULL,
+};
+ATTRIBUTE_GROUPS(fts);
+
 static void fts_power_off(void *data)
 {
 	struct fts_ts *ts = data;
@@ -222,6 +395,7 @@ static int fts_probe(struct i2c_client *client)
 	if (!ts)
 		return -ENOMEM;
 	ts->client = client;
+	mutex_init(&ts->fod_lock);
 	i2c_set_clientdata(client, ts);
 
 	for (i = 0; i < ARRAY_SIZE(fts_supplies); i++)
@@ -283,6 +457,7 @@ static struct i2c_driver fts_driver = {
 	.driver = {
 		.name = "stm-fts1ba90a",
 		.of_match_table = fts_of_match,
+		.dev_groups = fts_groups,
 	},
 	.probe = fts_probe,
 };

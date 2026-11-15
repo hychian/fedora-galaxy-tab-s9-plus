@@ -4,6 +4,7 @@
 Readiness is a short-lived root-owned lease, not an authentication answer.
 --check is read-only; --wait is the bounded fprintd dependency check.
 """
+import glob
 import hashlib
 import json
 import os
@@ -45,6 +46,41 @@ def command(*args):
 def remoteprocs():
     return [p for p in Path('/sys/class/remoteproc').glob('remoteproc*')
             if 'spss' in (p / 'name').read_text().lower()]
+
+SPDAEMON_CWD_FILE = 'spdaemon-cwd/sys/devices/platform/soc/soc:qcom,spss_utils/firmware_name'
+SPSS_UTILS_SYSFS = ('/sys/devices/platform/soc@0/*.remoteproc-spss/remoteproc/*/spss_utils/firmware_name',
+                    '/sys/devices/platform/soc@0/soc@0:qcom,spss_utils/firmware_name')
+
+def stage_spdaemon_cwd():
+    """spdaemon reads spss_utils' firmware_name relative to its cwd.
+
+    Provisioning copies it from the live attribute, but that only exists once
+    spss_utils is loaded, which happens here, after provisioning.  On a unit
+    without the hand-assembled runtime (every tablet but the X910 development
+    one; first seen on the Galaxy Tab S9+) the file was therefore missing and
+    the start failed with ENOENT.  Fill it in from the now-loaded attribute.
+    """
+    target = RUNTIME / SPDAEMON_CWD_FILE
+    if target.is_file():
+        return
+    for pattern in SPSS_UTILS_SYSFS:
+        for candidate in sorted(glob.glob(pattern)):
+            data = Path(candidate).read_bytes()
+            if not data.strip():
+                continue
+            old_umask = os.umask(0o022)
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+                os.chmod(target, 0o644)
+            finally:
+                os.umask(old_umask)
+            for path in [target] + list(target.parents):
+                protected(path)
+                if path == RUNTIME:
+                    break
+            return
+    raise RuntimeError('spss_utils firmware_name is not available after loading the modules')
 
 def runtime_preflight():
     protected(RUNTIME)
@@ -139,6 +175,7 @@ def boot():
     try:
         for module in MODULES:
             command('modprobe', module)
+        stage_spdaemon_cwd()
         procs = remoteprocs()
         if len(procs) != 1 or (procs[0] / 'state').read_text().strip() != 'offline':
             raise RuntimeError('expected one offline SPSS processor')

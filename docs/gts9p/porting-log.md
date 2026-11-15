@@ -895,3 +895,27 @@ Done here: `qcom_spss_irq` also accepts `samsung,gts9pwifi`. The S9+ DTS
 gets the disabled `fingerprint` node with its own strings. It has no
 `vdd-supply`, because this tree has no `vreg_l2b_3p3`; the driver publishes
 the L2B rail itself at power-on. Phandle count unchanged (581).
+
+## 2026-11-14: fingerprint, first S9+ boot with the groundwork
+
+Measured (update `e266153`), from `--check` and the journal:
+- Provisioning now completes the firmware (`provisioned firmware: yes`,
+  this unit's own calibration, which differs from the packaged X910 one),
+  and the runtime is staged. The secure side comes up as far as
+  `qcom_spss_irq: IPCC 16:1 on IRQ 314`, the SPSS remoteproc, `spss_utils
+  ... spss1p.mdt`, spcom and `qcomtee: QTEE version 5.2.0`.
+- Secure startup then fails: `No such file or directory:
+  .../fingerprint/runtime/spdaemon-cwd`. Provisioning copies spss_utils'
+  `firmware_name` from the live attribute, but the attribute only exists
+  once the supervisor has loaded the SPSS modules, after provisioning. The
+  X910 development unit never hit this because its hand-assembled runtime
+  carries the file.
+
+Fixes:
+- `ubuntu-gts9u-fingerprint-secure`: after `modprobe`, fill in the missing
+  `firmware_name` from the now-present attribute, root-owned and checked
+  with the same ownership rules, before starting `spdaemon`.
+- `stm_fts1ba90a`: the FOD sysfs ABI of the Goodix patch (`fod_enable`,
+  `fod_rect`, `fod_state`), derived from ordinary contacts. A contact that
+  starts inside the rectangle sets "pressed" and stays out of the input
+  stream until its release.
