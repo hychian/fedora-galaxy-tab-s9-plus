@@ -1285,3 +1285,40 @@ integrity mode; loaded by hand, nothing flashed):
   MHI_CB_EE_RDDM` ~2 s after `wlp1s0` appears, after `failed to set wmm
   params: -11`. The runner rebooted cleanly. Calibration does not cure the
   HSP.2.0 crash either.
+
+## 2026-11-15: Wi-Fi, getting Samsung's HSP.2.0 firmware to run under ath11k
+
+Test modules: ath11k built out of tree from a copy (diff in
+`docs/gts9p/wip/ath11k-hsp20-experiments.patch`, not part of the build),
+with `CONFIG_ATH11K_DEBUG` forced on, stripped and signed with the build key,
+loaded by hand by `modtest.sh` (debug mask 0x272: WMI, MAC, boot, QMI,
+regulatory). The HSP.2.0 set is the image's
+`/usr/lib/firmware/gts9p-wlan-samsung` (amss/m3/regdb from the tablet +
+`bdwlang.elf`).
+
+Bisecting the crash:
+- NetworkManager stopped, interface left down: **no crash** in 45 s.
+- `ip link set up` alone: crash ~11 s later, after `vdev create`, vdev params
+  (NSS, encap/decap, RTS), STA power-save params, slot time, preamble and
+  `VDEV_SET_WMM_PARAMS`. HSP.2.0 also sends an event ath11k does not know
+  (`0x38008`, WMI_GRP_PROTOTYPE).
+- Module switches added to skip vdev params by id, power save or WMM:
+  skipping all of them → no crash; skipping only the vdev params → crash;
+  **skipping only WMM → no crash**. The trigger is `WMI_VDEV_SET_WMM_PARAMS`.
+- Sending default EDCA values for not-yet-configured ACs: still crashes.
+  Deferring WMM until `vdev up` (as qcacld does): HSP.2.0 scans, starts the
+  vdev on 5 GHz and **associates**, then crashes on the 11ax MU-EDCA variant
+  of the same command; with MU-EDCA disabled it crashes on the deferred
+  legacy WMM right after `vdev up`. So it is the command itself in any
+  state.
+- qcacld builds the command identically (`send_process_update_edca_param_cmd_tlv`
+  in `qca_cld3_qca6490.ko`: outer and inner TLV tag 0xc7, inner length 0x18,
+  same field order; ath11k's `WMI_TAG_VDEV_SET_WMM_PARAMS_CMD` is also 0xc7).
+  The format is not the problem; applying it faults in firmware. The dump
+  names the fault each time: `ExIPC: Exception recieved tid=1a
+  inst=17be7d0 cause=7003` (data TLB miss at the same instruction).
+- **WMM never sent** (`gts_skip_wmm=1`): HSP.2.0 stays up, NetworkManager
+  joins the 5 GHz network and gets an address, receive −40 dBm (`[-39,
+  -58]`). But sends still fail (67 of 121), as on HSP.1.1-04866.5 with the
+  same BDF. Stock Android sends fine with this exact firmware and BDF, so the
+  5 GHz transmit problem is a host-side difference, not firmware.

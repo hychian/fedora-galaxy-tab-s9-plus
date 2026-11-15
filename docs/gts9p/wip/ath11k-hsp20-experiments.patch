@@ -1,0 +1,196 @@
+--- a/drivers/net/wireless/ath/ath11k/core.c
++++ b/drivers/net/wireless/ath/ath11k/core.c
+@@ -441,9 +441,9 @@
+ 		.supports_shadow_regs = true,
+ 		.idle_ps = true,
+ 		.supports_sta_ps = true,
+-		.coldboot_cal_mm = false,
++		.coldboot_cal_mm = true,
+ 		.coldboot_cal_ftm = false,
+-		.cbcal_restart_fw = false,
++		.cbcal_restart_fw = true,
+ 		.fw_mem_mode = 0,
+ 		.num_vdevs = 4,
+ 		.num_peers = 512,
+@@ -531,9 +531,9 @@
+ 		.supports_shadow_regs = true,
+ 		.idle_ps = true,
+ 		.supports_sta_ps = true,
+-		.coldboot_cal_mm = false,
++		.coldboot_cal_mm = true,
+ 		.coldboot_cal_ftm = false,
+-		.cbcal_restart_fw = false,
++		.cbcal_restart_fw = true,
+ 		.fw_mem_mode = 0,
+ 		.num_vdevs = 4,
+ 		.num_peers = 512,
+--- a/drivers/net/wireless/ath/ath11k/core.h
++++ b/drivers/net/wireless/ath/ath11k/core.h
+@@ -375,6 +375,7 @@
+ 
+ 	struct wmi_wmm_params_all_arg wmm_params;
+ 	struct wmi_wmm_params_all_arg muedca_params;
++	bool gts_muedca_pending;
+ 	struct list_head list;
+ 	union {
+ 		struct {
+--- a/drivers/net/wireless/ath/ath11k/mac.c
++++ b/drivers/net/wireless/ath/ath11k/mac.c
+@@ -3188,6 +3188,23 @@
+ 	arvif->is_up = true;
+ 	arvif->rekey_data.enable_offload = false;
+ 
++	ret = ath11k_wmi_send_wmm_update_cmd_tlv(ar, arvif->vdev_id,
++						 &arvif->wmm_params,
++						 WMI_WMM_PARAM_TYPE_LEGACY);
++	if (ret)
++		ath11k_warn(ar->ab, "failed to set deferred wmm params: %d\n", ret);
++	/* gts9p: HSP.2.0 crashes on the 11ax MU EDCA variant of the WMM
++	 * command, so it is not sent (the legacy EDCA values stay in use).
++	 */
++	if (arvif->gts_muedca_pending && 0) {
++		arvif->gts_muedca_pending = false;
++		ret = ath11k_wmi_send_wmm_update_cmd_tlv(ar, arvif->vdev_id,
++							 &arvif->muedca_params,
++							 WMI_WMM_PARAM_TYPE_11AX_MU_EDCA);
++		if (ret)
++			ath11k_warn(ar->ab, "failed to set deferred mu edca params: %d\n", ret);
++	}
++
+ 	ath11k_dbg(ar->ab, ATH11K_DBG_MAC,
+ 		   "vdev %d up (associated) bssid %pM aid %d\n",
+ 		   arvif->vdev_id, bss_conf->bssid, vif->cfg.aid);
+@@ -5485,6 +5502,12 @@
+ 	p->aifs = u8_get_bits(params->mu_edca_param_rec.aifsn, GENMASK(3, 0));
+ 	p->txop = params->mu_edca_param_rec.mu_edca_timer;
+ 
++	/* gts9p: deferred until the vdev is up, like the legacy WMM params */
++	if (1 || !arvif->is_up) {
++		arvif->gts_muedca_pending = true;
++		return 0;
++	}
++
+ 	ret = ath11k_wmi_send_wmm_update_cmd_tlv(ar, arvif->vdev_id,
+ 						 &arvif->muedca_params,
+ 						 WMI_WMM_PARAM_TYPE_11AX_MU_EDCA);
+@@ -5528,12 +5551,42 @@
+ 	p->aifs = params->aifs;
+ 	p->txop = params->txop;
+ 
+-	ret = ath11k_wmi_send_wmm_update_cmd_tlv(ar, arvif->vdev_id,
+-						 &arvif->wmm_params,
+-						 WMI_WMM_PARAM_TYPE_LEGACY);
+-	if (ret) {
+-		ath11k_warn(ar->ab, "failed to set wmm params: %d\n", ret);
+-		goto exit;
++	/* gts9p test: mac80211 configures one AC at a time, so the ACs not
++	 * configured yet would go out as all-zero; send the default EDCA
++	 * values for them instead.
++	 */
++	{
++		struct wmi_wmm_params_arg *all[] = {
++			&arvif->wmm_params.ac_be, &arvif->wmm_params.ac_bk,
++			&arvif->wmm_params.ac_vi, &arvif->wmm_params.ac_vo,
++		};
++		int k;
++
++		for (k = 0; k < ARRAY_SIZE(all); k++) {
++			if (!all[k]->cwmin && !all[k]->cwmax && !all[k]->aifs) {
++				all[k]->cwmin = 15;
++				all[k]->cwmax = 1023;
++				all[k]->aifs = 2;
++			}
++		}
++	}
++
++	/* gts9p: HSP.2.0 crashes on WMM params for a vdev that is not up
++	 * yet. Keep them and send them once the vdev is up (see bss_assoc),
++	 * as the vendor driver does.
++	 */
++	if (!arvif->is_up) {
++		ath11k_dbg(ar->ab, ATH11K_DBG_MAC,
++			   "gts: vdev %d not up, wmm params deferred\n",
++			   arvif->vdev_id);
++	} else {
++		ret = ath11k_wmi_send_wmm_update_cmd_tlv(ar, arvif->vdev_id,
++							 &arvif->wmm_params,
++							 WMI_WMM_PARAM_TYPE_LEGACY);
++		if (ret) {
++			ath11k_warn(ar->ab, "failed to set wmm params: %d\n", ret);
++			goto exit;
++		}
+ 	}
+ 
+ 	if (params->mu_edca) {
+--- a/drivers/net/wireless/ath/ath11k/wmi.c
++++ b/drivers/net/wireless/ath/ath11k/wmi.c
+@@ -1370,6 +1370,26 @@
+ 	return ret;
+ }
+ 
++
++/* gts9p test switches for the HSP.2.0 crash hunt */
++static int gts_skip_vdev[16];
++static int gts_skip_vdev_n;
++module_param_array(gts_skip_vdev, int, &gts_skip_vdev_n, 0644);
++static bool gts_skip_ps;
++module_param(gts_skip_ps, bool, 0644);
++static bool gts_skip_wmm;
++module_param(gts_skip_wmm, bool, 0644);
++
++static bool gts_vdev_skipped(u32 id)
++{
++	int i;
++
++	for (i = 0; i < gts_skip_vdev_n; i++)
++		if (gts_skip_vdev[i] == id)
++			return true;
++	return false;
++}
++
+ int ath11k_wmi_pdev_set_ps_mode(struct ath11k *ar, int vdev_id,
+ 				enum wmi_sta_ps_mode psmode)
+ {
+@@ -1378,6 +1398,8 @@
+ 	struct sk_buff *skb;
+ 	int ret;
+ 
++	if (gts_skip_ps) { ath11k_warn(ar->ab, "gts: skip ps mode\n"); return 0; }
++
+ 	skb = ath11k_wmi_alloc_skb(wmi->wmi_ab, sizeof(*cmd));
+ 	if (!skb)
+ 		return -ENOMEM;
+@@ -1543,6 +1565,8 @@
+ 	struct sk_buff *skb;
+ 	int ret;
+ 
++	if (gts_skip_ps) { ath11k_warn(ar->ab, "gts: skip sta ps %u\n", param); return 0; }
++
+ 	skb = ath11k_wmi_alloc_skb(wmi->wmi_ab, sizeof(*cmd));
+ 	if (!skb)
+ 		return -ENOMEM;
+@@ -1609,6 +1633,8 @@
+ 	struct sk_buff *skb;
+ 	int ret;
+ 
++	if (gts_vdev_skipped(param_id)) { ath11k_warn(ar->ab, "gts: skip vdev param %u\n", param_id); return 0; }
++
+ 	skb = ath11k_wmi_alloc_skb(wmi->wmi_ab, sizeof(*cmd));
+ 	if (!skb)
+ 		return -ENOMEM;
+@@ -2699,6 +2725,8 @@
+ 	struct sk_buff *skb;
+ 	int ret, ac;
+ 
++	if (gts_skip_wmm) { ath11k_warn(ar->ab, "gts: skip wmm\n"); return 0; }
++
+ 	skb = ath11k_wmi_alloc_skb(wmi->wmi_ab, sizeof(*cmd));
+ 	if (!skb)
+ 		return -ENOMEM;
+--- a/drivers/net/wireless/ath/ath11k/Makefile
++++ b/drivers/net/wireless/ath/ath11k/Makefile
+@@ -38,3 +38,4 @@
+ 
+ # for tracing framework to find trace.h
+ CFLAGS_trace.o := -I$(src)
++ccflags-y += -DCONFIG_ATH11K_DEBUG=1
