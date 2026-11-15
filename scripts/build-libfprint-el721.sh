@@ -62,6 +62,23 @@ libnss3-dev libssl-dev gettext'
 
 step 'throwaway arm64 build chroot'
 if [ ! -d "$buildroot/usr/bin" ] && [ "$bootstrap" = debootstrap ]; then
+	# Without dpkg, debootstrap asks pacman-conf for the host architecture;
+	# CachyOS answers "x86_64 x86_64_v2 x86_64_v3 x86_64_v4" and debootstrap
+	# gives up ("Unknown architecture").  Its documented override is an
+	# "arch" file in DEBOOTSTRAP_DIR, so give it a private copy that has one.
+	if ! command -v dpkg >/dev/null; then
+		case $(uname -m) in
+			x86_64) host_arch=amd64 ;;
+			aarch64) host_arch=arm64 ;;
+			*) echo "unsupported build host $(uname -m)" >&2; exit 1 ;;
+		esac
+		debootstrap_dir=$base/build/debootstrap-scripts
+		rm -rf -- "$debootstrap_dir"
+		mkdir -p "$debootstrap_dir"
+		cp -a "${DEBOOTSTRAP_DIR:-/usr/share/debootstrap}/." "$debootstrap_dir/"
+		printf '%s\n' "$host_arch" > "$debootstrap_dir/arch"
+		export DEBOOTSTRAP_DIR=$debootstrap_dir
+	fi
 	debootstrap \
 		--arch=arm64 \
 		--variant=minbase \
