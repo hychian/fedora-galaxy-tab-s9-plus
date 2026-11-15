@@ -255,6 +255,21 @@ them.
   country doubled throughput. `gts9p-wlan-samsung-dump` reproduces the
   HSP.2.0 crash for a later attempt (with `CONFIG_ATH11K_DEBUG` QMI/WMI
   tracing).
+- **Update 2026-11-15:** linux-firmware's newer
+  `WLAN.HSP.1.1-04866.5` IOE build (`ath11k/WCN6855/hw2.0/nfa765/`) **does
+  load Samsung's `bdwlang.elf` unmodified**: 5 GHz receive −42 dBm (the
+  reference gives −85 to −89), 2.4 GHz send ~3× faster. 5 GHz transmit still
+  fails (most frames lost, DHCP times out). See the porting log.
+- Splicing Samsung bytes into the reference BDF crashes HSP.1.1 for every
+  subset, even 3 bytes: the fields depend on each other. Use whole files only.
+  The only checksum is the u16 XOR at payload 0x0A (== 0xFFFF overall).
+- Samsung's `bdwlang.elf1`/`.elf2` are chain-mask variants (fields at payload
+  0x424, 0x426, 0x4B0-0x4B6: 3 = both, 1 = chain 0, 2 = chain 1). Chain 1 is
+  the strong antenna on both bands; chain 0 is 16-60 dB weaker. A chain-0-only
+  file loses the network entirely, so tests need a watchdog that restores the
+  default firmware path and rebinds (safe when the firmware has not crashed).
+- `iw phy set antenna` returns EOPNOTSUPP on this chip even with the
+  interface down.
 - `cfg80211` fails to load `regulatory.db` from the initramfs. After that
   failure, user hints are ignored until `iw reg reload`. `gts9p-wifi-regdom`
   does the reload first. `wireless-regdb` itself is still not in the image.
