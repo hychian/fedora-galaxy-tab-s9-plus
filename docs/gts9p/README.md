@@ -29,9 +29,11 @@ Summary only; [hardware-status.md](hardware-status.md) has the detail.
 | Area | State |
 |---|---|
 | Boot chain, dual boot beside One UI 7 | **works** (split ZIP, install ZIP, update ZIPs by sideload) |
+| Switching systems from the UI | **works** (Galaxy Companion's Dualboot page on Ubuntu, the Dualboot app on Android) |
 | Panel, brightness, GPU (freedreno), rotation | **work** |
-| Touchscreen (new FTS1BA90A driver), S Pen | **work** |
-| Wi-Fi | **works, but slow** (about 1.5-2 MB/s, reference calibration) |
+| USB-C DisplayPort out | **does not work**: plugging in a display freezes the tablet |
+| Touchscreen (new FTS1BA90A driver), S Pen (pressure, buttons, battery) | **work** |
+| Wi-Fi | **works** on 2.4 and 5 GHz, as well as on One UI (Samsung calibration, [wifi.md](wifi.md)) |
 | Bluetooth, A2DP | **work** |
 | Speakers, microphones | **work** (speakers capped, no Samsung tuning) |
 | Battery, charging, charge limit | **work**; PPS fast charging untested (no PPS adapter) |
@@ -39,7 +41,7 @@ Summary only; [hardware-status.md](hardware-status.md) has the detail.
 | Suspend/resume, power-button wake | **work** |
 | Fingerprint (under-display EL721) | **works**: enrolment and unlock |
 | Vibration, flashlight | **work** |
-| Galaxy Companion S9+ profile (Battery and S Pen pages, dual-boot switching) | built in update `eb38935` and Dualboot APK; **waiting for the owner's test** |
+| Galaxy Companion S9+ profile (Battery and S Pen pages, dual-boot switching) | dual-boot switching **works**; Battery and S Pen pages not yet reported individually |
 
 Nothing on this board is marked working until it has been observed on the
 physical tablet, following the rule in `AGENTS.md`.
