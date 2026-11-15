@@ -106,6 +106,23 @@ def debugfs(image: Path, commands: list[str], write: bool) -> str:
     return res.stdout + res.stderr
 
 
+def missing_dirs(image: Path, dirs: list[PurePosixPath]) -> list[PurePosixPath]:
+    """The directories in `dirs` that the image does not have yet.
+
+    debugfs 1.47.4's mkdir of an existing directory says "already exists"
+    but has by then allocated an inode and a block that nothing links: the
+    image fails e2fsck.  So only missing directories are created.
+    """
+    if not dirs:
+        return []
+    out = debugfs(image, [f"stat {d}" for d in dirs], write=False)
+    # Errors go to stderr as "<path>: File not found by ext2_lookup ...".
+    marker = ": File not found by ext2_lookup"
+    missing = {PurePosixPath(line.split(marker, 1)[0].strip())
+               for line in out.splitlines() if marker in line}
+    return [d for d in dirs if d in missing]
+
+
 def listing(image: Path, directory: PurePosixPath) -> list[str]:
     out = debugfs(image, [f"ls -p {directory}"], write=False)
     names = []
@@ -288,6 +305,7 @@ def main() -> None:
                 if len(parent.parts) > 2 and parent not in mkdirs:
                     mkdirs.append(parent)
         mkdirs.sort(key=lambda d: len(d.parts))
+        mkdirs = missing_dirs(args.image, mkdirs)
 
         if args.overlay_out:
             for src, dest, mode in writes:
