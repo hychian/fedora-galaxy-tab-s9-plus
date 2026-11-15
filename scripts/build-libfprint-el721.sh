@@ -61,6 +61,14 @@ libglib2.0-dev libgusb-dev libgudev-1.0-dev libudev-dev libpixman-1-dev
 libnss3-dev libssl-dev gettext'
 
 step 'throwaway arm64 build chroot'
+# debootstrap removes its working directory only on success; one left behind
+# marks a half-configured chroot from an interrupted or failed run.
+if [ "$bootstrap" = debootstrap ] && [ -d "$buildroot/debootstrap" ]; then
+	case "$buildroot" in
+		"$base"/*) echo "removing the incomplete chroot $buildroot"; rm -rf -- "$buildroot" ;;
+		*) echo "incomplete chroot at $buildroot; remove it by hand" >&2; exit 1 ;;
+	esac
+fi
 if [ ! -d "$buildroot/usr/bin" ] && [ "$bootstrap" = debootstrap ]; then
 	# Without dpkg, debootstrap asks pacman-conf for the host architecture;
 	# CachyOS answers "x86_64 x86_64_v2 x86_64_v3 x86_64_v4" and debootstrap
@@ -79,11 +87,13 @@ if [ ! -d "$buildroot/usr/bin" ] && [ "$bootstrap" = debootstrap ]; then
 		printf '%s\n' "$host_arch" > "$debootstrap_dir/arch"
 		export DEBOOTSTRAP_DIR=$debootstrap_dir
 	fi
+	# Base system only: debootstrap's own resolver cannot follow the
+	# build dependencies' virtual and renamed packages (gir1.2-gobject-2.0-dev
+	# on resolute); apt installs them in the chroot just below.
 	debootstrap \
 		--arch=arm64 \
 		--variant=minbase \
 		--components=main,restricted,universe,multiverse \
-		--include="$(printf '%s' "$build_deps" | tr -s ' \n' ',,' | sed 's/^,//;s/,$//')" \
 		"$suite" "$buildroot" "$mirror"
 	printf 'deb %s %s main restricted universe multiverse\ndeb %s %s-updates main restricted universe multiverse\n' \
 		"$mirror" "$suite" "$mirror" "$suite" > "$buildroot/etc/apt/sources.list"
