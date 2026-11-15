@@ -969,3 +969,16 @@ Board awareness for the user-space side:
 - `build-libfprint-el721.sh` falls back to debootstrap where mmdebstrap is
   not packaged (Arch). `build-ubuntu-bundle.sh` takes `LIBFPRINT_DEB=` and
   overlays the rebuilt `libfprint-2.so.2.0.0`.
+
+libfprint rebuilt on the owner's CachyOS host (`build-libfprint-el721.sh`,
+resolute, version `1:1.95.1+tod1-0ubuntu2+gts9u2+gts9p1`). Three host
+gaps were fixed on the way:
+- debootstrap's host-arch detection: CachyOS's pacman-conf lists four
+  x86_64 levels, so a private `DEBOOTSTRAP_DIR` with an `arch` file is used.
+- Its `--include` resolver failed on renamed and virtual dependencies, so
+  the build bootstraps the base only and lets apt install the dependencies.
+- No host `dpkg-source`/`dpkg-deb`: they now run inside the chroot.
+
+The built `libfprint-2.so.2.0.0` contains `samsung,gts9pwifi`,
+`/sys/bus/i2c/drivers/stm-fts1ba90a` and `798 2583 954 2738`. The update
+`91a692b` overlays it together with the matching `libfprint-2-tod.so.1`.
