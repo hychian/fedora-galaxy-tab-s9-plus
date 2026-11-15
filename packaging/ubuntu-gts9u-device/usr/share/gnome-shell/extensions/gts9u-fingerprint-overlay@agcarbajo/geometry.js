@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: MIT
 // Physical panel coordinates -> desktop coordinates, using Mutter's applied
 // input transform (meta-monitor-manager.c), never accelerometer orientation.
-export function sensorGeometry(monitor, transform) {
+// Physical sensor placement per board: the panel's short side, the sensor's
+// distance from the long-axis edge (stock etspi-position, first value) and
+// the target diameter (its touch area).  X910 is the default.
+export const GTS9U_SENSOR = {shortMm: 196, insetMm: 16.7, diameterMm: 14.8};
+export const GTS9P_SENSOR = {shortMm: 167, insetMm: 13.3, diameterMm: 14.8};
+
+export function sensorGeometry(monitor, transform, board = GTS9U_SENSOR) {
     if (!monitor || !Number.isInteger(transform) || transform < 0 || transform > 7 ||
         ![monitor.x, monitor.y, monitor.width, monitor.height].every(Number.isFinite) ||
         monitor.width <= 0 || monitor.height <= 0)
         return null;
     const shortAxis = Math.min(monitor.width, monitor.height);
     const longAxis = Math.max(monitor.width, monitor.height);
-    const diameter = Math.round(shortAxis * 14.8 / 196);
-    const inset = shortAxis * 16.7 / 196;
+    const diameter = Math.round(shortAxis * board.diameterMm / board.shortMm);
+    const inset = shortAxis * board.insetMm / board.shortMm;
     const x = 1 - inset / longAxis;
     const y = 0.5;
     const points = [

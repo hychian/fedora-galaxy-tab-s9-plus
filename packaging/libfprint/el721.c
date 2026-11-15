@@ -18,7 +18,22 @@
 #include <glib/gstdio.h>
 
 /* Firmware directory: see el721_qtee_firmware_directory (). */
-#define EL721_TOUCH "/sys/bus/i2c/devices/13-005d"
+/*
+ * The touch controller that reports contact on the sensor target, and that
+ * target in its raw coordinates, differ per board:
+ *  - Galaxy Tab S9 Ultra (X910): Goodix GT9916, i2c 13-005d; rectangle from
+ *    the stock FOD coordinates.
+ *  - Galaxy Tab S9+ (X810): ST FTS1BA90A (stm-fts1ba90a, address 0x49; the
+ *    adapter number moves with the enabled buses, so it is looked up by
+ *    driver).  Its 155 px rectangle centred on (876, 2660) comes from the
+ *    stock etspi-position "13.30,...,14.80,..." by the rule that reproduces
+ *    the X910 rectangle from its "16.70,...": 14.8 mm target, 13.3 mm from
+ *    the edge, 2800 px per 267 mm.
+ */
+#define EL721_TOUCH_GTS9U "/sys/bus/i2c/devices/13-005d"
+#define EL721_TOUCH_GTS9P_DRIVER "/sys/bus/i2c/drivers/stm-fts1ba90a"
+#define EL721_FOD_RECT_GTS9U "854 2732 994 2872\n"
+#define EL721_FOD_RECT_GTS9P "798 2583 954 2738\n"
 #define EL721_PANEL "/sys/class/backlight/ae94000.dsi.0"
 #define EL721_VISUAL_STATE "/run/gts9u-fingerprint/active"
 #define EL721_UI_LEASE "/run/gts9u-fingerprint-ui/ready"
@@ -75,10 +90,66 @@ write_child (const gchar *directory, const gchar *name, const gchar *value,
 }
 
 static gboolean
+el721_is_gts9p (void)
+{
+  static gint cached = -1;
+
+  if (cached < 0)
+    {
+      g_autofree gchar *compatible = NULL;
+      gsize length = 0;
+
+      cached = 0;
+      if (g_file_get_contents ("/sys/firmware/devicetree/base/compatible",
+                               &compatible, &length, NULL))
+        for (gsize offset = 0; offset < length;
+             offset += strlen (compatible + offset) + 1)
+          if (g_str_equal (compatible + offset, "samsung,gts9pwifi"))
+            cached = 1;
+    }
+  return cached == 1;
+}
+
+static const gchar *
+el721_touch (void)
+{
+  static gchar *path;
+
+  if (!path)
+    {
+      if (el721_is_gts9p ())
+        {
+          g_autoptr(GDir) dir = g_dir_open (EL721_TOUCH_GTS9P_DRIVER, 0, NULL);
+          const gchar *name;
+
+          while (dir && (name = g_dir_read_name (dir)))
+            if (g_str_has_suffix (name, "-0049"))
+              {
+                path = g_build_filename (EL721_TOUCH_GTS9P_DRIVER, name, NULL);
+                break;
+              }
+          if (!path)
+            path = g_strdup (EL721_TOUCH_GTS9P_DRIVER "/unbound");
+        }
+      else
+        {
+          path = g_strdup (EL721_TOUCH_GTS9U);
+        }
+    }
+  return path;
+}
+
+static const gchar *
+el721_fod_rect (void)
+{
+  return el721_is_gts9p () ? EL721_FOD_RECT_GTS9P : EL721_FOD_RECT_GTS9U;
+}
+
+static gboolean
 read_fod_state (gboolean *pressed, gboolean *released, guint *x_out,
                 guint *y_out, guint64 *sequence, GError **error)
 {
-  g_autofree gchar *path = g_build_filename (EL721_TOUCH, "fod_state", NULL);
+  g_autofree gchar *path = g_build_filename (el721_touch (), "fod_state", NULL);
   g_autofree gchar *state = NULL;
   gchar name[16] = { 0 };
   guint x;
@@ -207,13 +278,13 @@ udfps_begin (FpiDeviceEl721 *self, GError **error)
   if (self->udfps_active)
     return TRUE;
 
-  if (!write_child (EL721_TOUCH, "fod_rect", "854 2732 994 2872\n", error) ||
-      !write_child (EL721_TOUCH, "fod_enable", "0\n", error))
+  if (!write_child (el721_touch (), "fod_rect", el721_fod_rect (), error) ||
+      !write_child (el721_touch (), "fod_enable", "0\n", error))
     return FALSE;
   if (!read_fod_state (&pressed, &released, &x, &y, &self->fod_sequence,
                        error))
     {
-      write_child (EL721_TOUCH, "fod_enable", "0\n", NULL);
+      write_child (el721_touch (), "fod_enable", "0\n", NULL);
       return FALSE;
     }
   self->enroll_armed = FALSE;
@@ -223,7 +294,7 @@ udfps_begin (FpiDeviceEl721 *self, GError **error)
   g_unlink (EL721_LIGHT_RELEASE);
   if (!udfps_light (self, FALSE, error) || !udfps_publish (self, error))
     {
-      write_child (EL721_TOUCH, "fod_enable", "0\n", NULL);
+      write_child (el721_touch (), "fod_enable", "0\n", NULL);
       g_unlink (EL721_VISUAL_STATE);
       return FALSE;
     }
@@ -261,7 +332,7 @@ udfps_end (FpiDeviceEl721 *self)
   udfps_light (self, FALSE, NULL);
   self->light_requested = 0;
   g_unlink (EL721_LIGHT_REQUEST);
-  write_child (EL721_TOUCH, "fod_enable", "0\n", NULL);
+  write_child (el721_touch (), "fod_enable", "0\n", NULL);
   self->udfps_active = FALSE;
   self->udfps_lit = FALSE;
   self->touch_inhibited = TRUE;
@@ -774,6 +845,8 @@ poll_action (FpDevice *device, gpointer user_data)
 {
   FpiDeviceEl721 *self = FPI_DEVICE_EL721 (device);
   g_autoptr(GError) error = NULL;
+  g_autofree gchar *touch_enable_path =
+    g_build_filename (el721_touch (), "fod_enable", NULL);
   gboolean pressed = FALSE;
   gboolean released = FALSE;
   gboolean event;
@@ -812,7 +885,7 @@ poll_action (FpDevice *device, gpointer user_data)
       if (!self->touch_inhibited)
         {
           if (!udfps_light (self, FALSE, &error) ||
-              !write_child (EL721_TOUCH, "fod_enable", "0\n", &error))
+              !write_child (el721_touch (), "fod_enable", "0\n", &error))
             {
               action_fail (self, g_steal_pointer (&error));
               return;
@@ -828,7 +901,7 @@ poll_action (FpDevice *device, gpointer user_data)
     }
   if (self->touch_inhibited)
     {
-      if (!write_child (EL721_TOUCH, "fod_enable", "1\n", &error) ||
+      if (!write_child (el721_touch (), "fod_enable", "1\n", &error) ||
           !read_fod_state (&pressed, &released, &x, &y, &self->fod_sequence, &error))
         {
           action_fail (self, g_steal_pointer (&error));
@@ -842,7 +915,7 @@ poll_action (FpDevice *device, gpointer user_data)
     }
   /* Suspend disables the touch controller's FOD mode. Do not leave a stale
    * prompt armed after resume or silently re-enable it behind the lock UI. */
-  if (!g_file_get_contents (EL721_TOUCH "/fod_enable", &touch_enabled, NULL, &error) ||
+  if (!g_file_get_contents (touch_enable_path, &touch_enabled, NULL, &error) ||
       !g_str_has_prefix (touch_enabled, "1"))
     {
       if (!error)

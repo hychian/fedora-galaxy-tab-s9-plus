@@ -10,7 +10,18 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import {fingerprintChromeOptions} from './chromeCompat.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
-import {sensorGeometry, panelMonitor} from './geometry.js';
+import {sensorGeometry, panelMonitor, GTS9U_SENSOR, GTS9P_SENSOR} from './geometry.js';
+
+// Galaxy Tab S9+ (X810) or S9 Ultra (X910), from the device tree.
+const SENSOR = (() => {
+    try {
+        const [ok, bytes] = GLib.file_get_contents('/sys/firmware/devicetree/base/compatible');
+        if (ok && new TextDecoder().decode(bytes).split('\0').includes('samsung,gts9pwifi'))
+            return GTS9P_SENSOR;
+    } catch (_error) {
+    }
+    return GTS9U_SENSOR;
+})();
 import {ShellUserVerifier} from 'resource:///org/gnome/shell/gdm/util.js';
 import {AuthPrompt} from 'resource:///org/gnome/shell/gdm/authPrompt.js';
 import {recoverClosedCancellation} from './authRecovery.js';
@@ -585,7 +596,7 @@ export default class Gts9uFingerprintOverlay extends Extension {
         const [x, y] = box.get_transformed_position();
         const [width, height] = box.get_transformed_size();
         const {monitor, transform} = this._panel;
-        return keyboardCovers(sensorGeometry(monitor, transform),
+        return keyboardCovers(sensorGeometry(monitor, transform, SENSOR),
             {x, y, width, height}, showing);
     }
 
@@ -871,7 +882,7 @@ export default class Gts9uFingerprintOverlay extends Extension {
         if (!this._panel)
             return;
         const {monitor, transform} = this._panel;
-        const target = sensorGeometry(monitor, transform);
+        const target = sensorGeometry(monitor, transform, SENSOR);
         if (!target) {
             this._actor.hide();
             return;

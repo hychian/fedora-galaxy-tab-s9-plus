@@ -54,6 +54,7 @@ OVERLAY_SCRIPTS = (
     "usr/libexec/ubuntu-gts9u-powerkey",
     "usr/libexec/ubuntu-gts9u-fingerprint-secure",
     "usr/libexec/ubuntu-gts9u-fingerprint-provision",
+    "usr/libexec/ubuntu-gts9u-fingerprint-cleanup",
 )
 # Non-executable device-package files the S9+ adds.
 OVERLAY_FILES = (
@@ -62,6 +63,8 @@ OVERLAY_FILES = (
     "usr/share/alsa/ucm2/conf.d/sm8550/Samsung-Galaxy-Tab-S9-Plus.conf",
     "usr/share/alsa/ucm2/Qualcomm/sm8550/GTS9P/HiFi.conf",
     "usr/lib/systemd/system/ubuntu-gts9u-camera-relays.service",
+    "usr/share/gnome-shell/extensions/gts9u-fingerprint-overlay@agcarbajo/geometry.js",
+    "usr/share/gnome-shell/extensions/gts9u-fingerprint-overlay@agcarbajo/extension.js",
 )
 
 
@@ -134,6 +137,9 @@ def main() -> None:
     ap.add_argument("--wlan-firmware", type=Path, default=None,
                     help="directory with amss.bin/m3.bin/regdb.bin for ath11k "
                     "(fetch-wcn6855-firmware.sh); default: the tablet's own")
+    ap.add_argument("--extra-tree", type=Path, action="append", default=[],
+                    help="directory of files to install at the same paths "
+                    "(regular files only; symlinks are left as they are)")
     ap.add_argument("--overlay-out", type=Path, default=None,
                     help="also copy every written file here, for an overlay update ZIP")
     ap.add_argument("--provenance", type=json.loads, default={},
@@ -237,6 +243,15 @@ def main() -> None:
         for rule in OVERLAY_FILES:
             writes.append((args.repo / "packaging/ubuntu-gts9u-device" / rule,
                            PurePosixPath("/") / rule, 0o644))
+        # Built artefacts to install over the release (e.g. the rebuilt
+        # libfprint), laid out at their final paths.
+        for tree in args.extra_tree:
+            for src in sorted(tree.rglob("*")):
+                if src.is_file() and not src.is_symlink():
+                    mode = 0o755 if os.access(src, os.X_OK) else 0o644
+                    writes.append((src, PurePosixPath("/") /
+                                   src.relative_to(tree).as_posix(), mode))
+
         # S9+-only files (packaging/gts9p, not part of the shared package).
         gts9p_tree = args.repo / "packaging/gts9p"
         for src in sorted(gts9p_tree.rglob("*")):

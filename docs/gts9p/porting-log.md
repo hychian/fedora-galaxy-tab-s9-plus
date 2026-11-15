@@ -936,3 +936,36 @@ Second fingerprint run (update `b2176b3`):
   every boot. It replaces a file only when its hash differs, using an
   atomic rename. It runs before the "already provisioned" shortcut, so a One
   UI update is picked up too.
+
+## 2026-11-14: fingerprint, the secure side is up
+
+Measured (update `39b8ac2`):
+- `installed SPSS firmware from apnhlos: spss1p.b00 spss1p.b01 spss1p.b02
+  spss1p.mdt`, then `Booting fw image spss1p.mdt`, `PBL_DONE ... ok`,
+  `SW_INIT_DONE ... ok` and `remote processor 188101c.remoteproc-spss is now
+  up`.
+- `SPSS applications ready; starting listener-first secure owner`, then
+  **`Secure cache verified; fingerprint service ready`**. fprintd starts on
+  demand.
+- FOD from the FTS works: three attempts at the sensor reported `pressed
+  819 2386`, `854 2412` and `864 2413`. The owner was unsure where the
+  sensor is. x matches the predicted centre line (876); y is about 2.5 cm
+  short of the 2660 predicted from etspi-position. The prediction rule
+  reproduces the X910's stock-derived rectangle exactly, so it is kept,
+  and the overlay will show the owner where to press. The S9+ panel data
+  has no FOD-circle command (`7A`), so the DDIC circle is not used as a
+  locator.
+
+Board awareness for the user-space side:
+- libfprint `el721.c`: `el721_touch()` (Goodix `13-005d` on the X910;
+  `stm-fts1ba90a/*-0049` by driver on the S9+) and `el721_fod_rect()` (S9+
+  `798 2583 954 2738`), chosen from the device tree. The helpers compile
+  cleanly on the host and keep the X910 values elsewhere.
+- Overlay `geometry.js`: per-board millimetres (`GTS9P_SENSOR` 167 / 13.3 /
+  14.8). The S9+ target is x 2583-2738, y 799-954 in landscape, the same
+  square as the touch rectangle. Geometry and keyboard tests pass (36 and
+  75 cases).
+- `ubuntu-gts9u-fingerprint-cleanup` also disarms the FTS FOD.
+- `build-libfprint-el721.sh` falls back to debootstrap where mmdebstrap is
+  not packaged (Arch). `build-ubuntu-bundle.sh` takes `LIBFPRINT_DEB=` and
+  overlays the rebuilt `libfprint-2.so.2.0.0`.

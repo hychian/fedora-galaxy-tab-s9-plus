@@ -105,7 +105,19 @@ wlan_fw=$port/work/dl/linux-firmware-wcn6855/pinned
 bash "$repo/scripts/gts9p/fetch-wcn6855-firmware.sh" "$wlan_fw"
 rm -f "$out/rootfs.img"
 cp --reflink=auto "$release/rootfs.img" "$out/rootfs.img"
-python3 -I "$repo/scripts/gts9p/patch-release-rootfs.py" \
+# Optional rebuilt libfprint (scripts/build-libfprint-el721.sh): only its
+# shared libraries go in; the release's symlinks already point at them.
+extra=()
+if [ -n "${LIBFPRINT_DEB:-}" ]; then
+	[ -f "$LIBFPRINT_DEB" ] || die "LIBFPRINT_DEB not found: $LIBFPRINT_DEB"
+	mkdir -p "$tmp/libfprint-deb" "$tmp/libfprint"
+	bsdtar -xf "$LIBFPRINT_DEB" -C "$tmp/libfprint-deb"
+	bsdtar -xf "$tmp/libfprint-deb"/data.tar.* -C "$tmp/libfprint-deb"
+	install -D -m 0644 "$tmp/libfprint-deb/usr/lib/aarch64-linux-gnu/libfprint-2.so.2.0.0" \
+		"$tmp/libfprint/usr/lib/aarch64-linux-gnu/libfprint-2.so.2.0.0"
+	extra=(--extra-tree "$tmp/libfprint")
+fi
+python3 -I "$repo/scripts/gts9p/patch-release-rootfs.py" "${extra[@]}" \
 	--image "$out/rootfs.img" --modules "$modules" --firmware-dir "$firmware" \
 	--repo "$repo" --overlay-out "$tmp/rootfs-overlay" --wlan-firmware "$wlan_fw" \
 	--provenance "{\"base\": \"ubuntu-26.04-sm-x910-v2.0.0 rootfs.img $rootfs_sha\", \"repo_commit\": \"$(git -C "$repo" rev-parse --short HEAD)\", \"boot_sha256\": \"$(sha256sum < "$out/bundle/boot.img" | cut -d' ' -f1)\"}"

@@ -22,10 +22,16 @@ case "$suite" in
 esac
 package_version=${LIBFPRINT_EL721_VERSION:-$default_version}
 
-command -v mmdebstrap >/dev/null || {
-	echo 'mmdebstrap is missing; run scripts/install-build-deps.sh' >&2
+# mmdebstrap is preferred; debootstrap (with qemu-user binfmt for arm64) is
+# the fallback on hosts that do not package mmdebstrap, such as Arch.
+if command -v mmdebstrap >/dev/null; then
+	bootstrap=mmdebstrap
+elif command -v debootstrap >/dev/null; then
+	bootstrap=debootstrap
+else
+	echo 'neither mmdebstrap nor debootstrap is installed; run scripts/install-build-deps.sh' >&2
 	exit 1
-}
+fi
 mkdir -p "$out"
 
 mounted=0
@@ -55,6 +61,16 @@ libglib2.0-dev libgusb-dev libgudev-1.0-dev libudev-dev libpixman-1-dev
 libnss3-dev libssl-dev gettext'
 
 step 'throwaway arm64 build chroot'
+if [ ! -d "$buildroot/usr/bin" ] && [ "$bootstrap" = debootstrap ]; then
+	debootstrap \
+		--arch=arm64 \
+		--variant=minbase \
+		--components=main,restricted,universe,multiverse \
+		--include="$(printf '%s' "$build_deps" | tr -s ' \n' ',,' | sed 's/^,//;s/,$//')" \
+		"$suite" "$buildroot" "$mirror"
+	printf 'deb %s %s main restricted universe multiverse\ndeb %s %s-updates main restricted universe multiverse\n' \
+		"$mirror" "$suite" "$mirror" "$suite" > "$buildroot/etc/apt/sources.list"
+fi
 if [ ! -d "$buildroot/usr/bin" ]; then
 	mmdebstrap \
 		--architecture=arm64 \
