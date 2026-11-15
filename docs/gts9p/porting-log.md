@@ -1160,3 +1160,48 @@ streamed live to the laptop):
   with 10.55.0.2. The first unintended reset (USB disconnect seen on the
   laptop) is still unexplained. Rule: after a firmware crash, do not unbind;
   reboot cleanly, which the runner does itself (`REBOOT_ON_CRASH=1`).
+
+## 2026-11-15: Wi-Fi, newer firmware takes Samsung's calibration
+
+**Bisection abandoned.** `bisect.py` built the reference BDF with Samsung's
+bytes in subsets of the 282 differing regions. Every subset crashed
+HSP.1.1-03125, down to single regions: the header (0x0A, 29 bytes), one
+byte at 0x3F (`21` → `2a`), one byte at 0x199, and even the last region
+alone (0xE328, `000000` → `240018`). Several valid upstream BDFs carry
+`240018` there and load fine. Across all 48 upstream BDFs only the u16 at
+0x0A behaves like a checksum, so there is no hidden checksum: the fields
+depend on each other (a flag or count plus the table it describes), and
+region splicing cannot give meaningful results. Controls: c0 (reference)
+still comes up in the same harness, and a whole unmodified upstream file
+(Hamoa IoT EVK) comes up too.
+
+**Upstream BDF survey** (HSP.1.1-03125, all chip-id 18 entries of
+`board-2.bin` loaded under this unit's board name, one scan each):
+two groups on 5 GHz, −76/−77 dBm (the reference and some others) and
+−64/−65 dBm (Hamoa IoT EVK `6ef727ac`/`2d5171d6`, `af6b2792`, `b2ba9aa8`,
+`48c910f8`, `6952d6d3`, `ee92b898`, `cf93b9e8`, the HP G8 Lancia entries).
+`24d7ede7` crashed. 2.4 GHz is the same for all.
+
+**Newer firmware.** linux-firmware `main` has
+`ath11k/WCN6855/hw2.0/nfa765/{amss,m3}.bin`,
+`WLAN.HSP.1.1-04866.5-QCAHSPSWPL_V1_V2_SILICONZ_IOE-1` (2026-02-04), used
+upstream as a "usecase" firmware selected by device compatible. Loaded
+through `firmware_class.path` with the HSP.1.1 regdb:
+- reference BDF: up, same as on 03125.
+- **Samsung `bdwlang.elf` unmodified: up.** 2.4 GHz TCP 102 Mbit/s receive,
+  60 Mbit/s send (reference on the same link: 91 and 22), no stalls,
+  HE-MCS 10-11 with 2 streams. 5 GHz receive −42 dBm (`[-60, -44]`), next to
+  the laptop's −39; the reference gives −85 to −89.
+- But 5 GHz **transmit fails**: associated, rate stuck at legacy 48 Mbit/s
+  or HE-MCS 0, `tx failed` 31 of 40 then 68 of 109, so DHCP times out and
+  NetworkManager falls back to 2.4 GHz. Regulatory limits are normal
+  (23-24 dBm at 5.2 GHz), txpower 19 dBm. `iw phy set antenna` is not
+  supported by ath11k here (EOPNOTSUPP even with the interface down).
+
+**Samsung's variants are chain masks.** `bdwlang.elf1` and `.elf2` differ
+from `bdwlang.elf` in 12 bytes: six fields (payload 0x424, 0x426,
+0x4B0-0x4B6) go from `3` to `1` (chain 0 only) or `2` (chain 1 only), plus
+0x20, 0x1D1, 0x77F, 0x8B1 and the checksum. `.elf10` changes only 0x1D1,
+0x77F, 0x8B1. They are Samsung's own single-chain files, valid as they are.
+- `.elf2` (chain 1 only): up; 2.4 GHz HE-MCS 11 NSS 1, no tx failures; 5 GHz
+  scans at −41 dBm, but association to 5 GHz fails in the config stage.
