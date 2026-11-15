@@ -1385,3 +1385,18 @@ centres), EIRP = min(regulatory max, value).
   `VDEV_SET_GTX_PARAMS` (green TX), `VENDOR_OUI_ACTION`, and the contents of
   `WMI_INIT` itself (resource config, host capabilities), which the log
   shows only by its first words.
+- Stock-settings replay (`gts_replay=1`: the 31 pdev params, 23 vdev
+  params, 3 SMPS params and 8 COEX_CONFIG entries from the capture, coex
+  args 3-6 unknown so sent as 0): all accepted, but the STA then never
+  associates on 5 GHz and loses 2.4 GHz too (watchdog reboot). Something in
+  the replay, likely a coex entry with guessed args, breaks the link. Not
+  pursued further.
+- **HSP.1.1-03125 + Hamoa BDF at 5 GHz:** receive −40 dBm, sends fail 40 of
+  54. So with every firmware, every BDF that sets up the external
+  front-end (Samsung, Hamoa) fails to transmit under ath11k, and the
+  reference BDF transmits. A "-64 dBm group" upstream BDF is therefore no
+  shortcut either.
+- Cold-boot calibration without the firmware restart
+  (`cbcal_restart_fw = false`): calibration completes ("cold boot
+  calibration done"), then the firmware crashes entering mission mode. The
+  restart variant was already tested (no change). Reverted to restart.
