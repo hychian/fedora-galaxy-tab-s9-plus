@@ -16,6 +16,7 @@ project. A build selects the board, and the Ultra build must stay unchanged.
 | [first-boot.md](first-boot.md) | The RAM-only diagnostic boot (M2) |
 | [install.md](install.md) | Installing Ubuntu in dual boot, update ZIPs, switching back to Android |
 | [touchscreen.md](touchscreen.md) | FTS1BA90A protocol recovered from the stock module, and the new driver |
+| [wifi.md](wifi.md) | **Wi-Fi reference**: what ships, the 5 GHz front-end fix in the BDF, how to redo it, test tools and safety rules, what was ruled out, capturing stock Android |
 | [galaxy-companion.md](galaxy-companion.md) | Galaxy Companion's S9+ profile, Battery and S Pen pages, and the Dualboot APK |
 | [porting-log.md](porting-log.md) | Chronological engineering record for this board |
 

@@ -67,7 +67,7 @@ the S9+ has not been checked, it is listed as **untested**, not inherited.
 
 | Component | State | Notes |
 |---|---|---|
-| Wi-Fi (QCA6490 / WCN6855, ath11k) | 🟡 | **Update pending test (2026-11-15):** linux-firmware HSP.1.1-04866.5 (nfa765) with Samsung's calibration and the reference 5 GHz front-end field. Tested by hand: 5 GHz −35 dBm, link 960/1200 Mbit/s HE-MCS 9/11 2×2 80 MHz; 2.4 GHz TCP 88 down / 60 up Mbit/s. 5 GHz TCP to the laptop 110-270 down / 40-60 up so far, limited by latency (power save on both ends, being measured). Before: 5 GHz at −85 dBm and 16-30 Mbit/s |
+| Wi-Fi (QCA6490 / WCN6855, ath11k) | ✅ | **Works on both bands** (owner, update `00b6910`: "works just as well as it does on One UI"). linux-firmware HSP.1.1-04866.5 (nfa765) with Samsung's calibration and the reference 5 GHz front-end field ([wifi.md](wifi.md)). 5 GHz −35 dBm, link 960/1200 Mbit/s HE-MCS 9/11 2×2 80 MHz; 2.4 GHz TCP 88 down / 60 up. Open: latency with power save (see wifi.md) |
 | Wi-Fi country (regulatory) | ✅ | `/etc/gts9p/wifi-country`, applied at each Wi-Fi bring-up. US doubled throughput |
 | Bluetooth (QCA6490, hci_qca) | ✅ | Toggle, scan and pairing. A2DP audio to a speaker plays |
 | USB gadget networking (tablet as USB device) | ❔ | Only in the RAM diagnostic; Ubuntu does not set it up |
@@ -114,7 +114,7 @@ the S9+ has not been checked, it is listed as **untested**, not inherited.
   in the soft-ISP tuning files, adjusted over a few rounds of the owner's
   photos. Noise and lens distortion are largely beyond what the soft ISP
   can do.
-- Wi-Fi: confirm the 2026-11-15 build on the tablet; 5 GHz TCP throughput and power save.
+- Wi-Fi: latency with power save on both ends (wifi.md, Open items).
 - Apple Magic Keyboard over USB.
 - USB devices reconnecting a few times on plug-in.
 - Short charging-icon blinks on the 15 W adapter.

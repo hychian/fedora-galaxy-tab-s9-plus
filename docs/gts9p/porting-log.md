@@ -1449,3 +1449,15 @@ whether a subset gives strong receive with working transmit.
   `patch-release-rootfs.py` builds z1 (`gts9p_bdf`) from the tablet's own
   bdwlang.elf and the pinned reference entry, byte-identical to the tested
   file.
+
+## 2026-11-15: Wi-Fi confirmed by the owner
+
+Update `ubuntu-26.04-sm-x810-dev-update-00b6910.zip` (HSP.1.1-04866.5 +
+the gts9p BDF; overlay `amss.bin` and `board-2.bin` checked byte-identical
+to the hand-tested files). The owner: "it WORKS correctly, the connection is
+great, its fast. and works just as well as it does on oneui."
+
+Everything about Wi-Fi is now condensed in [wifi.md](wifi.md), and the test
+tools are in `tools/gts9p/wifi/` (generalised from the session scripts:
+no network names, BSSIDs, passwords or user paths; those come from the
+environment).

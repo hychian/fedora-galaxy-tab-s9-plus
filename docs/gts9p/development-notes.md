@@ -242,6 +242,10 @@ them.
 
 ### Wi-Fi and Bluetooth (QCA6490 / WCN6855)
 
+Wi-Fi has its own reference: [wifi.md](wifi.md) (fix, tools, safety rules,
+ruled-out list). The points below are the short version.
+
+
 - The power-up needs **`xo-clk-gpios` on GPIO204**. Without it, PCIe finds no
   device and Bluetooth times out.
 - PCIe must be capped at **Gen2** (`max-link-speed = <2>`), as stock does.
