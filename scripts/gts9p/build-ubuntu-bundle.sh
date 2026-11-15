@@ -125,10 +125,22 @@ if [ -n "${LIBFPRINT_DEB:-}" ]; then
 		"$tmp/libfprint/usr/lib/aarch64-linux-gnu/libfprint-2-tod.so.1"
 	extra=(--extra-tree "$tmp/libfprint")
 fi
+# Galaxy Companion as committed in external/galaxy-companion (the gts9p
+# branch: the S9+ profile, the Battery page, S Pen information).  Only its
+# installed tree (usr/), never DEBIAN/; the release's 1.0.0 package is the
+# same version, so this replaces its files in place.
+companion=$repo/external/galaxy-companion
+[ -z "$(git -C "$companion" status --porcelain -- packaging/galaxy-companion/usr)" ] \
+	|| die "uncommitted Galaxy Companion changes: commit them first"
+rm -rf "$tmp/companion"
+mkdir -p "$tmp/companion"
+git -C "$companion" archive HEAD packaging/galaxy-companion/usr | tar -x -C "$tmp/companion"
+extra+=(--extra-tree "$tmp/companion/packaging/galaxy-companion")
+companion_commit=$(git -C "$companion" rev-parse --short HEAD)
 python3 -I "$repo/scripts/gts9p/patch-release-rootfs.py" "${extra[@]}" \
 	--image "$out/rootfs.img" --modules "$modules" --firmware-dir "$firmware" \
 	--repo "$repo" --overlay-out "$tmp/rootfs-overlay" --wlan-firmware "$wlan_fw" \
-	--provenance "{\"base\": \"ubuntu-26.04-sm-x910-v2.0.0 rootfs.img $rootfs_sha\", \"repo_commit\": \"$(git -C "$repo" rev-parse --short HEAD)\", \"boot_sha256\": \"$(sha256sum < "$out/bundle/boot.img" | cut -d' ' -f1)\"}"
+	--provenance "{\"base\": \"ubuntu-26.04-sm-x910-v2.0.0 rootfs.img $rootfs_sha\", \"repo_commit\": \"$(git -C "$repo" rev-parse --short HEAD)\", \"galaxy_companion_commit\": \"$companion_commit\", \"boot_sha256\": \"$(sha256sum < "$out/bundle/boot.img" | cut -d' ' -f1)\"}"
 
 # --- ZIPs -----------------------------------------------------------------
 python3 "$repo/scripts/gts9p/make-installers.py"
