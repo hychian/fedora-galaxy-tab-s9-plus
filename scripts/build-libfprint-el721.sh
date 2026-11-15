@@ -56,6 +56,46 @@ trap umount_pseudo EXIT
 run() { mount_pseudo; chroot "$buildroot" /bin/bash -euo pipefail -c "$1"; }
 step() { printf '\n########## %s\n' "$1"; }
 
+# Hosts without dpkg (Arch, CachyOS) run dpkg-source and dpkg-deb inside the
+# build chroot instead: inputs are copied into its /tmp and results back out.
+# Debian and Ubuntu hosts keep using their own tools.
+host_dpkg_source() {	# <dsc> <target directory inside $buildroot>
+	if command -v dpkg-source >/dev/null; then
+		dpkg-source -x "$1" "$2"
+		return
+	fi
+	local work=$buildroot/tmp/dpkg-source
+	rm -rf -- "$work"
+	mkdir -p "$work"
+	cp -- "$(dirname "$1")"/* "$work/"
+	run "cd /tmp/dpkg-source && dpkg-source -x '$(basename "$1")' '${2#"$buildroot"}'"
+	rm -rf -- "$work"
+}
+host_dpkg_deb() {	# --build <dir> <deb> | --info <deb> | -f <deb> <field>
+	if command -v dpkg-deb >/dev/null; then
+		dpkg-deb "$@"
+		return
+	fi
+	local work=$buildroot/tmp/dpkg-deb
+	rm -rf -- "$work"
+	mkdir -p "$work"
+	case "$1" in
+		--root-owner-group)
+			[ "$2" = --build ] || { echo "host_dpkg_deb: unsupported $*" >&2; return 2; }
+			cp -a -- "$3" "$work/root"
+			run "dpkg-deb --root-owner-group --build /tmp/dpkg-deb/root /tmp/dpkg-deb/out.deb" >/dev/null
+			cp -- "$work/out.deb" "$4"
+			;;
+		--info|-f)
+			cp -- "$2" "$work/in.deb"
+			shift 2
+			run "dpkg-deb $( [ "$#" -gt 0 ] && echo -f || echo --info ) /tmp/dpkg-deb/in.deb $*"
+			;;
+		*) echo "host_dpkg_deb: unsupported $*" >&2; return 2 ;;
+	esac
+	rm -rf -- "$work"
+}
+
 build_deps='build-essential cmake meson ninja-build pkg-config git ca-certificates
 libglib2.0-dev libgusb-dev libgudev-1.0-dev libudev-dev libpixman-1-dev
 libnss3-dev libssl-dev gettext'
@@ -168,7 +208,7 @@ if [ "$suite" = resolute ]; then
 		3abf87b13fe2ca2d24d8a34f8087efa0e0da877890bdc62986e78f1566565688
 	fetch_archive libfprint_1.95.1+tod1-0ubuntu2.dsc \
 		d2f0e9f33753d529bf27275a63afd0f3f34b733a344ae59ca07f8c79df6b25c1
-	dpkg-source -x "$archive/libfprint_1.95.1+tod1-0ubuntu2.dsc" "$src/libfprint"
+	host_dpkg_source "$archive/libfprint_1.95.1+tod1-0ubuntu2.dsc" "$src/libfprint"
 else
 	fetch_source libfprint \
 		https://gitlab.freedesktop.org/libfprint/libfprint.git "$libfprint_commit"
@@ -347,10 +387,10 @@ chmod 0755 "$staging/usr/lib/aarch64-linux-gnu/libfprint-2.so.2.0.0"
 find "$staging" -exec touch -h -d '@0' {} +
 file_version=${package_version#*:}
 deb=$out/libfprint-2-2_${file_version}_arm64.deb
-dpkg-deb --root-owner-group --build "$staging" "$deb" >/dev/null
+host_dpkg_deb --root-owner-group --build "$staging" "$deb" >/dev/null
 
 step 'verification'
-dpkg-deb --info "$deb"
+host_dpkg_deb --info "$deb"
 readelf -d "$staging/usr/lib/aarch64-linux-gnu/libfprint-2.so.2.0.0" | \
 	grep NEEDED
 sha256sum "$deb"
@@ -385,7 +425,7 @@ EOF
 	chmod 0755 "$tod_staging/usr/lib/aarch64-linux-gnu/libfprint-2-tod.so.1"
 	find "$tod_staging" -exec touch -h -d '@0' {} +
 	tod_deb=$out/libfprint-2-tod1_${file_version}_arm64.deb
-	dpkg-deb --root-owner-group --build "$tod_staging" "$tod_deb" >/dev/null
-	test "$(dpkg-deb -f "$tod_deb" Version)" = "$(dpkg-deb -f "$deb" Version)"
+	host_dpkg_deb --root-owner-group --build "$tod_staging" "$tod_deb" >/dev/null
+	test "$(host_dpkg_deb -f "$tod_deb" Version)" = "$(host_dpkg_deb -f "$deb" Version)"
 	sha256sum "$tod_deb"
 fi
