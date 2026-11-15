@@ -827,3 +827,19 @@ Fixes in `ubuntu-gts9u-powerkey` (generic, so also correct on the X910):
   whether the display is off. If it is, wake it instead of suspending. If the
   query fails, keep the old behaviour.
 - Name the wake IRQ from `/proc/interrupts` in the log, to identify IRQ 280.
+
+Owner (update `d6b8835`): every wake method now takes 2 to 3 s, which the owner
+accepts, and the power button needs one press every time. The unintended
+wake was the S Pen. New problem: after the display **blanks for
+inactivity** (still awake), a power press lights it briefly and then
+suspends. The stylus and volume keys do not do this.
+
+Cause: the compositor lights the blank display on the power key's
+key-down, so the release-time `PowerSaveMode` query answered "on" and the
+press counted as a suspend request. Fix: `DisplayWatch` follows
+`PowerSaveMode` through `gdbus monitor` on the session bus and decides at
+key-down. The display counts as dark if it was off then, or came on
+within 50 ms before the event was read, so the press woke it. If the
+watch is unavailable, the release-time query remains the fallback. An
+offline test of the parser and decision covered three cases: blank, lit by
+the press, and on for a while.
