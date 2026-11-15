@@ -1227,3 +1227,10 @@ enables of the external FEM) is driven differently by the two builds. Under
 transmit or bypass state. Stock (HSP.2.0 + cnss2) gets this right, so the
 setting comes from what stock provides: the BDF fields as HSP.2.0 reads
 them, or something cnss2 sends over QMI/WMI that ath11k does not.
+- Ruled out: the RF rails. Stock cnss DT asks for S4E 0.966 V, S4G 1.35 V,
+  S6G 1.9 V (PDC "up" values) and S2G 1.012 V; on the tablet they read
+  968/1352/1904/1012 mV, all in high-power mode (`opmode` fast).
+
+Open leads: what cnss2 sends that ath11k does not (QMI host capabilities,
+XO calibration, antenna/FEM GPIO config; a frequency-offset error would hurt
+5 GHz transmit first and leave receive intact), and HSP.2.0 under ath11k.
