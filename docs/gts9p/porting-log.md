@@ -1234,3 +1234,19 @@ them, or something cnss2 sends over QMI/WMI that ath11k does not.
 Open leads: what cnss2 sends that ath11k does not (QMI host capabilities,
 XO calibration, antenna/FEM GPIO config; a frequency-offset error would hurt
 5 GHz transmit first and leave receive intact), and HSP.2.0 under ath11k.
+
+**What stock cnss2 tells the firmware** (from `vendor_dlkm` modules, no
+device needed):
+- QMI tables in `wlan_firmware_service.ko`: host capability TLVs go up to
+  0x2E (ath11k sends 0x10-0x1C); `wlan_cfg` adds 0x15-0x17. But
+  `cnss_wlfw_host_cap_send_sync` only fills client count, wake MSI,
+  cal_done, an IOVA range and a feature list.
+- `Host BDF config: HW_XPA: %d CalDB: %d` is logged in
+  `cnss_wlfw_bdf_dnld_send_sync` from the BDF download **response**, TLV
+  0x10 `host_bdf_data` (u64), bit 0 = HW_XPA. The firmware reports from the
+  BDF whether the board has an external PA. cnss2 only logs it.
+- `ant_from_macloader`: Samsung's macloader passes an antenna setting to
+  cnss2 (most likely the `.elf1/.elf2/.elf10` selection).
+- Next step needs the tablet in One UI: `tools/gts9p/android-wifi-capture.sh`
+  restarts Wi-Fi as root and saves cnss2's kernel and IPC logs (MACs and
+  SSIDs scrubbed).
