@@ -44,3 +44,25 @@ tar -H ustar -cf twrp-gts9p-V2.tar recovery.img
    `heimdall flash --RECOVERY recovery.img` / `--VBMETA vbmeta.img` on Linux.
 4. Leave Download Mode with Volume Down + Power until the screen goes dark,
    then immediately Volume Up + Power to land in TWRP.
+
+## When One UI has replaced TWRP
+
+If One UI boots before TWRP has run once, it writes its stock recovery back.
+That happened after the dual-boot work (porting log, 2026-11-14). Ubuntu,
+`linuxroot` and the saved boot sets are not affected. Sideloading and the
+`twrp-boot-set.sh` restore are, so put TWRP back before the next update or
+dual-boot test:
+
+1. Download Mode (power off, hold Volume Up + Volume Down, plug in USB).
+2. Flash `twrp-gts9p-V2.tar` in AP with auto-reboot off, or
+   `heimdall flash --RECOVERY TWRP-gts9p-V2.img`.
+3. Volume Down + Power until the screen goes dark, then at once Volume Up +
+   Power, so TWRP boots before One UI.
+
+Only recovery is replaced, so **vbmeta is not flashed again**. Doing so
+would cost Android's `/data` once more.
+
+After a Format Data, One UI's setup wizard runs. Its Wi-Fi step can usually
+be skipped ("Skip" or "Set up offline"). If Factory Reset Protection is
+armed, setup has to go online once to confirm the previous Google account;
+a phone hotspot is enough.

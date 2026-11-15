@@ -1027,3 +1027,24 @@ the release image, `debugfs -w` with `mkdir` of any existing directory
 1.47.4 reports "already exists" but leaves an inode and a block
 allocated. `patch-release-rootfs.py` now runs `mkdir` only for directories
 that `stat` cannot find.
+
+## 2026-11-14: One UI replaced TWRP; setup wizard
+
+Reported by the owner while getting ready to test the Galaxy Companion
+update: Android was in its setup wizard and asked for Wi-Fi, and One UI had
+replaced TWRP with its stock recovery. The setup wizard is expected after
+the Format Data of the dual-boot install. Stock recovery coming back is the
+known behaviour when One UI boots before TWRP has run (flashing.md).
+
+The owner reflashed `twrp-gts9p-V2.tar` from Download Mode and booted
+straight into TWRP, without touching vbmeta, and got through Android's
+setup. Both now work, the owner reports. The procedure is now in
+flashing.md.
+
+Still pending: the owner's results for update `eb38935` (the Galaxy
+Companion pages, charge limit and fast-charge switch, S Pen information,
+dual-boot switching) and the Dualboot APK on Android.
+
+New: [development-notes.md](development-notes.md), the S9+ handover notes
+(environment, build commands, traps, settled conclusions). The README's
+status table, plan.md and install.md were brought up to date.
