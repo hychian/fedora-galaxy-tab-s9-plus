@@ -1322,3 +1322,17 @@ Bisecting the crash:
   -58]`). But sends still fail (67 of 121), as on HSP.1.1-04866.5 with the
   same BDF. Stock Android sends fine with this exact firmware and BDF, so the
   5 GHz transmit problem is a host-side difference, not firmware.
+- IOVA window: stock tells the firmware `iova 0xa0000000 size 0x10010000`;
+  ath11k's segments sat at 0xfaffc000-0xff000000. With a DMA limit of
+  0xafffffff (`gts_iova_window=1` on ath11k_pci) they move to
+  0xae000000-0xae800000, but HSP.2.0 still crashes on WMM. Ruled out.
+- HSP.2.0 without WMM on **2.4 GHz**: TCP 93 Mbit/s receive, 66 Mbit/s send
+  (HE-MCS 11, 2 streams). Samsung's firmware works under ath11k on 2.4 GHz.
+- 5 GHz with HE switched off for 5 GHz only (`gts_no_he=1`; 6 GHz needs HE
+  or cfg80211 refuses to register): VHT, sends still fail (23 of 32). Not
+  HE-specific. Receive −33 dBm (`[-33, -59]`).
+- Per-chain picture under HSP.2.0: 5 GHz chain 0 strong (−33), chain 1
+  weak; 2.4 GHz chain 1 strong (−14), chain 0 weak (−77). One good antenna
+  per band.
+- `btcoex_cont_config` (started by Android when the driver loads) only
+  enables BT-coex contention debug info. Not relevant.

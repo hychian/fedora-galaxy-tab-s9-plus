@@ -122,6 +122,25 @@
  	}
  
  	if (params->mu_edca) {
+@@ -6047,6 +6100,9 @@
+ 	return idx;
+ }
+ 
++static bool gts_no_he;
++module_param(gts_no_he, bool, 0444);
++
+ static void ath11k_mac_setup_he_cap(struct ath11k *ar,
+ 				    struct ath11k_pdev_cap *cap)
+ {
+@@ -6063,7 +6119,7 @@
+ 						 count);
+ 	}
+ 
+-	if (cap->supported_bands & WMI_HOST_WLAN_5G_CAP) {
++	if (!gts_no_he && cap->supported_bands & WMI_HOST_WLAN_5G_CAP) {
+ 		count = ath11k_mac_copy_he_cap(ar, cap,
+ 					       ar->mac.iftype[NL80211_BAND_5GHZ],
+ 					       NL80211_BAND_5GHZ);
 --- a/drivers/net/wireless/ath/ath11k/wmi.c
 +++ b/drivers/net/wireless/ath/ath11k/wmi.c
 @@ -1370,6 +1370,26 @@
@@ -187,6 +206,49 @@
  	skb = ath11k_wmi_alloc_skb(wmi->wmi_ab, sizeof(*cmd));
  	if (!skb)
  		return -ENOMEM;
+--- a/drivers/net/wireless/ath/ath11k/pci.c
++++ b/drivers/net/wireless/ath/ath11k/pci.c
+@@ -21,6 +21,9 @@
+ 
+ #define ATH11K_PCI_BAR_NUM		0
+ #define ATH11K_PCI_DMA_MASK		36
++
++static bool gts_iova_window;
++module_param(gts_iova_window, bool, 0444);
+ #define ATH11K_PCI_COHERENT_DMA_MASK	32
+ 
+ #define TCSR_SOC_HW_VERSION		0x0224
+@@ -553,6 +556,22 @@
+ 		goto disable_device;
+ 	}
+ 
++	/* gts9p: stock cnss tells the firmware its IOVA window is
++	 * 0xa0000000 + 0x10010000. With gts_iova_window, keep every DMA
++	 * address below 0xb0000000 (IOVAs are handed out top-down), so they
++	 * fall inside that window.
++	 */
++	if (gts_iova_window) {
++		ret = dma_set_mask(&pdev->dev, 0xafffffffULL);
++		if (!ret)
++			ret = dma_set_coherent_mask(&pdev->dev, 0xafffffffULL);
++		ab_pci->dma_mask = 0xafffffffULL;
++		ath11k_info(ab, "gts: dma limit 0xafffffff: %d\n", ret);
++		if (ret)
++			goto release_region;
++		goto gts_mask_done;
++	}
++
+ 	ret = dma_set_mask(&pdev->dev,
+ 			   DMA_BIT_MASK(ATH11K_PCI_DMA_MASK));
+ 	if (ret) {
+@@ -571,6 +590,7 @@
+ 		goto release_region;
+ 	}
+ 
++gts_mask_done:
+ 	pci_set_master(pdev);
+ 
+ 	ab->mem_len = pci_resource_len(pdev, ATH11K_PCI_BAR_NUM);
 --- a/drivers/net/wireless/ath/ath11k/Makefile
 +++ b/drivers/net/wireless/ath/ath11k/Makefile
 @@ -38,3 +38,4 @@
