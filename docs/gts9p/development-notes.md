@@ -255,7 +255,7 @@ them.
   country doubled throughput. `gts9p-wlan-samsung-dump` reproduces the
   HSP.2.0 crash for a later attempt (with `CONFIG_ATH11K_DEBUG` QMI/WMI
   tracing).
-- **Update 2026-11-15:** linux-firmware's newer
+- **Solved 2026-11-15 (see below):** linux-firmware's newer
   `WLAN.HSP.1.1-04866.5` IOE build (`ath11k/WCN6855/hw2.0/nfa765/`) **does
   load Samsung's `bdwlang.elf` unmodified**: 5 GHz receive −42 dBm (the
   reference gives −85 to −89), 2.4 GHz send ~3× faster. 5 GHz transmit still
@@ -270,6 +270,16 @@ them.
   default firmware path and rebinds (safe when the firmware has not crashed).
 - `iw phy set antenna` returns EOPNOTSUPP on this chip even with the
   interface down.
+- **The 5 GHz fix:** BDF payload 0xcc67 (24 bytes) is the 5 GHz front-end
+  field. Samsung's version enables an external front-end path that receives
+  well but does not transmit under ath11k (any firmware); the reference
+  version transmits. The reference field with byte 0xcc77 0x6f→0x00 gives
+  Samsung-level receive (−35 dBm) and working transmit. The build uses
+  Samsung's bdwlang.elf with that field (`gts9p_bdf` in
+  `patch-release-rootfs.py`) on HSP.1.1-04866.5. Only 04866.5 tolerates such
+  spliced BDFs; 03125 crashes on any edit.
+- Do not use Samsung's HSP.2.0 under ath11k without the WMM workaround: it
+  crashes on `WMI_VDEV_SET_WMM_PARAMS` (any state, any values).
 - `cfg80211` fails to load `regulatory.db` from the initramfs. After that
   failure, user hints are ignored until `iw reg reload`. `gts9p-wifi-regdom`
   does the reload first. `wireless-regdb` itself is still not in the image.

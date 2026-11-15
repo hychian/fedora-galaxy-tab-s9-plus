@@ -1431,3 +1431,21 @@ path together). Differing bytes (ref → Samsung): 0xcc67 00→01, 0xcc6e
 10→00, 0xcc72 00→01, 0xcc74..0xcc78 `77 80 00 6f 01`→0, 0xcc7a b6→36,
 0xcc7e 00→0a. Next: which of these bytes the receive gain needs, and
 whether a subset gives strong receive with working transmit.
+- Byte-level: of the 9 differing bytes, **0xcc77 alone** (reference 0x6f →
+  0x00) gives the strong 5 GHz receive (−37 dBm); the other 8 alone do
+  nothing.
+- **Reference + 0xcc77=0 at 5 GHz: receive −36 dBm, link 1020/960 Mbit/s
+  (HE-MCS 10/9, 2×2, 80 MHz), 2 of 131 sends failed.** 5 GHz works.
+- Better for both bands, **z1** = Samsung's bdwlang.elf with the reference
+  front-end field (0xcc67, 24 bytes) and 0xcc77=0: 5 GHz receive −35 dBm,
+  rx HE-MCS 9 / tx HE-MCS 11 (1200 Mbit/s), 1 of 123 failed; 2.4 GHz TCP 88
+  down / 60 up (Samsung-level).
+- TCP to the laptop at 5 GHz: 110-270 down, 40-60 up. Latency is the limit:
+  tablet → router 4 ms with power save off, but tablet ↔ laptop 27-90 ms
+  with 100-250 ms spikes (power save on the tablet, and the laptop's
+  MT7925 power save). To measure with the laptop's power save off.
+- Packaged (`7ae2902`): `fetch-wcn6855-firmware.sh` also fetches
+  `nfa765/{amss,m3}.bin` at linux-firmware `b56c03b6` (pinned hashes);
+  `patch-release-rootfs.py` builds z1 (`gts9p_bdf`) from the tablet's own
+  bdwlang.elf and the pinned reference entry, byte-identical to the tested
+  file.
