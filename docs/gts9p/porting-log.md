@@ -791,3 +791,39 @@ Fixes:
   disables the virtual (v4l2loopback) devices in WirePlumber's V4L2 monitor.
   Those were the "(V4L2)" duplicates; WirePlumber 0.5 only reads `.conf`, and
   the X910's hiding rule exists only in the legacy Lua file.
+
+## 2026-11-14: M8, suspend/resume: power-button wake
+
+Scope agreed with the owner: only power-button wake reliability.
+Double-tap wake and screen-off media playback are deferred. Suspend itself
+works (idle timeout, power button, power menu). Volume keys and the S Pen
+also wake the tablet; the S Pen wakes it fastest.
+
+The owner's eleven trials: power-button wakes took 2 to 4.5 s, and once
+needed two presses. Volume-up was near instant. In one trial the tablet woke
+by itself just after suspending. The rear camera clicks on the slow wakes,
+not on the instant ones.
+
+Journal (`s9p-suspend1.txt`, 10 deep-suspend cycles, all exited cleanly):
+- Kernel resume is fast: `user.slice` is thawed about 0.3 s after `suspend
+  exit`. (The 2.5 to 3.4 s between `suspend entry` and `Freezing` in the
+  short-monotonic view is the sleep itself; journald stamps the kernel
+  lines when it reads them after resume.)
+- `ubuntu-gts9u-powerkey` (inherited from the X910) swallows the wake press
+  on purpose, otherwise that press would suspend again. The compositor
+  therefore sees no user activity and lights the screen on its own, 2 to
+  4.5 s later. A volume key is ordinary input, so the screen comes on at
+  once.
+- At 345.58: `new press after non-key wake (slept 10.221 s, IRQ 280)`.
+  Something else woke the tablet (likely trial 10's unintended wake), the
+  screen stayed dark, and the owner's press to light it was taken as a
+  fresh short press and **suspended the tablet again**. That is the "two
+  presses".
+
+Fixes in `ubuntu-gts9u-powerkey` (generic, so also correct on the X910):
+- A one-key uinput device sends `KEY_WAKEUP` whenever the wake press is
+  swallowed. That is ordinary input, as a volume key is.
+- On a short press, ask Mutter (`org.gnome.Mutter.DisplayConfig.PowerSaveMode`)
+  whether the display is off. If it is, wake it instead of suspending. If the
+  query fails, keep the old behaviour.
+- Name the wake IRQ from `/proc/interrupts` in the log, to identify IRQ 280.
