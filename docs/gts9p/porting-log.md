@@ -1250,3 +1250,25 @@ device needed):
 - Next step needs the tablet in One UI: `tools/gts9p/android-wifi-capture.sh`
   restarts Wi-Fi as root and saves cnss2's kernel and IPC logs (MACs and
   SSIDs scrubbed).
+
+**Stock bring-up captured** (owner ran `android-wifi-capture.sh` on One UI;
+logs in `device-info/info/wifi-capture/`, kept out of the repo). Wi-Fi off
+gives cnss idle shutdown; on gives idle restart. The order:
+1. Host capability: 1 client, wake MSI, **`Calibration done is 1`**, IOVA
+   0xa0000000+0x10010000, **feature list 0x7**.
+2. Target capability: chip 0x12, board 0xff, otp 0x440102, firmware
+   `WLAN.HSP.2.0.c11-00358`. `Voltage for CPR: 800mV`, then an AOP message
+   `{class: wlan_pdc, ss: rf, res: s2g.v, dwnval: 800}`.
+3. REGDB, then an **INI download** (`wlan-connection-roaming.ini`, 664
+   bytes), then the BDF (`ant_from_macloader 0`, so `bdwlang.elf`):
+   **`Host BDF config: HW_XPA: 1 CalDB: 0`**.
+4. M3, QDSS config (missing, ignored), FW init done, INI sync, WLAN config,
+   mission mode, pin-connect result `pwr_pin 0x1 phy_io_pin 0x0 rf_io_pin 0x0`.
+
+Stock tells the firmware that cold-boot calibration is done; it ran at
+boot (that part of the log has rotated out). ath11k has cold-boot
+calibration support but disables it for WCN6855 (`coldboot_cal_mm =
+false`), so it sends `cal_done = 0`. That is the first lead for the 5 GHz
+transmit failure: transmit-path calibration may never run. Next: ath11k
+modules with `coldboot_cal_mm = true` (and firmware restart after
+calibration) for WCN6855, loaded by hand on the tablet.
