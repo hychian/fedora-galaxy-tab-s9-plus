@@ -135,6 +135,12 @@ companion=$repo/external/galaxy-companion
 rm -rf "$tmp/companion"
 mkdir -p "$tmp/companion"
 git -C "$companion" archive HEAD packaging/galaxy-companion/usr | tar -x -C "$tmp/companion"
+# Git does not keep the modes: apply the package build's own rules
+# (scripts/build-companion-package.sh), or the helpers lose their x bit.
+ctree=$tmp/companion/packaging/galaxy-companion
+find "$ctree" -type f -exec chmod 0644 {} +
+chmod 0755 "$ctree/usr/bin/galaxy-companion" "$ctree/usr/bin/gts9u-update"
+find "$ctree/usr/libexec" -type f -exec chmod 0755 {} +
 extra+=(--extra-tree "$tmp/companion/packaging/galaxy-companion")
 companion_commit=$(git -C "$companion" rev-parse --short HEAD)
 python3 -I "$repo/scripts/gts9p/patch-release-rootfs.py" "${extra[@]}" \
