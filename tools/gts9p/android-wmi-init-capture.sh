@@ -18,7 +18,11 @@ done
 [ $i -ge 120 ] && echo "WARNING: no idle shutdown seen; turn off 'Wi-Fi scanning' in Location settings and rerun" | tee $out/warning.txt
 sleep 3
 echo 0 > $W/wmi_command_log; echo 0 > $W/wmi_event_log
-( n=0; end=$(( $(date +%s) + 25 )); while [ $(date +%s) -lt $end ]; do cat $W/wmi_command_log > $tmp/c$n.txt; n=$((n+1)); done; echo $n > $tmp/count ) &
+( n=0; end=$(( $(date +%s) + 25 )); now=0
+  while [ $now -lt $end ]; do
+    cat $W/wmi_command_log > $tmp/c$n.txt; n=$((n+1))
+    [ $((n % 50)) -eq 0 ] && now=$(date +%s)
+  done; echo $n > $tmp/count ) &
 poll=$!
 sleep 0.5; svc wifi enable
 wait $poll
