@@ -1150,9 +1150,13 @@ streamed live to the laptop):
   -110`. ath11k does **not** recover by itself from a crash during board
   data download. So the container is not the problem; the payload content
   is.
-- Deliberate test: unbinding ath11k from the endpoint in that state **froze
-  the tablet at once**. The USB gadget link stayed enumerated on the
-  laptop, but the tablet stopped answering, and the streamed kernel log
-  had no message. The first unintended reset was the same mechanism. Rule:
-  **never unbind or rebind ath11k after a firmware crash**. Recover with a
-  reboot (a forced restart if it hangs).
+- Deliberate test: unbinding and rebinding ath11k in that state. The
+  owner reports that the tablet stayed usable, but Wi-Fi was gone (no
+  adapter shown) until a reboot. My first reading, a frozen SoC, was
+  wrong: the SSH-over-USB path died because NetworkManager on the laptop
+  ran DHCP on the gadget link and, on timeout, deactivated it and removed
+  its addresses. The laptop now has a static `tab-usb` profile (10.55.0.1/24,
+  matched on the gadget's fixed MAC), and the tablet side is unmanaged
+  with 10.55.0.2. The first unintended reset (USB disconnect seen on the
+  laptop) is still unexplained. Rule: after a firmware crash, do not unbind;
+  reboot cleanly, which the runner does itself (`REBOOT_ON_CRASH=1`).
