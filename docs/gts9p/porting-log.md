@@ -597,9 +597,9 @@ Owner (update `e4487b7`):
   database, and later user hints are rejected. The owner's manual `iw reg
   set` worked because installing the package had reloaded it.
   `gts9p-wifi-regdom` now runs `iw reg reload` first. The driver did set
-  per-phy hints itself (`init=DRIVER alpha2=US`).
+  per-phy hints itself (`init=DRIVER alpha2=<country>`).
 
-Owner (update `205e2cd`): `iw reg get` now shows `global country US: DFS-FCC`.
+Owner (update `205e2cd`): `iw reg get` now shows `global country <country>: DFS-<region>`.
 The `wget` test gives about 1.5 MB/s, a slight improvement, so the
 reference calibration remains the limit. Speakers: `speaker-test -c 2` plays
 Front Left and Front Right on the correct sides, both speakers per side.
