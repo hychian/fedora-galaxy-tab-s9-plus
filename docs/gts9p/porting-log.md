@@ -1272,3 +1272,16 @@ false`), so it sends `cal_done = 0`. That is the first lead for the 5 GHz
 transmit failure: transmit-path calibration may never run. Next: ath11k
 modules with `coldboot_cal_mm = true` (and firmware restart after
 calibration) for WCN6855, loaded by hand on the tablet.
+
+**Cold-boot calibration test** (ath11k built out of tree with
+`coldboot_cal_mm = true` and `cbcal_restart_fw = true` for WCN6855,
+stripped and signed with the build's module key, because lockdown is in
+integrity mode; loaded by hand, nothing flashed):
+- HSP.1.1-04866.5 + Samsung `bdwlang.elf`: the firmware boots twice
+  (calibration, then mission mode), no timeout warning, up after 15 s. The 5 GHz
+  per-chain receive swaps (`[-44, -67]`, before `[-60, -44]`), but sends still
+  fail, 58 of 74. **Not the fix.**
+- HSP.2.0.c11-00358 (stock) + Samsung: still `firmware crashed:
+  MHI_CB_EE_RDDM` ~2 s after `wlp1s0` appears, after `failed to set wmm
+  params: -11`. The runner rebooted cleanly. Calibration does not cure the
+  HSP.2.0 crash either.
