@@ -1205,3 +1205,25 @@ from `bdwlang.elf` in 12 bytes: six fields (payload 0x424, 0x426,
 0x77F, 0x8B1. They are Samsung's own single-chain files, valid as they are.
 - `.elf2` (chain 1 only): up; 2.4 GHz HE-MCS 11 NSS 1, no tx failures; 5 GHz
   scans at −41 dBm, but association to 5 GHz fails in the config stage.
+- `.elf1` (chain 0 only) left the tablet offline overnight: chain 0 sees the
+  2.4 GHz AP at −74 dBm (chain 1: −13), so after the 5 GHz attempt it could
+  not rejoin. The owner restarted it. `to5gl.sh` now has a watchdog that
+  restores the default firmware path and rebinds when the gateway does not
+  answer.
+- `.elf10` (both chains): same as `bdwlang.elf`; 5 GHz receive −40 dBm, sends
+  mostly fail (36 of 49).
+- Transmit power fixed at 8 dBm: no better.
+
+**The 5 GHz transmit failure follows the firmware, not the BDF.**
+- Hamoa IoT EVK BDF on HSP.1.1-04866.5: 5 GHz receive −41 dBm
+  (`[-57, -41]`), sends fail 20 of 27.
+- Control, the default set (HSP.1.1-03125 + reference) at the same spot and
+  time: receive −75 dBm (`[-77, -80]`), sends fail 4 of 133.
+
+Reading, not proven: one 5 GHz front-end control (the T/R switch or LNA/PA
+enables of the external FEM) is driven differently by the two builds. Under
+04866.5 the 5 GHz path behaves as if stuck in receive mode: receive gains
+~35 dB, transmit hardly reaches the AP. Under 03125 it behaves as if in a
+transmit or bypass state. Stock (HSP.2.0 + cnss2) gets this right, so the
+setting comes from what stock provides: the BDF fields as HSP.2.0 reads
+them, or something cnss2 sends over QMI/WMI that ath11k does not.
