@@ -1354,3 +1354,24 @@ Bisecting the crash:
   with an active BT radio.
 - Stock's `wlan-connection-roaming.ini` (sent to the firmware at start) is
   roaming and DTIM settings only.
+
+**Stock WMI command sequence captured** (owner, One UI; qcacld's debugfs
+`qca6490/WMI_SOC0_PDEV0/wmi_command_log` keeps 1024 entries but prints the
+last 100, and the directory is re-created at each chip power-up, so
+`tools/gts9p/android-wmi-init-capture.sh` polls it across a power-up; 1050
+snapshots merged into 402 commands from `WMI_INIT` to the connected state;
+raw data in `device-info/info/wmi-init/`, out of the repo). Names from
+Qualcomm's `wlan-fw-api` `wmi_unified.h` (android.googlesource.com).
+Commands stock sends that ath11k does not, among others:
+`WMI_PDEV_FEATURESET_CMDID` (right after INIT), `PDEV_SET_PARAM` for
+coex/retry/stats params (0x90-0xe4: smart/alternative chainmask scheme 0,
+ABG_MODE_TX_CHAIN_NUM 0, PCIE_HW_ILP 1, ...), `TXPOWER_LIMIT2G/5G = 0x11e`,
+`VENDOR_OUI_ACTION` x10, `COEX_CONFIG` x8, `PDEV_SET_MAC_CONFIG`,
+`VDEV_CHAINMASK_CONFIG` (2/2/2), `VDEV_SET_GTX_PARAMS`, and
+**`WMI_VDEV_SET_TPC_POWER_CMDID` right after `VDEV_START` on 5 GHz**
+(vdev 0, psd 0, **eirp 30 dBm**, power type 0, plus a per-channel list).
+ath11k sends TPC power only for 6 GHz. Hypothesis: Samsung's/Hamoa's BDF
+leave transmit power to the host's TPC command (the reference BDF does
+not), so without it 5 GHz transmit has no valid power. Test switch
+`gts_tpc_5g=<dBm>` added: one non-PSD level per bandwidth (20/40/80 MHz
+centres), EIRP = min(regulatory max, value).
