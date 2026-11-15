@@ -53,6 +53,7 @@ OVERLAY_SCRIPTS = (
     "usr/libexec/ubuntu-gts9u-camera-udev-refresh",
     "usr/libexec/ubuntu-gts9u-powerkey",
     "usr/libexec/ubuntu-gts9u-fingerprint-secure",
+    "usr/libexec/ubuntu-gts9u-fingerprint-provision",
 )
 # Non-executable device-package files the S9+ adds.
 OVERLAY_FILES = (

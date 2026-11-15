@@ -368,6 +368,42 @@ def copy_into(source, destination, mode):
     os.chmod(destination, mode)
 
 
+# The secure processor's own image, which spdaemon asks the kernel to boot
+# (remoteproc-spss requests "spss1p.mdt").  It is signed for this tablet's
+# secure firmware, so like the TAs it comes from this unit's apnhlos, never
+# from another build.  /usr/lib/firmware/updates is the firmware loader's
+# local-override directory.  First needed on the Galaxy Tab S9+: no release
+# carries the file, and without it the boot failed with "Direct firmware load
+# for spss1p.mdt failed with error -2".
+SPSS_FIRMWARE = 'spss1p'
+SPSS_FIRMWARE_DIR = Path('/usr/lib/firmware/updates')
+
+
+def install_spss_firmware():
+    with Mount('apnhlos', 'vfat') as root:
+        sources = sorted(p for p in (root / 'image').glob(SPSS_FIRMWARE + '.*')
+                         if p.is_file())
+        if not any(p.name == SPSS_FIRMWARE + '.mdt' for p in sources):
+            raise ProvisionError('apnhlos has no %s.mdt' % SPSS_FIRMWARE)
+        # The secure processor is not an AArch64 core, so only the ELF magic
+        # of the split image's header is checked (check_elf is for Bionic).
+        with open(root / 'image' / (SPSS_FIRMWARE + '.mdt'), 'rb') as handle:
+            if handle.read(4) != ELF_MAGIC:
+                raise ProvisionError('%s.mdt is not an ELF image' % SPSS_FIRMWARE)
+        SPSS_FIRMWARE_DIR.mkdir(mode=0o755, parents=True, exist_ok=True)
+        changed = []
+        for source in sources:
+            target = SPSS_FIRMWARE_DIR / source.name
+            if target.is_file() and sha256(target) == sha256(source):
+                continue
+            temporary = target.with_name('.' + target.name + '.tmp')
+            copy_into(source, temporary, 0o644)
+            os.replace(temporary, target)
+            changed.append(source.name)
+    if changed:
+        log('installed SPSS firmware from apnhlos: %s' % ' '.join(changed))
+
+
 def collect_firmware(stage, report):
     """TA segments from apnhlos, calibration from EFS."""
     firmware = stage / 'firmware'
@@ -622,6 +658,10 @@ def provision(force=False, want_runtime=True):
     need_firmware = force or not state['firmware'] or ta_changed_in_apnhlos(state)
     need_runtime = want_runtime and (force or not state['runtime_complete'])
     ensure_nvm_dirs()
+    try:
+        install_spss_firmware()
+    except (ProvisionError, OSError) as error:
+        log('warning: SPSS firmware not installed: %s' % error)
     if not need_firmware and not need_runtime:
         log('fingerprint firmware and runtime already provisioned from this tablet')
         return 0

@@ -919,3 +919,20 @@ Fixes:
   `fod_rect`, `fod_state`), derived from ordinary contacts. A contact that
   starts inside the rectangle sets "pressed" and stays out of the input
   stream until its release.
+
+Second fingerprint run (update `b2176b3`):
+- The touch controller is now `13-0049`, not `9-0049`: enabling the CCI
+  buses renumbered the I2C adapters. My FOD test used the old path, so it
+  could not run. Board configuration must resolve the touch device by
+  driver name, not by a fixed adapter number.
+- `spdaemon` ran this time and asked remoteproc to boot the secure
+  processor: `Direct firmware load for spss1p.mdt failed with error -2`,
+  then `spss crashed during device bootup`. No release carries the SPSS
+  image (the X910 v2.0.0 rootfs has none either; only the development
+  unit's hand-assembled setup did). The S9+'s own `apnhlos` has
+  `spss1p.mdt` + `b00-b02`, a 32-bit ARM ELF.
+- Fix: provisioning installs `spss1p.*` from this unit's `apnhlos` into
+  `/usr/lib/firmware/updates` (the loader's local-override directory) at
+  every boot. It replaces a file only when its hash differs, using an
+  atomic rename. It runs before the "already provisioned" shortcut, so a One
+  UI update is picked up too.
