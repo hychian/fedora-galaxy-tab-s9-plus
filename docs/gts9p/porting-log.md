@@ -1336,3 +1336,21 @@ Bisecting the crash:
   per band.
 - `btcoex_cont_config` (started by Android when the driver loads) only
   enables BT-coex contention debug info. Not relevant.
+- Samsung `.elf1` (chain 0 only) on HSP.2.0 at 5 GHz: receive −37 dBm on
+  the single chain, sends fail 48 of 61. Chain 1 only (`.elf2`) could not
+  associate. Both 5 GHz transmit chains fail; it is not one bad path.
+- **HSP.1.1-04866.5 + reference BDF at 5 GHz: sends work** (4 of 210
+  failed), receive weak (−83, `[-86, -87]`). So the transmit failure follows
+  the BDF, not the firmware: the reference BDF gives working transmit and
+  weak receive; Samsung's and Hamoa's give strong receive and failing
+  transmit. Samsung's BDF declares an external PA (`HW_XPA: 1` in stock's
+  log). Reading: the external 5 GHz front-end's receive side works, its
+  transmit side (XPA) is not enabled or biased under Linux, while stock
+  Android enables it with the same firmware and BDF.
+- No amplifier regulator or GPIO in the stock DT (only WLAN_EN on GPIO80,
+  the cnss supplies the port already sets). The FEM is driven by the
+  QCA6490's own pins, so what enables it must be something the host sends.
+- Bluetooth soft-blocked (rfkill): no change (15 of 19 failed). Not coex
+  with an active BT radio.
+- Stock's `wlan-connection-roaming.ini` (sent to the firmware at start) is
+  roaming and DTIM settings only.
