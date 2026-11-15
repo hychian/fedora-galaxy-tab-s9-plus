@@ -115,6 +115,14 @@ if [ -n "${LIBFPRINT_DEB:-}" ]; then
 	bsdtar -xf "$tmp/libfprint-deb"/data.tar.* -C "$tmp/libfprint-deb"
 	install -D -m 0644 "$tmp/libfprint-deb/usr/lib/aarch64-linux-gnu/libfprint-2.so.2.0.0" \
 		"$tmp/libfprint/usr/lib/aarch64-linux-gnu/libfprint-2.so.2.0.0"
+	# libfprint-2-2 depends on its exact libfprint-2-tod1 build: keep the pair.
+	tod_deb=$(dirname "$LIBFPRINT_DEB")/$(basename "$LIBFPRINT_DEB" | sed 's/^libfprint-2-2_/libfprint-2-tod1_/')
+	[ -f "$tod_deb" ] || die "missing the matching $tod_deb"
+	mkdir -p "$tmp/libfprint-tod-deb"
+	bsdtar -xf "$tod_deb" -C "$tmp/libfprint-tod-deb"
+	bsdtar -xf "$tmp/libfprint-tod-deb"/data.tar.* -C "$tmp/libfprint-tod-deb"
+	install -D -m 0644 "$tmp/libfprint-tod-deb/usr/lib/aarch64-linux-gnu/libfprint-2-tod.so.1" \
+		"$tmp/libfprint/usr/lib/aarch64-linux-gnu/libfprint-2-tod.so.1"
 	extra=(--extra-tree "$tmp/libfprint")
 fi
 python3 -I "$repo/scripts/gts9p/patch-release-rootfs.py" "${extra[@]}" \
