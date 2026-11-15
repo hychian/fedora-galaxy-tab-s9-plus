@@ -1048,3 +1048,58 @@ dual-boot switching) and the Dualboot APK on Android.
 New: [development-notes.md](development-notes.md), the S9+ handover notes
 (environment, build commands, traps, settled conclusions). The README's
 status table, plan.md and install.md were brought up to date.
+
+## 2026-11-14: Wi-Fi, phase 1: measuring instead of `wget`
+
+Goal set by the owner: Wi-Fi at the speed of the owner's laptop (a
+Framework 16 on the 5 GHz network, which is also the iperf3 peer). One UI is
+not used as a baseline: booting it risks losing TWRP again. Setup: tablet
+and laptop side by side, about 1.5 m from the router, behind a wooden wall.
+iperf3 runs as a server on the tablet (the laptop's firewall drops inbound
+connections) and as a client on the laptop. Firmware unchanged:
+HSP.1.1-03125 with the upstream reference `board-2.bin`.
+
+Measured, laptop reference: 5 GHz channel 40, 80 MHz, −39 dBm, HE-MCS 11
+NSS 2 both ways (1200 Mbit/s).
+
+Measured, tablet on 2.4 GHz (channel 9, 20 MHz):
+- Per-chain signal `[-45..-54, -4..-11] dBm`: the chains are about 40 dB
+  apart, and −5 dBm through a wall is not a believable reading.
+- Link rate swings from HE-MCS 11 (143 Mbit/s receive, but NSS 1 only) down to
+  MCS 0 and legacy 2-5.5 Mbit/s, while the tablet sits still.
+- TCP: 1.6 to 75 Mbit/s receive and 1 to 26 Mbit/s send. Per-second
+  values show bursts of about 100-120 Mbit/s followed by full stalls of
+  several seconds. UDP at 100 Mbit/s offered: 75 Mbit/s received with 0.4 %
+  loss, 26 Mbit/s sent.
+- CPU 97 % idle during a transfer. 32 MSI vectors. The host side is not the
+  limit.
+- PCIe: Gen2 x1. Correctable AER `Data Link Layer, Timeout` (replay timer)
+  bursts during traffic. L0s ASPM is enabled although the stock DT says
+  `qcom,no-l0s-supported`. Turning L0s off at runtime changed nothing (the
+  errors continued, and throughput was no better), so it was turned back on.
+  Not the cause, but worth matching to stock later.
+
+Measured, tablet on 5 GHz (same channel 40/80 MHz as the laptop), via a
+self-reverting `nmcli` switch: **−85 to −89 dBm on both chains**, 45-50 dB
+below the laptop next to it. TCP 16-30 Mbit/s receive, 22-26 Mbit/s send,
+fewer stalls than 2.4 GHz.
+
+Reading: the radio front end is misconfigured, not the host. The receive
+levels are wrong in both bands, in a way that differs per chain and band.
+That is what antenna-switch / front-end settings in the board data do. The
+reference `board-2.bin` entry describes Qualcomm's reference board, not
+this tablet's antennas and front-end modules.
+
+Board data, compared offline:
+- Samsung's `bdwlang.elf` and the reference entry have the same container
+  and template: a 32-bit ARM ELF with one `.data` segment of 0xE344 bytes,
+  header `01000404`, magic `7f123456`. The checksum rule holds for both:
+  the XOR of all 16-bit words is 0xFFFF, with the checksum at 0x0A.
+- 21 138 of 58 180 bytes differ, in 282 regions, including header flags at
+  0x10-0x1F. So HSP.1.1 rejecting Samsung's file is not a format-version
+  mismatch. One field or region must be something HSP.1.1 does not accept.
+
+Tools on the tablet for the next phase: the kernel has `cdc_ether`,
+`r8152`, `ax88179` and configfs NCM gadget support, so SSH can run over
+USB while Wi-Fi is taken down repeatedly. `iw phy set antenna` needs the
+interface down (mac80211 refuses while running).
