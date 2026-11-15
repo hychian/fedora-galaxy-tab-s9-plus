@@ -266,7 +266,7 @@ them.
 - Samsung's `bdwlang.elf1`/`.elf2` are chain-mask variants (fields at payload
   0x424, 0x426, 0x4B0-0x4B6: 3 = both, 1 = chain 0, 2 = chain 1). Chain 1 is
   the strong antenna on both bands; chain 0 is 16-60 dB weaker. A chain-0-only
-  file loses the network entirely, so tests need a watchdog that restores the
+  file left the tablet offline (most likely no usable link), so tests need a watchdog that restores the
   default firmware path and rebinds (safe when the firmware has not crashed).
 - `iw phy set antenna` returns EOPNOTSUPP on this chip even with the
   interface down.
