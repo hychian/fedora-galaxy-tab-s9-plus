@@ -19,6 +19,26 @@ while a test is pending.
   touch/pen/cameras: ABL's preserved splash framebuffer and a USB network
   gadget. Add hardware one milestone at a time.
 
+## Where the work stands (2026-11-14)
+
+M0-M5 are done, and so is most of M6-M7. After M5 the owner set the order
+(cameras, suspend/resume, fingerprint, vibration, then Galaxy Companion), so
+the porting log's later milestone numbers follow that order rather than this
+plan's: "M7" cameras, "M8" suspend/resume, "M9" fingerprint.
+
+| Milestone | State |
+|---|---|
+| M0 preparation, M1 TWRP + vbmeta, M2 RAM-only boot | done |
+| M3 Ubuntu in dual boot | done |
+| M4 display and Wi-Fi | done; Wi-Fi slow (deferred) |
+| M5 input | touch and S Pen done; keyboard cover not ported; lid untested |
+| M6 power and audio | battery, charging, charge limit, suspend and sound done; PPS untested; speaker protection not loaded |
+| M7 remaining hardware | cameras live, fingerprint and vibration done, GPU confirmed; DisplayPort, light sensor, gyro/compass, NPU untested |
+| M8 packaging | Galaxy Companion S9+ profile built, waiting for the owner's test; per-tablet image only, no public release |
+
+What is next: the owner's results for the Galaxy Companion update, then the
+deferred list at the end of hardware-status.md, in the owner's order.
+
 ## Milestones
 
 ### M0: preparation (owner, on Android)
@@ -50,10 +70,8 @@ Split `userdata` with the S9+ variant of the split ZIP, then install the
 rootfs to `linuxroot`. Validate the boot, ssh over USB, the ext4 root and the
 Dualboot switch back to One UI.
 
-Status: M2 passed (runs 1 and 2). The M3 build exists: the X910 v2.0.0
-rootfs patched for the S9+ plus S9+ installers (install.md). It has not
-been installed yet. Until Galaxy Companion has an S9+ profile, the switch
-back is a TWRP boot-set flash.
+Status: done. Ubuntu is installed in dual boot and updated by overlay
+ZIPs (install.md).
 
 ### M4: display and Wi-Fi
 

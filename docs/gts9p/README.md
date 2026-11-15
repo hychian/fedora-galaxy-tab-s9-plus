@@ -7,43 +7,43 @@ project. A build selects the board, and the Ultra build must stay unchanged.
 
 | Document | Contents |
 |---|---|
-| [hardware-status.md](hardware-status.md) | **What works on the S9+ today**: working / partial / untested / not working / not ported |
+| [development-notes.md](development-notes.md) | **Start here in a new session**: working agreement, workspace, build commands, host and tablet traps, settled conclusions, what not to repeat |
+| [hardware-status.md](hardware-status.md) | **What works on the S9+ today**: working / partial / untested / not working / not ported, and the owner's deferred list |
 | [hardware-delta.md](hardware-delta.md) | Every hardware difference from the Ultra, with stock-firmware evidence |
-| [plan.md](plan.md) | Milestones, order of work and what each one needs from the tablet |
-| [device-info.md](device-info.md) | Read-only data and backups to collect from the tablet before anything is flashed |
-| [install.md](install.md) | The M3 development build: what it contains and how to install it for dual boot |
+| [plan.md](plan.md) | Milestones and the order of work |
+| [device-info.md](device-info.md) | Read-only data and backups collected from the tablet before anything was flashed |
+| [flashing.md](flashing.md) | TWRP and vbmeta for the S9+, and putting TWRP back after One UI replaces it |
+| [first-boot.md](first-boot.md) | The RAM-only diagnostic boot (M2) |
+| [install.md](install.md) | Installing Ubuntu in dual boot, update ZIPs, switching back to Android |
 | [touchscreen.md](touchscreen.md) | FTS1BA90A protocol recovered from the stock module, and the new driver |
-| [flashing.md](flashing.md) | TWRP and vbmeta for the S9+, and the dual-boot install route |
+| [galaxy-companion.md](galaxy-companion.md) | Galaxy Companion's S9+ profile, Battery and S Pen pages, and the Dualboot APK |
 | [porting-log.md](porting-log.md) | Chronological engineering record for this board |
 
 Scripts specific to this board live in `scripts/gts9p/`.
 
 ## Current status
 
+Summary only; [hardware-status.md](hardware-status.md) has the detail.
+
 | Area | State |
 |---|---|
-| Stock firmware analysed | done: `X810XXS6EZI2`, see hardware-delta.md |
-| Hardware differences identified | done: panel, touchscreen, Wi-Fi/BT family, battery data, cameras |
-| Device facts from the owner's tablet | done: board-id 04, panel rev E |
-| TWRP + disabled vbmeta | flashed, TWRP works with touch and ADB |
-| Board DTS | first version built (gts9pwifi.dtb) |
-| First boot on S9+ | run 1: ABL accepts the boot set, USB shell, UFS and DRM probe; **panel black** (see porting-log) |
-| Ubuntu install (M3) | **boots to the desktop** in dual boot; S Pen, brightness and USB host (including devices present at boot) work |
-| Bluetooth | **works** (pairing; audio needs M6) |
-| Wi-Fi (M4) | **works, but slow** (about 1 MB/s; reference calibration, see porting-log) |
-| Touchscreen (M5) | driver written, **waiting for the owner's test** |
-| Panel (AMSA24VU05) | **works** after the X910's `pm_test=platform` cold-boot cycle (id 80 00 05) |
+| Boot chain, dual boot beside One UI 7 | **works** (split ZIP, install ZIP, update ZIPs by sideload) |
+| Panel, brightness, GPU (freedreno), rotation | **work** |
+| Touchscreen (new FTS1BA90A driver), S Pen | **work** |
+| Wi-Fi | **works, but slow** (about 1.5-2 MB/s, reference calibration) |
+| Bluetooth, A2DP | **work** |
+| Speakers, microphones | **work** (speakers capped, no Samsung tuning) |
+| Battery, charging, charge limit | **work**; PPS fast charging untested (no PPS adapter) |
+| Cameras (front, rear main, rear ultra-wide) | **live**; tuning and autofocus deferred |
+| Suspend/resume, power-button wake | **work** |
+| Fingerprint (under-display EL721) | **works**: enrolment and unlock |
+| Vibration, flashlight | **work** |
+| Galaxy Companion S9+ profile (Battery and S Pen pages, dual-boot switching) | built in update `eb38935` and Dualboot APK; **waiting for the owner's test** |
 
 Nothing on this board is marked working until it has been observed on the
 physical tablet, following the rule in `AGENTS.md`.
 
-## Deferred (after the major hardware)
+## Deferred
 
-- Apple Magic Keyboard over USB does not work; other USB keyboards do.
-  It was retested after the USB host fix and still fails. Next step: a
-  journal of plugging it in, then `hid-apple` (`CONFIG_HID_APPLE=m` is not
-  in the shipped module set).
-- USB devices drop and reconnect a few times when plugged in before staying
-  connected.
-- One unexplained hard hang when dark mode was chosen in the first-run
-  wizard (porting-log, M3 run 1 follow-up). It has not recurred.
+The owner's deferred list is kept in one place, at the end of
+[hardware-status.md](hardware-status.md).

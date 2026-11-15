@@ -120,3 +120,5 @@ the S9+ has not been checked, it is listed as **untested**, not inherited.
 - Short charging-icon blinks on the 15 W adapter.
 - `regulatory.db` (`wireless-regdb`) in the image itself. The owner
   installed it with apt.
+- Double-tap to wake (FTS1BA90A low-power gesture mode).
+- Media playback with the screen off.

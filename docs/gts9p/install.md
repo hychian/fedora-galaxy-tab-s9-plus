@@ -18,19 +18,21 @@ The X910 v2.0.0 Ubuntu 26.04 image with S9+ changes (see
 DTB, the tablet's own ADSP/CDSP/GPU firmware, S9+ speaker-protection tuning,
 and panel cold-boot recovery that accepts id `80 00 05`.
 
-Expected on the first boot, and **not** bugs:
+Since this page was first written, the S9+ build has gained touch, Wi-Fi,
+Bluetooth, sound, cameras, fingerprint and a Galaxy Companion profile; see
+hardware-status.md. Still expected on the first boot, and **not** bugs:
 
-- **No touchscreen.** No driver yet (M5). The S Pen works as a pointer,
-  and GNOME's on-screen keyboard appears in text fields, so the first-run
-  wizard (account creation) can be done with the pen. A USB keyboard
-  through a USB-C hub also works if host mode comes up.
-- **No Wi-Fi or Bluetooth.** Disabled in the DTS until M4.
-- **No sound.** The S9+ sound card has no UCM or topology yet (M6).
 - **A black screen for a few seconds after the Samsung logo**, until the
   panel recovery cycle has run. On the X910 this interval is expected too.
-- Galaxy Companion shows a generic device. It has no S9+ profile, so it
-  offers no dual-boot toggle and no updates. To switch to Android, use TWRP
-  (below).
+- The filesystem is grown to fill `linuxroot`.
+
+## Updates
+
+Once installed, every change arrives as
+`ubuntu-26.04-sm-x810-dev-update-<commit>.zip`: the boot set plus the
+changed rootfs files. It keeps the account and data. Sideload it from TWRP
+(Advanced → ADB Sideload). `/usr/lib/gts9p-port.json` on the tablet names
+the commit that is installed.
 
 ## Procedure
 
@@ -59,7 +61,10 @@ Prerequisites: TWRP and the disabled vbmeta are flashed (M1).
 
 ## Switching back to Android
 
-From TWRP:
+With the Galaxy Companion S9+ profile (update `eb38935` or later), use its
+Dualboot page or Quick Settings button on Ubuntu, and the Dualboot app on
+Android (galaxy-companion.md). Until the owner confirms that route, and
+whenever a switch leaves the tablet unbootable, use TWRP:
 
 ```sh
 ANDROID_BACKUP_DIR=~/Code/port/android-boot-set \
