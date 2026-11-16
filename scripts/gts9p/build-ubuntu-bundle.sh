@@ -167,10 +167,15 @@ python3 "$repo/scripts/make-repartition-zip.py" "$out/split-ufs-sm-x810-android$
 rm -rf "$out/overlay"
 cp -a "$tmp/rootfs-overlay" "$out/overlay"
 rm -f "$out"/ubuntu-26.04-sm-x810-dev-update*.zip
+enable=()
+while read -r spec; do enable+=(--enable-unit "$spec"); done \
+	< <(python3 -I "$repo/scripts/gts9p/patch-release-rootfs.py" --print-enable-units)
+[ "${#enable[@]}" -gt 0 ] || die "no units to enable in the update"
 python3 "$repo/scripts/make-twrp-zip.py" "$out/bundle" \
 	"$out/ubuntu-26.04-sm-x810-dev-update-$(git -C "$repo" rev-parse --short HEAD).zip" \
 	--update-binary "$repo/configs/twrp/gts9p/ubuntu-update-binary" \
 	--rootfs-overlay "$out/overlay" \
+	"${enable[@]}" \
 	--label "Ubuntu 26.04 SM-X810 dev update ($(git -C "$repo" rev-parse --short HEAD))"
 
 ( cd "$out" && sha256sum ./*.zip bundle/*.img rootfs.img > SHA256SUMS )

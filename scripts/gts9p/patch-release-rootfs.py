@@ -57,6 +57,15 @@ OVERLAY_SCRIPTS = (
     "usr/libexec/ubuntu-gts9u-fingerprint-cleanup",
     "usr/lib/systemd/user-environment-generators/60-gts9p-turnip-flushall",
     "usr/libexec/gts9p-panel-color-profile",
+    # Device fixes the X910 shipped after v2.0.0 (the S9+ base): failed-resume
+    # marker and light-sleep fallback, RTC recovery, extension recovery and
+    # the fingerprint check.
+    "usr/lib/systemd/system-sleep/ubuntu-gts9u-storage-health",
+    "usr/lib/systemd/system-sleep/ubuntu-gts9u-ath12k-sleep",
+    "usr/libexec/ubuntu-gts9u-sleep-mode",
+    "usr/libexec/ubuntu-gts9u-rtc-time",
+    "usr/libexec/ubuntu-gts9u-extension-failure",
+    "usr/bin/gts9u-fingerprint-check",
 )
 # Non-executable device-package files the S9+ adds.
 OVERLAY_FILES = (
@@ -73,6 +82,17 @@ OVERLAY_FILES = (
     "etc/xdg/autostart/gts9p-panel-color-profile.desktop",
     "usr/share/gnome-shell/extensions/gts9u-fingerprint-overlay@agcarbajo/geometry.js",
     "usr/share/gnome-shell/extensions/gts9u-fingerprint-overlay@agcarbajo/extension.js",
+    "usr/lib/systemd/system/ubuntu-gts9u-sleep-mode.service",
+    "usr/lib/systemd/system/ubuntu-gts9u-console-hold.service",
+    "usr/lib/systemd/system/NetworkManager-wait-online.service.d/10-gts9u-timeout.conf",
+    "usr/lib/systemd/user/org.gnome.Shell@.service.d/90-gts9u-extension-recovery.conf",
+)
+# Units the device package's postinst enables after v2.0.0, as (target, unit).
+# The clean image gets the .wants symlinks here; the update ZIP gets the same
+# list as --enable-unit (build-ubuntu-bundle.sh, --print-enable-units).
+OVERLAY_ENABLE = (
+    ("multi-user.target", "ubuntu-gts9u-sleep-mode.service"),
+    ("sysinit.target", "ubuntu-gts9u-console-hold.service"),
 )
 
 
@@ -230,6 +250,12 @@ def main() -> None:
                     help="also copy every written file here, for an overlay update ZIP")
     ap.add_argument("--provenance", type=json.loads, default={},
                     help="JSON object recorded in /usr/lib/gts9p-port.json")
+    ap.add_argument("--print-enable-units", action="store_true",
+                    help="print OVERLAY_ENABLE as TARGET:UNIT lines and exit")
+    if "--print-enable-units" in sys.argv[1:]:
+        for target, unit in OVERLAY_ENABLE:
+            print(f"{target}:{unit}")
+        return
     args = ap.parse_args()
 
     release = args.modules.name
@@ -403,6 +429,19 @@ def main() -> None:
                      f"write {src} {dest.name}",
                      f"sif {dest.name} uid 0", f"sif {dest.name} gid 0",
                      f"sif {dest.name} mode 0{0o100000 | mode:o}"]
+        # systemd ignores a regular file in a .wants directory; activation
+        # is a symlink to the unit, as systemctl enable would make it.
+        sysdir = PurePosixPath("/usr/lib/systemd/system")
+        written = {dest for _, dest, _ in writes}
+        links = []
+        for target, unit in OVERLAY_ENABLE:
+            if sysdir / unit not in written:
+                sys.exit(f"{unit} is enabled but not in the overlay")
+            wants = sysdir / f"{target}.wants"
+            for d in missing_dirs(args.image, [wants]):
+                cmds.append(f"mkdir {d}")
+            cmds += [f"cd {wants}", f"rm {unit}", f"symlink {unit} ../{unit}"]
+            links.append((wants / unit, f"../{unit}"))
         out = debugfs(args.image, cmds, write=True)
         # Only these are expected: rm of a file that is not there yet, and
         # mkdir of a directory that already exists.  A failed cd must never
@@ -442,6 +481,10 @@ def main() -> None:
         for (_, dest, mode), line in zip(writes, modes):
             if f"Mode:  0{mode:o}" not in line and f"Mode: 0{mode:o}" not in line:
                 sys.exit(f"wrong mode on {dest}: {line.strip()}")
+        for link, dest in links:
+            st = debugfs(args.image, [f"stat {link}"], write=False)
+            if "Type: symlink" not in st or f'Fast link dest: "{dest}"' not in st:
+                sys.exit(f"activation symlink {link} not as expected:\n{st[-600:]}")
         left = set(listing(args.image, DSP_DIR))
         stale = sorted(n for n in left if n.startswith(("adsp", "cdsp"))
                        and n not in {p.name for p in new_dsp})
