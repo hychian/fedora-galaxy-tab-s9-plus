@@ -141,13 +141,14 @@ if [ -n "${ADBD_DEBS:-}" ]; then
 		bsdtar -xf "$ADBD_DEBS/$deb" -C "$d"
 		bsdtar -xf "$d"/data.tar.* -C "$tmp/adbd"
 	done < "$ADBD_DEBS/gts9u-adbd.SHA256SUMS"
-	find "$tmp/adbd" -type l | while read -r link; do
-		target=$(readlink -f "$link")
-		case "$target" in
-			"$tmp/adbd"/*) [ -f "$target" ] && cp --remove-destination -- "$target" "$link" ;;
-		esac
-		[ -L "$link" ] && rm -f -- "$link"   # nothing inside the tree to copy
-	done
+	while read -r link; do
+		target=$(readlink -f "$link" || true)
+		if [ -n "$target" ] && [ -f "$target" ] && [ "${target#"$tmp/adbd"/}" != "$target" ]; then
+			cp --remove-destination -- "$target" "$link"
+		else
+			rm -f -- "$link"   # points outside the tree: nothing to copy
+		fi
+	done < <(find "$tmp/adbd" -type l)
 	[ -x "$tmp/adbd/usr/libexec/gts9u-adbd/adbd" ] || die "gts9u-adbd has no daemon"
 	extra+=(--extra-tree "$tmp/adbd")
 fi
