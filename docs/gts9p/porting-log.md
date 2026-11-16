@@ -1580,3 +1580,47 @@ colormgr has no remove command), so the update must restore it at login.
 
 Owner on `dd5c9b5`: Night Light "completely functional" (the login helper
 restored the deliberately removed profile).
+
+## 2026-11-15: USB-C DisplayPort, AUX dead after a failed early PHY init
+
+Baseline `dd5c9b5`: with a USB-C to HDMI adapter (Identity 0bda:…, DP
+VDO 0x00140045, pins C/E) and a USB-C monitor/hub (291a:8355, VDO 0x00000c05)
+the tablet did **not** freeze (owner) but showed no picture. Kernel and
+session logs were streamed live to the PC; TCPM's debugfs log
+(`/sys/kernel/debug/usb/tcpm-8-0033/log`) showed Discover Identity/SVIDs/
+Modes, Enter Mode, DP Status Update, DP Configure (ACK) and Attention.
+
+With `drm.debug=0x104` and dynamic debug for the Type-C DP alt mode,
+`msm_dp_bridge_hpd_notify status=1` arrived each time, then every DPCD read
+failed: `dpu_dp_aux: 0x00102 AUX -> (ret=-110)`, "failed to read caps",
+connector disconnected. Ruled out by measurement: the HPD deferral (its
+suspend cycle had run at 23.9 s); orientation (owner flipped the plug, both
+fail); the SBU/AUX switch (a 4 Hz root sampler of `/sys/kernel/debug/gpio`
+showed GPIO183, active-low enable, going low during DP and GPIO180 following
+orientation); stock DT (X810 and X910 `dp_display`, AUX pins, aux-cfg,
+redriver and Type-C nodes identical apart from phandles; the X810's FSA4480
+is disabled in stock too); L5B AUX pull-up rail enabled.
+
+Cause, from this boot's log:
+
+    [4.020748] gcc_usb3_prim_phy_aux_clk status stuck at 'off'
+    [4.021226] phy phy-88e8000.phy.3: phy init failed --> -16
+    [4.021498] phy phy-88e8000.phy.3: phy_power_on was called before phy_init
+
+The fbdev's first detect calls `msm_dp_display_host_phy_init()` before the
+USB side has brought the QMP combo PHY up. `msm_dp_ctrl_phy_init()` ignored
+`phy_init()`'s -EBUSY and `phy_initialized` was set; the detect's
+`phy_exit()` then decremented the PHY's `init_count` from 0 to -1. From then
+on `phy_init()` only took it back to 0 without calling the init op (the
+"called before phy_init" warning at every detect), so `qmp_combo_dp_init`/
+`dp_aux_init` never ran again and AUX could not work until reboot.
+
+Fix: `kernel/patches/msm-dp-check-phy-init.patch` (applied after the other
+msm-dp patches in `build-mainline-kernel.sh`) returns `phy_init()`'s result
+and sets `phy_initialized` only on success, so the next detect or HPD
+retries. Kernel build log 17: config, signing certificate, Module.symvers,
+release `7.2.9-dirty` and both DTBs identical to the previous build; the
+update `ubuntu-26.04-sm-x810-dev-update-5014220.zip` (log 37) carries the
+new kernel in `boot.img` with the appended gts9pwifi DTB. The same code path
+exists on the X910, which did not report it (its early clock state may
+differ); the change is harmless there. Pending: owner test of `5014220`.

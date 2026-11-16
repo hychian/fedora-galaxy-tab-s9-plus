@@ -55,7 +55,7 @@ row here; the few that do not exist on the S9+ are listed at the end.
 | Auto-rotation (accelerometer) | ✅ | S9+ mount matrix (180° from the X910's) |
 | Adreno 740 GPU, hardware rendering | ✅ | GNOME About shows the Adreno GPU (freedreno), and the tablet's own zap shader loads |
 | GTK 4 / libadwaita rendering | ✅ | Confirmed by the owner on update `798afba`: no glitches. Two Turnip corruptions of GTK's partial redraws (dashed separators; switch tracks broken into 16×16 blocks) fixed by `TU_DEBUG=flushall` for the S9+ session (`60-gts9p-turnip-flushall`); `sysmem` alone fixed only the first. See the porting log |
-| USB-C DisplayPort out | ❌ | **Plugging in an external display freezes the tablet** (owner). No video output. The PS5169 redriver probes; the cause is not diagnosed and no logs have been captured yet. Avoid plugging in a display until it is fixed |
+| USB-C DisplayPort out | 🟡 | **Fix built, pending the owner's test of update `5014220`.** No freeze on `dd5c9b5` with a USB-C to HDMI adapter and a USB-C monitor, but no picture: DP alt mode, HPD and the AUX switch (GPIO183/180, both orientations) all worked, while every AUX read timed out (-110). Cause: the first DP detect at ~4 s fails `phy_init` (`gcc_usb3_prim_phy_aux_clk` stuck off before USB is up); msm_dp marked the PHY initialised anyway and the next `phy_exit` underflowed its init count, so the DP PHY's AUX init never ran again that boot. Fixed by `kernel/patches/msm-dp-check-phy-init.patch` |
 
 ## Input
 
@@ -99,7 +99,7 @@ row here; the few that do not exist on the S9+ are listed at the end.
 | Speaker DSP protection | ❌ | Not loaded, as on the X910 (no validated per-amplifier calibration). Hence the volume cap |
 | Microphones (DMIC) | ✅ | |
 | Bluetooth audio | ✅ | |
-| DisplayPort / HDMI audio | ❌ | Blocked: DisplayPort out freezes the tablet |
+| DisplayPort / HDMI audio | ❔ | Waits for DisplayPort video (fix pending test) |
 | USB-C audio | ❔ | |
 
 ## Power
