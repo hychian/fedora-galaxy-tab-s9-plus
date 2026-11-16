@@ -1741,3 +1741,15 @@ broadcasts the Has* properties once discovery has opened the drivers
 Compiled on the PC with `gcc -fsyntax-only -Wall` (clean); the arm64
 package build and the owner's test are pending. The bundle takes the
 rebuilt daemon through `ISP_DEB`.
+
+Built `iio-sensor-proxy_3.9-gts9u5_arm64.deb` (sha256 a61b1e64...df8d3;
+libssc 0.4.4-gts9u4 and hexagonrpcd 0.4.0-gts9u1 rebuilt unchanged) after
+two build-host fixes: chroot commands now get Ubuntu's PATH (sudo on an
+Arch-based host omits /usr/sbin, so `ldconfig` was missing), and the
+`.deb` is made inside the chroot when the host has no dpkg-deb. On the
+tablet, with the session still holding Mutter's stale `false`, the patched
+daemon run as a transient unit in place of the service: DisplayConfig
+`PanelOrientationManaged` false before, true one second after. Update
+`ubuntu-26.04-sm-x810-dev-update-7adc079.zip` (log 41) carries the same
+daemon (sha256 6adc5a11...4dfe). Pending: owner check that the button
+survives a suspend.
