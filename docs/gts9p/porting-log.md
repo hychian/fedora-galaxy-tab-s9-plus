@@ -1624,3 +1624,6 @@ update `ubuntu-26.04-sm-x810-dev-update-5014220.zip` (log 37) carries the
 new kernel in `boot.img` with the appended gts9pwifi DTB. The same code path
 exists on the X910, which did not report it (its early clock state may
 differ); the change is harmless there. Pending: owner test of `5014220`.
+
+Owner on `5014220`: picture on both the USB-C to HDMI adapter and the USB-C
+monitor.
