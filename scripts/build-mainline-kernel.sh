@@ -81,6 +81,7 @@ test -d "$kernel_src/.git" || {
 	exit 1
 }
 test -f "$dts/sm8550-samsung-gts9uwifi.dts"
+test -f "$dts/sm8550-samsung-gts9pwifi.dts"
 test -f "$cfg/config-mainline.aarch64"
 test -f "$cfg/config-gts9uwifi.fragment"
 test -f "$pat/gunyah-host-vm-manager.patch"
@@ -139,6 +140,19 @@ fi
 if ! grep -q '^DTC_FLAGS_sm8550-samsung-gts9uwifi := -@$' \
 	"$kernel_tree/arch/arm64/boot/dts/qcom/Makefile"; then
 	sed -i '/sm8550-samsung-gts9uwifi\.dtb/a DTC_FLAGS_sm8550-samsung-gts9uwifi := -@' \
+		"$kernel_tree/arch/arm64/boot/dts/qcom/Makefile"
+fi
+
+# Galaxy Tab S9+ Wi-Fi (SM-X810).  Its tree is derived from the pinned X910
+# one above and keeps the same node layout and phandle numbering; see
+# docs/gts9p/hardware-delta.md.  Built alongside, never instead of, the X910.
+install -m 0644 "$dts/sm8550-samsung-gts9pwifi.dts" \
+	"$kernel_tree/arch/arm64/boot/dts/qcom/sm8550-samsung-gts9pwifi.dts"
+if ! grep -q 'sm8550-samsung-gts9pwifi.dtb' \
+	"$kernel_tree/arch/arm64/boot/dts/qcom/Makefile"; then
+	sed -i '/^DTC_FLAGS_sm8550-samsung-gts9uwifi := -@$/a \
+dtb-$(CONFIG_ARCH_QCOM)\t+= sm8550-samsung-gts9pwifi.dtb\
+DTC_FLAGS_sm8550-samsung-gts9pwifi := -@' \
 		"$kernel_tree/arch/arm64/boot/dts/qcom/Makefile"
 fi
 
@@ -235,6 +249,14 @@ apply_unless 'PTN3222_MAX_INIT_CELLS' \
 apply_unless 'pwrseq_qcom_wcn_program_wlan_pdc' \
 	drivers/power/sequencing/pwrseq-qcom-wcn.c \
 	wcn7850-pwrseq-cold-reset-aop.patch
+# Galaxy Tab S9+: camss must not wait for a disabled sensor (no front UW).
+apply_unless 'Galaxy Tab S9+: no front ultra-wide' \
+	drivers/media/platform/qcom/camss/camss.c \
+	camss-skip-unavailable-sensors.patch
+# Galaxy Tab S9+ (QCA6490, WCN6855 family): the same cold WLAN_EN start.
+apply_unless 'Galaxy Tab S9+ (QCA6490)' \
+	drivers/power/sequencing/pwrseq-qcom-wcn.c \
+	wcn6855-pwrseq-cold-reset.patch
 apply_unless 'default y if ARCH_QCOM' \
 	drivers/pci/pwrctrl/Kconfig build-wcn-pcie-providers-in.patch
 apply_unless 'clk_set_rate(qmp->pipe_clks\[0\].clk, ULONG_MAX)' \
@@ -529,6 +551,24 @@ grep -q 'samsung_wacom_w90xx.o' "$touch_dir/Makefile" || \
 	printf 'obj-$(CONFIG_TOUCHSCREEN_SAMSUNG_WACOM_W90XX) += samsung_wacom_w90xx.o\n' \
 		>> "$touch_dir/Makefile"
 
+# Galaxy Tab S9+ (SM-X810) touchscreen: ST FTS1BA90A with Samsung's host
+# protocol, which neither stmfts (FTS4) nor the FTS5 series speaks.
+install -m 0644 "$drv/stm_fts1ba90a.c" "$touch_dir/stm_fts1ba90a.c"
+if ! grep -q 'TOUCHSCREEN_STM_FTS1BA90A' "$touch_dir/Kconfig"; then
+	cat >> "$touch_dir/Kconfig" <<'EOF'
+
+config TOUCHSCREEN_STM_FTS1BA90A
+	tristate "STMicroelectronics FTS1BA90A (Samsung protocol) touchscreen"
+	depends on I2C
+	help
+	  Driver for the ST FTS1BA90A touch controller of Samsung's Galaxy
+	  Tab S9+ (SM-X810), which uses Samsung's 16-byte event protocol.
+EOF
+fi
+grep -q 'stm_fts1ba90a.o' "$touch_dir/Makefile" || \
+	printf 'obj-$(CONFIG_TOUCHSCREEN_STM_FTS1BA90A) += stm_fts1ba90a.o\n' \
+		>> "$touch_dir/Makefile"
+
 # The EL721 is permanently assigned to TrustZone on the shipping X910.  This
 # driver therefore mirrors only Samsung's power/reset ABI and intentionally
 # contains no SPI transfer or image-capture path.  Matching will be provided by
@@ -808,7 +848,8 @@ if [ -f "$build_dir/certs/signing_key.pem" ]; then
 	fi
 fi
 make -C "$kernel_tree" O="$build_dir" ARCH=arm64 LLVM=1 -j"$(nproc)" \
-	Image.gz qcom/sm8550-samsung-gts9uwifi.dtb
+	Image.gz qcom/sm8550-samsung-gts9uwifi.dtb \
+	qcom/sm8550-samsung-gts9pwifi.dtb
 if [ -n "$key_before" ]; then
 	key_after=$(openssl x509 -in "$build_dir/certs/signing_key.pem" -noout -serial | sed 's/^serial=//')
 	if [ "$key_after" != "$key_before" ]; then
@@ -838,6 +879,16 @@ if [ "${BUILD_WIFI_MODULES:-1}" = 1 ]; then
 		M="$module_tree" modules
 	make -C "$kernel_tree" O="$build_dir" ARCH=arm64 LLVM=1 \
 		M="$module_tree" \
+		INSTALL_MOD_PATH="$modules_root" INSTALL_MOD_STRIP=1 \
+		DEPMOD=true modules_install
+	# Galaxy Tab S9+ Wi-Fi: QCA6490 is the WCN6855 family, driven by ath11k
+	# over PCI (17cb:1103).  Built the same way as ath12k above; the X910
+	# never loads it.
+	ath11k_tree=$kernel_tree/drivers/net/wireless/ath/ath11k
+	make -C "$kernel_tree" O="$build_dir" ARCH=arm64 LLVM=1 -j"$(nproc)" \
+		M="$ath11k_tree" modules
+	make -C "$kernel_tree" O="$build_dir" ARCH=arm64 LLVM=1 \
+		M="$ath11k_tree" \
 		INSTALL_MOD_PATH="$modules_root" INSTALL_MOD_STRIP=1 \
 		DEPMOD=true modules_install
 	if grep -qx 'CONFIG_QCOMTEE=m' "$build_dir/.config"; then
@@ -1005,10 +1056,14 @@ install -m 0644 \
 printf '%s  %s\n' \
 	'613b3bb7729d55d1c60aaeda348a098163b79aed1efbf24cdcc582ff0d58ccc4' \
 	"$out_dir/sm8550-samsung-gts9uwifi.dtb" | sha256sum -c -
+install -m 0644 \
+	"$build_dir/arch/arm64/boot/dts/qcom/sm8550-samsung-gts9pwifi.dtb" \
+	"$out_dir/sm8550-samsung-gts9pwifi.dtb"
 install -m 0644 "$build_dir/.config" "$out_dir/config"
 
 sha256sum "$out_dir/Image.gz" \
 	"$out_dir/sm8550-samsung-gts9uwifi.dtb" \
+	"$out_dir/sm8550-samsung-gts9pwifi.dtb" \
 	"$out_dir/config" > "$out_dir/SHA256SUMS"
 
 cat > "$out_dir/fingerprint.layers" <<EOF

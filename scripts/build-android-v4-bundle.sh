@@ -29,7 +29,8 @@ mkbootimg=$tools/mkbootimg.py
 avbtool=$tools/avbtool.py
 image=$kernel_out/Image.gz
 dtb=${KERNEL_DTB:-$kernel_out/sm8550-samsung-gts9uwifi.dtb}
-cmdline_file=$repo/configs/vendor_boot/cmdline.txt
+# A diagnostic bundle may supply its own kernel command line.
+cmdline_file=${CMDLINE_FILE:-$repo/configs/vendor_boot/cmdline.txt}
 bootconfig=$repo/configs/vendor_boot/bootconfig.txt
 
 case "$runtime_dtbo" in

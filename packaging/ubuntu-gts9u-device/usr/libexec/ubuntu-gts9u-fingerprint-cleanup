@@ -8,6 +8,10 @@ write_if_present() {
 
 write_if_present /sys/class/backlight/ae94000.dsi.0/fod_mode 0
 write_if_present /sys/bus/i2c/devices/13-005d/fod_enable 0
+# Galaxy Tab S9+: the FTS1BA90A carries the same FOD attributes.
+for fod in /sys/bus/i2c/drivers/stm-fts1ba90a/*/fod_enable; do
+	write_if_present "$fod" 0
+done
 write_if_present /sys/bus/platform/devices/egis-el721/sensor_power 0
 rm -f /run/gts9u-fingerprint/active
 exit 0

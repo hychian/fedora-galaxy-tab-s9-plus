@@ -251,6 +251,31 @@ static int hi1337_identify(struct hi1337 *sensor)
 
 	model_ret = hi1337_read_reg(sensor, HI1337_REG_MODEL_ID, &model);
 	vendor_ret = hi1337_read_reg(sensor, HI1337_REG_VENDOR_ID, &vendor);
+
+	/*
+	 * The HI1337 straps to 0x20 or 0x21.  The Galaxy Tab S9+ front module
+	 * did not ACK at the X910's 0x20, so try the other strap once and say
+	 * which one answered; the board's DTS should then name it.
+	 */
+	if (model_ret && vendor_ret) {
+		struct i2c_client *client = v4l2_get_subdevdata(&sensor->sd);
+		unsigned short dt_addr = client->addr;
+
+		if (dt_addr == 0x20 || dt_addr == 0x21) {
+			client->addr = dt_addr ^ 1;
+			model_ret = hi1337_read_reg(sensor, HI1337_REG_MODEL_ID,
+						    &model);
+			vendor_ret = hi1337_read_reg(sensor, HI1337_REG_VENDOR_ID,
+						     &vendor);
+			if (model_ret && vendor_ret)
+				client->addr = dt_addr;
+			else
+				dev_warn(sensor->dev,
+					 "answered at 0x%02x, not the DT's 0x%02x\n",
+					 client->addr, dt_addr);
+		}
+	}
+
 	if (model_ret && vendor_ret) {
 		dev_err(sensor->dev,
 			"identity reads failed: model=%d vendor=%d\n",

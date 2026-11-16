@@ -36,6 +36,9 @@ Before changing code, read:
 7. the documentation for the affected component
 8. relevant recent and historical entries in `docs/porting-log.md`
 
+For the Galaxy Tab S9+ (`SM-X810`, `gts9pwifi`, branch `gts9p-port`), also
+read `docs/gts9p/development-notes.md` and `docs/gts9p/README.md` first.
+
 Newer evidence supersedes older hypotheses. Check the current code before
 reusing a historical conclusion or diagnostic image.
 

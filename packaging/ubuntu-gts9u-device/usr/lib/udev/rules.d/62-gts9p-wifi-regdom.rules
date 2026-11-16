@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: MIT
+# Apply the owner's Wi-Fi country (see /usr/libexec/gts9p-wifi-regdom).
+ACTION=="add", SUBSYSTEM=="ieee80211", RUN+="/usr/libexec/gts9p-wifi-regdom"

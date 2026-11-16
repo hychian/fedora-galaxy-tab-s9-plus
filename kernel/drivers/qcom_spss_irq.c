@@ -71,7 +71,13 @@ static int __init spss_irq_init(void)
 	struct irq_fwspec spec = { .param_count = 3 };
 	int ret;
 
-	if (!of_machine_is_compatible("samsung,gts9uwifi"))
+	/*
+	 * The Galaxy Tab S9+ (gts9pwifi) routes qsee_ipc_irq_spss identically
+	 * (stock: IPCC client 16, signal 1, rising), checked against its live
+	 * device tree.
+	 */
+	if (!of_machine_is_compatible("samsung,gts9uwifi") &&
+	    !of_machine_is_compatible("samsung,gts9pwifi"))
 		return -ENODEV;
 	ipcc = of_find_compatible_node(NULL, NULL, "qcom,sm8550-ipcc");
 	if (!ipcc)

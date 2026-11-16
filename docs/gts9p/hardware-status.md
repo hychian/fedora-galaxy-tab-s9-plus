@@ -1,0 +1,152 @@
+# SM-X810 (Galaxy Tab S9+ Wi-Fi) hardware status
+
+State of the development build (`ubuntu-26.04-sm-x810-dev`, Ubuntu 26.04 /
+GNOME 50 / Linux 7.2.9, branch `gts9p-port`) as of **2026-11-15** (Wi-Fi
+confirmed with update `00b6910`; dual-boot switching, DisplayPort and the
+S Pen's pressure, buttons and battery reported by the owner the same day), on
+the owner's tablet (board-id 04, panel rev E, One UI 7 bootloader
+`X810XXS5CYG1`). It runs in dual boot beside One UI.
+
+Everything here was observed on this tablet or read in its own logs (see
+[porting-log.md](porting-log.md)). Where the X910 has a feature working but
+the S9+ has not been checked, it is listed as **untested**, not inherited.
+Every component of the X910's [hardware matrix](../hardware-status.md) has a
+row here; the few that do not exist on the S9+ are listed at the end.
+
+| Mark | Meaning |
+|---|---|
+| ✅ | **Working**: the owner used it, or the logs show it working |
+| 🟡 | **Partial**: works, with a known limitation |
+| ❔ | **Untested**: the driver and configuration are in place, but nobody has tried it on the S9+ |
+| ❌ | **Not working** |
+| ⏸ | **Not ported**: deliberately disabled until it is brought up |
+
+## Boot and system
+
+| Component | State | Notes |
+|---|---|---|
+| Mainline boot chain (ABL accepts kernel + gts9pwifi DTB) | ✅ | Android boot header v4, appended DTB, legacy-LZ4 `init_boot`, same as the X910. The X910 DTB stays byte-identical to its release |
+| Internal UFS, root on `linuxroot` | ✅ | Every LUN and partition label matches the PIT. Filesystem grows on first boot |
+| Dual boot beside One UI | ✅ | Split ZIP (50/50) and install ZIP by sideload. TWRP and `twrp-boot-set.sh` remain the fallback for restoring Android's boot set |
+| Switching systems from the UI | ✅ | Confirmed by the owner. Galaxy Companion's Dualboot page / Quick Settings button on Ubuntu, and the Dualboot app (debug build with the S9+ profile) on Android ([galaxy-companion.md](galaxy-companion.md)) |
+| Update ZIPs (keep account and data) | ✅ | Overlay ZIPs sideloaded many times |
+| microSD | ❔ | |
+| GNOME desktop, GDM, first-run wizard | ✅ | Account created with the S Pen and the on-screen keyboard |
+| Galaxy Companion (S9+ profile) | 🟡 | Dual-boot switching confirmed. The S Pen and Battery pages are installed; the owner has not reported on each of them separately |
+| Reboot / power off | ✅ | |
+| Suspend (idle timeout, power button, power menu) | ✅ | Deep suspend; ten cycles in a row exited cleanly |
+| Wake (power button, volume keys, S Pen) | ✅ | One press every time, 2-3 s to a lit screen by any method. A press on an idle-blanked display wakes it instead of suspending. Taking the S Pen out also wakes the tablet. The rear camera's focus motor clicks on resume |
+| Double-tap to wake | ⏸ | Deferred by the owner. Needs the FTS1BA90A's low-power gesture mode (stock `enable_settings_aot`) |
+| Media playback with the screen off | ⏸ | Deferred by the owner. Needs the power button to blank instead of suspend, plus a sleep inhibitor while audio plays |
+| CPU frequency scaling | ❔ | Same kernel configuration as the X910 (`qcom-cpufreq-hw` with built-in L3 interconnect, `schedutil`), not checked on the S9+. The RAM diagnostic logged `cpu7: Voltage update failed freq=3360000`, not yet compared with the X910 |
+| Stability | 🟡 | One unexplained hard hang when dark mode was chosen in the first-run wizard, and one unexplained reset during a Wi-Fi firmware experiment. Neither has recurred |
+
+## Display and graphics
+
+| Component | State | Notes |
+|---|---|---|
+| Internal panel AMSA24VU05, 2800×1752 | ✅ | Needs the X910's cold-boot `pm_test=platform` cycle (id `00 00 00` → `80 00 05`), now automatic |
+| Boot logo / splash | 🟡 | A few seconds of black after the Samsung logo while the panel recovers. Once, on the first boot, the logo only appeared after a Power press |
+| Brightness control | ✅ | DCS 0x51 |
+| Automatic brightness (light sensor) | ❔ | The sensors stack runs; brightness following room light is untested. On the X910 the lux comes from the SSC `auto_brightness` stream |
+| Auto-rotation (accelerometer) | ✅ | S9+ mount matrix (180° from the X910's) |
+| Adreno 740 GPU, hardware rendering | ✅ | GNOME About shows the Adreno GPU (freedreno), and the tablet's own zap shader loads |
+| USB-C DisplayPort out | ❌ | **Plugging in an external display freezes the tablet** (owner). No video output. The PS5169 redriver probes; the cause is not diagnosed and no logs have been captured yet. Avoid plugging in a display until it is fixed |
+
+## Input
+
+| Component | State | Notes |
+|---|---|---|
+| Touchscreen (STM FTS1BA90A) | ✅ | New driver from the stock module's protocol ([touchscreen.md](touchscreen.md)). Multi-touch, scrolling, pinch, correct orientation |
+| S Pen: writing (Wacom W90xx) | ✅ | Pointer and drawing. **Pressure and the side button confirmed by the owner** |
+| S Pen: docking | ✅ | Dock detection in the logs; removing the pen wakes the tablet. Orientation not checked |
+| S Pen: battery | ✅ | Confirmed by the owner |
+| S Pen: BLE pairing | ❔ | Not checked on its own. On the X910 the pen's percentage comes over its BLE GATT service |
+| S Pen: air actions and pointer mode | ❔ | Galaxy Companion's `spen-remote` feature is in the S9+ profile; not tried |
+| Power button | ✅ | |
+| Volume buttons | ✅ | Volume control, and they wake the tablet from suspend |
+| USB mouse / keyboards (host mode) | ✅ | Also when plugged in before boot (USB host helper after the panel cycle) |
+| USB plug-in | 🟡 | Devices drop and reconnect a few times when plugged in before they settle |
+| Apple Magic Keyboard (USB) | ❌ | Other keyboards work. `hid-apple` is not in the shipped module set. Deferred by the owner |
+| Keyboard cover (pogo) | ⏸ | The S9+ has no keyboard booster, so the X910's STM32 driver needs adapting. The S9+ covers are EF-DX810/815/820/825 |
+| Cover / lid switch | ❔ | On the X910 the cover is reported by the Wacom digitizer (`SW_MACHINE_COVER`, `SW_LID`), not by a Hall sensor. Same driver here; not tried with an S9+ cover |
+| Fingerprint (under-display) | ✅ | Egis EL721 through Samsung's secure app. Enrolment in GNOME Settings with an on-screen target and the panel brightening under the finger; unlocks the tablet |
+| Vibration | ✅ | Confirmed by the owner |
+
+## Connectivity
+
+| Component | State | Notes |
+|---|---|---|
+| Wi-Fi (QCA6490 / WCN6855, ath11k) | ✅ | **Works on both bands** (owner, update `00b6910`: "works just as well as it does on One UI"). linux-firmware HSP.1.1-04866.5 (nfa765) with Samsung's calibration and the reference 5 GHz front-end field ([wifi.md](wifi.md)). 5 GHz −35 dBm, link 960/1200 Mbit/s HE-MCS 9/11 2×2 80 MHz; 2.4 GHz TCP 88 down / 60 up. Open: latency with power save (see wifi.md) |
+| Wi-Fi country (regulatory) | ✅ | `/etc/gts9p/wifi-country`, applied at each Wi-Fi bring-up after an `iw reg reload`. Setting the country doubled throughput. `wireless-regdb` is not yet in the image |
+| Wi-Fi identity (MAC address) | ❔ | Whether NetworkManager uses Samsung's EFS Wi-Fi address, as on the X910, has not been checked |
+| Tailscale / MagicDNS | ❔ | |
+| Bluetooth (QCA6490, hci_qca) | ✅ | Toggle, scan and pairing. A2DP audio to a speaker plays |
+| USB host, HID and storage | ✅ | Mouse and keyboards; see Input |
+| USB gadget networking (tablet as USB device) | 🟡 | A configfs NCM gadget works under Ubuntu and carried SSH during the Wi-Fi tests, but only when started by hand (`tools/gts9p/wifi/usbnet.sh`). Ubuntu does not set it up |
+| USB Ethernet (RTL8153) | ❔ | `r8152` and `ax88179` are in the kernel; no adapter tried |
+| USB storage over UAS | ❔ | |
+
+## Audio
+
+| Component | State | Notes |
+|---|---|---|
+| Speakers (4× CS35L45) | 🟡 | All four play, with correct left/right and volume control. Capped about 14 dB below full because speaker protection is not loaded. A burst of static on the first sound once, and loud music sometimes sounds thin (no Samsung tuning) |
+| Speaker DSP protection | ❌ | Not loaded, as on the X910 (no validated per-amplifier calibration). Hence the volume cap |
+| Microphones (DMIC) | ✅ | |
+| Bluetooth audio | ✅ | |
+| DisplayPort / HDMI audio | ❌ | Blocked: DisplayPort out freezes the tablet |
+| USB-C audio | ❔ | |
+
+## Power
+
+| Component | State | Notes |
+|---|---|---|
+| Battery percentage, status, current | ✅ | SM5714 fuel gauge with the S9+'s own battery model |
+| Charging (fixed USB-PD, 9 V 15 W) | 🟡 | Charges at about +1.9 A. A short, infrequent blink of the desktop charging icon remains on the 15 W adapter (none on the laptop charger). Deferred |
+| Charge limit (`charge_control_end_threshold`) | ✅ | Holds exactly at the limit (tested at 48 %: Not charging, 0 mA) and resumes when removed. Set from Galaxy Companion's Battery page (50-95 %), not yet tried there |
+| PPS "super fast" direct charging (SM5440) | ❔ | Capped at 4400 mV, 5–90 %, about 2.2 A. Needs a PPS adapter. Off/on switch: `sm5440_direct.fast_charge`, on Galaxy Companion's Battery page; `sm5440_direct.active` reports a running session |
+| Charge voltage safety | ✅ | 4400 mV (the S9+'s own), never the X910's 4440 |
+
+## Sensors and other hardware
+
+| Component | State | Notes |
+|---|---|---|
+| Accelerometer | ✅ | Through the ADSP sensor stack |
+| Gyroscope | ❔ | |
+| Compass | ❔ | |
+| Ambient light | ❔ | See automatic brightness |
+| Proximity | ❔ | Not known whether the S9+'s SSC firmware instantiates one (the X910's does not) |
+| Front camera (HI1337, 0x21) | 🟡 | Live picture in GNOME Camera and Firefox. Colours are faded and slightly blue, with noise and some edge distortion; the first open once showed a dark frozen frame |
+| Rear main camera (HI1337 + DW9808 focus) | 🟡 | Live and sharp once focused. The continuous AF keeps probing after it locks, so the image breathes and the focus motor clicks. Noise and some coloured pixels |
+| Rear ultra-wide camera (HI847) | 🟡 | Live; as the front, with more edge distortion |
+| Flashlight | ✅ | Confirmed by the owner ("works perfectly") |
+| NPU, Gunyah VMs | ❔ | |
+
+## X910 rows that do not apply to the S9+
+
+- **Front ultra-wide camera:** the S9+ has one front camera.
+- **WCN7850 / ath12k Wi-Fi:** the S9+ has a QCA6490 (ath11k), above.
+- **Goodix GT9916 touch and its pen-only dead zone:** the S9+ uses the
+  FTS1BA90A; the dead zone has not been seen here.
+- **EF-DX900/910/915/920/925 covers:** Ultra covers; the S9+ covers are
+  under Keyboard cover above.
+- **Modem:** Wi-Fi model.
+
+## Deferred list (owner's priorities)
+
+- Cameras **B, autofocus**: stop the continuous AF's periodic probes once
+  it has locked, and refocus only on scene changes. Needs a rebuild of the
+  patched libcamera soft IPA.
+- Cameras **C, image tuning**: S9+ colour tuning (blue cast, faded colour)
+  in the soft-ISP tuning files, adjusted over a few rounds of the owner's
+  photos. Noise and lens distortion are largely beyond what the soft ISP
+  can do.
+- Wi-Fi: latency with power save on both ends (wifi.md, Open items).
+- Apple Magic Keyboard over USB.
+- USB devices reconnecting a few times on plug-in.
+- Short charging-icon blinks on the 15 W adapter.
+- `regulatory.db` (`wireless-regdb`) in the image itself. The owner
+  installed it with apt.
+- Double-tap to wake (FTS1BA90A low-power gesture mode).
+- Media playback with the screen off.

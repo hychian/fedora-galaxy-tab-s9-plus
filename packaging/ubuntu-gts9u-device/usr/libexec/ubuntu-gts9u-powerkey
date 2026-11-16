@@ -17,6 +17,7 @@ The long press invokes org.gnome.SessionManager.Shutdown on the active user's
 session bus, which is the same call gnome-session-quit --power-off makes: the
 dialog with the sixty second countdown, not an immediate power off.
 """
+import fcntl
 import os
 import re
 import select
@@ -26,7 +27,18 @@ import sys
 import time
 
 KEY_POWER = 116
+KEY_WAKEUP = 143
+EV_SYN = 0
 EV_KEY = 1
+SYN_REPORT = 0
+
+# uinput ioctls (linux/uinput.h): UI_SET_EVBIT, UI_SET_KEYBIT, UI_DEV_SETUP
+# (struct uinput_setup: input_id + name[80] + ff_effects_max) and UI_DEV_CREATE.
+UI_SET_EVBIT = 0x40045564
+UI_SET_KEYBIT = 0x40045565
+UI_DEV_SETUP = 0x405C5503
+UI_DEV_CREATE = 0x5501
+BUS_VIRTUAL = 0x06
 
 # Held for longer than this and it is a long press.  Short enough to feel
 # deliberate, long enough that nobody triggers it while meaning to suspend.
@@ -89,6 +101,155 @@ def active_session():
         if state == "yes":
             return uid, user
     return None
+
+
+def open_wake_key():
+    """A one-key uinput device for telling the compositor someone is there.
+
+    The press that wakes the tablet is swallowed here (see main), so the
+    compositor sees no user activity and lit the screen 2-4.5 s later on its
+    own, or not at all after a wake from another source; a volume key, which
+    is ordinary input, lit it at once (Galaxy Tab S9+, 2026-11-14).  Sending
+    KEY_WAKEUP from this device is that same ordinary input.
+    """
+    try:
+        fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+        fcntl.ioctl(fd, UI_SET_EVBIT, EV_KEY)
+        fcntl.ioctl(fd, UI_SET_KEYBIT, KEY_WAKEUP)
+        setup = struct.pack("HHHH80sI", BUS_VIRTUAL, 0, 0, 0,
+                            b"ubuntu-gts9u power-key wake", 0)
+        fcntl.ioctl(fd, UI_DEV_SETUP, setup)
+        fcntl.ioctl(fd, UI_DEV_CREATE)
+        return fd
+    except OSError as exc:
+        log("no uinput wake key (%s); the screen will light on its own" % exc)
+        return None
+
+
+def send_wake(fd):
+    if fd is None:
+        return
+    now = time.time()
+    sec, usec = int(now), int((now % 1) * 1000000)
+    try:
+        for code, value in ((KEY_WAKEUP, 1), (SYN_REPORT, 0),
+                            (KEY_WAKEUP, 0), (SYN_REPORT, 0)):
+            etype = EV_KEY if code == KEY_WAKEUP else EV_SYN
+            os.write(fd, struct.pack(EVENT_FORMAT, sec, usec, etype, code, value))
+    except OSError as exc:
+        log("cannot send the wake key: %s" % exc)
+
+
+def display_off():
+    """True when the session's displays are blanked (Mutter PowerSaveMode).
+
+    None when it cannot be told, which keeps the old behaviour.
+    """
+    who = active_session()
+    if who is None:
+        return None
+    uid, user = who
+    try:
+        out = subprocess.check_output(
+            ["runuser", "-u", user, "--",
+             "env", "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%s/bus" % uid,
+             "gdbus", "call", "--session",
+             "--dest", "org.gnome.Mutter.DisplayConfig",
+             "--object-path", "/org/gnome/Mutter/DisplayConfig",
+             "--method", "org.freedesktop.DBus.Properties.Get",
+             "org.gnome.Mutter.DisplayConfig", "PowerSaveMode"],
+            text=True, timeout=2, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    match = re.search(r"(-?\d+)", out)
+    if not match:
+        return None
+    return int(match.group(1)) != 0
+
+
+class DisplayWatch:
+    """Follows Mutter's PowerSaveMode through `gdbus monitor`.
+
+    The state has to be known *before* a press: the compositor lights a
+    blanked screen on the key-down itself, so asking on the release always
+    answered "on" and the press then suspended the tablet that had just been
+    woken (Galaxy Tab S9+, 2026-11-14).
+    """
+
+    def __init__(self):
+        self.proc = None
+        self.buf = b""
+        self.off = None
+        self.on_since = 0.0
+        self.next_try = 0.0
+
+    def ensure(self):
+        if self.proc and self.proc.poll() is None:
+            return
+        self.proc = None
+        now = time.monotonic()
+        if now < self.next_try:
+            return
+        self.next_try = now + 5
+        who = active_session()
+        if who is None:
+            return
+        uid, user = who
+        env = ["env", "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%s/bus" % uid]
+        try:
+            self.proc = subprocess.Popen(
+                ["runuser", "-u", user, "--"] + env +
+                ["gdbus", "monitor", "--session",
+                 "--dest", "org.gnome.Mutter.DisplayConfig",
+                 "--object-path", "/org/gnome/Mutter/DisplayConfig"],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        except OSError:
+            self.proc = None
+            return
+        self.set(display_off())
+
+    def set(self, off):
+        if off is None:
+            return
+        if self.off is not False and off is False:
+            self.on_since = time.monotonic()
+        self.off = off
+
+    def read(self):
+        try:
+            chunk = os.read(self.proc.stdout.fileno(), 4096)
+        except OSError:
+            chunk = b""
+        if not chunk:
+            self.proc = None
+            return
+        self.buf += chunk
+        while b"\n" in self.buf:
+            line, self.buf = self.buf.split(b"\n", 1)
+            match = re.search(rb"'PowerSaveMode': <(-?\d+)>", line)
+            if match:
+                self.set(int(match.group(1)) != 0)
+
+    def press_wakes(self, down_at):
+        """Was the display dark when the key went down (or lit by it)?"""
+        if self.off is None:
+            return None
+        return self.off or self.on_since >= down_at - 0.05
+
+
+def irq_name(irq):
+    """The /proc/interrupts description of a Linux IRQ, for the log."""
+    if irq is None:
+        return "unknown"
+    try:
+        with open("/proc/interrupts") as handle:
+            for line in handle:
+                head, _, rest = line.partition(":")
+                if head.strip() == str(irq):
+                    return "%d (%s)" % (irq, " ".join(rest.split()[-2:]))
+    except OSError:
+        pass
+    return str(irq)
 
 
 def short_press():
@@ -165,10 +326,13 @@ def main():
     pwr_irq = power_key_irq()
     log("pmic power-key wake IRQ is %s" %
         (pwr_irq if pwr_irq is not None else "unknown"))
+    wake_fd = open_wake_key()
+    watch = DisplayWatch()
 
     with open(path, "rb", buffering=0) as dev:
         pressed_at = None
         fired = False
+        woke_display = None
         suspended_at = None
         last_suspend_offset = suspend_offset()
         while True:
@@ -179,10 +343,17 @@ def main():
                 remaining = LONG_PRESS_MS / 1000.0 - (time.monotonic() - pressed_at)
                 timeout = max(remaining, 0)
 
-            ready, _, _ = select.select([dev], [], [], timeout)
+            watch.ensure()
+            sources = [dev] + ([watch.proc.stdout] if watch.proc else [])
+            ready, _, _ = select.select(
+                sources, [], [], timeout if timeout is not None else 5)
 
-            if not ready:
-                if pressed_at is not None and not fired:
+            if watch.proc and watch.proc.stdout in ready:
+                watch.read()
+
+            if dev not in ready:
+                if (pressed_at is not None and not fired and
+                        time.monotonic() - pressed_at >= LONG_PRESS_MS / 1000.0):
                     fired = True
                     long_press()
                 continue
@@ -210,6 +381,7 @@ def main():
                     log("ignoring the press that woke us "
                         "(observed %.3f s asleep, IRQ %s)" %
                         (externally_observed_sleep, irq))
+                    send_wake(wake_fd)
                     suspended_at = None
                     pressed_at = None
                     fired = True        # swallow the matching release too
@@ -219,6 +391,7 @@ def main():
                     if slept >= MIN_SLEEP_S and irq == pwr_irq:
                         log("ignoring the press that woke us "
                             "(slept %.3f s, IRQ %s)" % (slept, irq))
+                        send_wake(wake_fd)
                         suspended_at = None
                         pressed_at = None
                         fired = True    # swallow the matching release too
@@ -232,13 +405,24 @@ def main():
                     # The machine woke for another source. This is a fresh
                     # power-key command even if it follows resume closely.
                     log("new press after non-key wake (slept %.3f s, IRQ %s)" %
-                        (slept, irq if irq is not None else "unknown"))
+                        (slept, irq_name(irq)))
                     suspended_at = None
                 pressed_at = now
+                # Decided at the key-down, before the compositor reacts.
+                woke_display = watch.press_wakes(now)
                 fired = False
             elif value == 0:            # up
                 if pressed_at is not None and not fired:
-                    suspended_at = short_press()
+                    # A press on a dark screen means "show me the screen",
+                    # as on Android - e.g. after something other than this
+                    # key woke the tablet and the desktop left it blank.
+                    if woke_display is None:
+                        woke_display = display_off()
+                    if woke_display:
+                        log("short press on a blank display: waking it")
+                        send_wake(wake_fd)
+                    else:
+                        suspended_at = short_press()
                 pressed_at = None
                 fired = False
             # value == 2 is autorepeat; the timer already covers the long press

@@ -1,0 +1,18 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+# Set the Wi-Fi regulatory country from /etc/gts9p/wifi-country (two
+# letters, e.g. "US"), written by the owner.  Without it cfg80211 stays on
+# the world domain "00", which on the Galaxy Tab S9+ roughly halved the
+# measured 5 GHz throughput.  Run by 62-gts9p-wifi-regdom.rules whenever a
+# wireless device appears; no file, no change.
+set -eu
+file=/etc/gts9p/wifi-country
+[ -r "$file" ] || exit 0
+cc=$(tr -dc 'A-Za-z' < "$file" | cut -c1-2 | tr 'a-z' 'A-Z')
+[ "${#cc}" -eq 2 ] || exit 0
+# cfg80211 tries regulatory.db once at boot, from the initramfs, which
+# does not carry it; it then keeps an error instead of a database and
+# rejects every country request.  Re-read it from the real root first.
+/usr/sbin/iw reg reload 2>/dev/null || true
+exec /usr/sbin/iw reg set "$cc"

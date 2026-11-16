@@ -1,0 +1,432 @@
+--- a/drivers/net/wireless/ath/ath11k/core.c
++++ b/drivers/net/wireless/ath/ath11k/core.c
+@@ -441,9 +441,9 @@
+ 		.supports_shadow_regs = true,
+ 		.idle_ps = true,
+ 		.supports_sta_ps = true,
+-		.coldboot_cal_mm = false,
++		.coldboot_cal_mm = true,
+ 		.coldboot_cal_ftm = false,
+-		.cbcal_restart_fw = false,
++		.cbcal_restart_fw = true,
+ 		.fw_mem_mode = 0,
+ 		.num_vdevs = 4,
+ 		.num_peers = 512,
+@@ -531,9 +531,9 @@
+ 		.supports_shadow_regs = true,
+ 		.idle_ps = true,
+ 		.supports_sta_ps = true,
+-		.coldboot_cal_mm = false,
++		.coldboot_cal_mm = true,
+ 		.coldboot_cal_ftm = false,
+-		.cbcal_restart_fw = false,
++		.cbcal_restart_fw = true,
+ 		.fw_mem_mode = 0,
+ 		.num_vdevs = 4,
+ 		.num_peers = 512,
+--- a/drivers/net/wireless/ath/ath11k/core.h
++++ b/drivers/net/wireless/ath/ath11k/core.h
+@@ -375,6 +375,7 @@
+ 
+ 	struct wmi_wmm_params_all_arg wmm_params;
+ 	struct wmi_wmm_params_all_arg muedca_params;
++	bool gts_muedca_pending;
+ 	struct list_head list;
+ 	union {
+ 		struct {
+--- a/drivers/net/wireless/ath/ath11k/mac.c
++++ b/drivers/net/wireless/ath/ath11k/mac.c
+@@ -3188,6 +3188,23 @@
+ 	arvif->is_up = true;
+ 	arvif->rekey_data.enable_offload = false;
+ 
++	ret = ath11k_wmi_send_wmm_update_cmd_tlv(ar, arvif->vdev_id,
++						 &arvif->wmm_params,
++						 WMI_WMM_PARAM_TYPE_LEGACY);
++	if (ret)
++		ath11k_warn(ar->ab, "failed to set deferred wmm params: %d\n", ret);
++	/* gts9p: HSP.2.0 crashes on the 11ax MU EDCA variant of the WMM
++	 * command, so it is not sent (the legacy EDCA values stay in use).
++	 */
++	if (arvif->gts_muedca_pending && 0) {
++		arvif->gts_muedca_pending = false;
++		ret = ath11k_wmi_send_wmm_update_cmd_tlv(ar, arvif->vdev_id,
++							 &arvif->muedca_params,
++							 WMI_WMM_PARAM_TYPE_11AX_MU_EDCA);
++		if (ret)
++			ath11k_warn(ar->ab, "failed to set deferred mu edca params: %d\n", ret);
++	}
++
+ 	ath11k_dbg(ar->ab, ATH11K_DBG_MAC,
+ 		   "vdev %d up (associated) bssid %pM aid %d\n",
+ 		   arvif->vdev_id, bss_conf->bssid, vif->cfg.aid);
+@@ -3514,6 +3531,10 @@
+ 	return 0;
+ }
+ 
++static int gts_tpc_5g;
++module_param(gts_tpc_5g, int, 0644);
++MODULE_PARM_DESC(gts_tpc_5g, "gts9p: send VDEV_SET_TPC_POWER on 5 GHz, capped at this dBm (0 = off)");
++
+ static bool ath11k_mac_supports_station_tpc(struct ath11k *ar,
+ 					    struct ath11k_vif *arvif,
+ 					    const struct cfg80211_chan_def *chandef)
+@@ -5485,6 +5506,12 @@
+ 	p->aifs = u8_get_bits(params->mu_edca_param_rec.aifsn, GENMASK(3, 0));
+ 	p->txop = params->mu_edca_param_rec.mu_edca_timer;
+ 
++	/* gts9p: deferred until the vdev is up, like the legacy WMM params */
++	if (1 || !arvif->is_up) {
++		arvif->gts_muedca_pending = true;
++		return 0;
++	}
++
+ 	ret = ath11k_wmi_send_wmm_update_cmd_tlv(ar, arvif->vdev_id,
+ 						 &arvif->muedca_params,
+ 						 WMI_WMM_PARAM_TYPE_11AX_MU_EDCA);
+@@ -5528,12 +5555,42 @@
+ 	p->aifs = params->aifs;
+ 	p->txop = params->txop;
+ 
+-	ret = ath11k_wmi_send_wmm_update_cmd_tlv(ar, arvif->vdev_id,
+-						 &arvif->wmm_params,
+-						 WMI_WMM_PARAM_TYPE_LEGACY);
+-	if (ret) {
+-		ath11k_warn(ar->ab, "failed to set wmm params: %d\n", ret);
+-		goto exit;
++	/* gts9p test: mac80211 configures one AC at a time, so the ACs not
++	 * configured yet would go out as all-zero; send the default EDCA
++	 * values for them instead.
++	 */
++	{
++		struct wmi_wmm_params_arg *all[] = {
++			&arvif->wmm_params.ac_be, &arvif->wmm_params.ac_bk,
++			&arvif->wmm_params.ac_vi, &arvif->wmm_params.ac_vo,
++		};
++		int k;
++
++		for (k = 0; k < ARRAY_SIZE(all); k++) {
++			if (!all[k]->cwmin && !all[k]->cwmax && !all[k]->aifs) {
++				all[k]->cwmin = 15;
++				all[k]->cwmax = 1023;
++				all[k]->aifs = 2;
++			}
++		}
++	}
++
++	/* gts9p: HSP.2.0 crashes on WMM params for a vdev that is not up
++	 * yet. Keep them and send them once the vdev is up (see bss_assoc),
++	 * as the vendor driver does.
++	 */
++	if (!arvif->is_up) {
++		ath11k_dbg(ar->ab, ATH11K_DBG_MAC,
++			   "gts: vdev %d not up, wmm params deferred\n",
++			   arvif->vdev_id);
++	} else {
++		ret = ath11k_wmi_send_wmm_update_cmd_tlv(ar, arvif->vdev_id,
++							 &arvif->wmm_params,
++							 WMI_WMM_PARAM_TYPE_LEGACY);
++		if (ret) {
++			ath11k_warn(ar->ab, "failed to set wmm params: %d\n", ret);
++			goto exit;
++		}
+ 	}
+ 
+ 	if (params->mu_edca) {
+@@ -6047,6 +6104,9 @@
+ 	return idx;
+ }
+ 
++static bool gts_no_he;
++module_param(gts_no_he, bool, 0444);
++
+ static void ath11k_mac_setup_he_cap(struct ath11k *ar,
+ 				    struct ath11k_pdev_cap *cap)
+ {
+@@ -6063,7 +6123,7 @@
+ 						 count);
+ 	}
+ 
+-	if (cap->supported_bands & WMI_HOST_WLAN_5G_CAP) {
++	if (!gts_no_he && cap->supported_bands & WMI_HOST_WLAN_5G_CAP) {
+ 		count = ath11k_mac_copy_he_cap(ar, cap,
+ 					       ar->mac.iftype[NL80211_BAND_5GHZ],
+ 					       NL80211_BAND_5GHZ);
+@@ -7087,6 +7147,66 @@
+ 	mutex_unlock(&arvif->ar->conf_mutex);
+ }
+ 
++
++static bool gts_replay;
++module_param(gts_replay, bool, 0644);
++MODULE_PARM_DESC(gts_replay, "gts9p: replay stock qcacld pdev/vdev/coex/smps settings at STA vdev creation");
++
++/* Values from the stock One UI WMI command log (wmi-init capture) */
++static const u32 gts_stock_pdev[][2] = {
++	{0x94, 1}, {0xca, 1}, {0x8b, 1}, {0xcf, 0}, {0x96, 0}, {0x4d, 0},
++	{0x6d, 0xf}, {0xd5, 0x14}, {0x90, 0}, {0x91, 0}, {0x25, 1}, {0xe4, 0},
++	{0x2c, 1}, {0x9a, 5}, {0xa4, 0}, {0xa5, 0}, {0xc1, 0x3c}, {0xc2, 0x78},
++	{0x9b, 1}, {0x3, 0x11e}, {0x4, 0x11e}, {0x30, 1}, {0x98, 1}, {0x9d, 5},
++	{0x88, 0}, {0xdb, 0}, {0xa0, 0x17}, {0xc4, 0}, {0xc3, 0}, {0x97, 0},
++	{0x34, 1},
++};
++static const u32 gts_stock_vdev[][2] = {
++	{0x8002, 0x37}, {0x2d, 7}, {0x6c, 1}, {0x6d, 0}, {0x72, 0xa}, {0x73, 0x14},
++	{0x78, 0x79}, {0x12, 0xa}, {0x13, 0x14}, {0xb5, 1}, {0xac, 0}, {0xad, 0x83},
++	{0xae, 0x5a0000}, {0xaf, 0x5a0000}, {0xb0, 0x640064}, {0xb1, 0x3c003c},
++	{0xb2, 0x280028}, {0xb3, 0x140014}, {0xb4, 0}, {0x81, 1}, {0x7d, 0},
++	{0x9a, 1}, {0x2c, 0x21},
++};
++static const u32 gts_stock_smps[][2] = { {3, 0x2e}, {4, 0x1a}, {5, 1} };
++static const u32 gts_stock_coex[][3] = {
++	{0xc, 0x64, 0}, {0x13, 0xffffffb0, 0}, {0x18, 0, 0}, {0x19, 0x19, 0},
++	{0x1a, 0xffffffb0, 0}, {0x1b, 0xffffffe7, 0xffffffeb},
++	{0x2a, 1, 0xffffffeb}, {0x30, 0, 0xffffffeb},
++};
++
++static void ath11k_mac_gts_replay(struct ath11k *ar, u32 vdev_id)
++{
++	u32 w[8];
++	int i, ret, fails = 0;
++
++	for (i = 0; i < ARRAY_SIZE(gts_stock_pdev); i++) {
++		ret = ath11k_wmi_pdev_set_param(ar, gts_stock_pdev[i][0],
++						gts_stock_pdev[i][1], ar->pdev->pdev_id);
++		fails += !!ret;
++	}
++	for (i = 0; i < ARRAY_SIZE(gts_stock_vdev); i++) {
++		ret = ath11k_wmi_vdev_set_param_cmd(ar, vdev_id, gts_stock_vdev[i][0],
++						    gts_stock_vdev[i][1]);
++		fails += !!ret;
++	}
++	for (i = 0; i < ARRAY_SIZE(gts_stock_smps); i++) {
++		w[0] = vdev_id; w[1] = gts_stock_smps[i][0]; w[2] = gts_stock_smps[i][1];
++		ret = ath11k_wmi_gts_send_words(ar, WMI_STA_SMPS_PARAM_CMDID,
++						WMI_TAG_STA_SMPS_PARAM_CMD, w, 3);
++		fails += !!ret;
++	}
++	for (i = 0; i < ARRAY_SIZE(gts_stock_coex); i++) {
++		memset(w, 0, sizeof(w));
++		w[0] = vdev_id; w[1] = gts_stock_coex[i][0];
++		w[2] = gts_stock_coex[i][1]; w[3] = gts_stock_coex[i][2];
++		ret = ath11k_wmi_gts_send_words(ar, WMI_COEX_CONFIG_CMDID,
++						WMI_TAG_COEX_CONFIG_CMD, w, 8);
++		fails += !!ret;
++	}
++	ath11k_info(ar->ab, "gts: stock replay sent, %d failures\n", fails);
++}
++
+ static int ath11k_mac_op_add_interface(struct ieee80211_hw *hw,
+ 				       struct ieee80211_vif *vif)
+ {
+@@ -7208,6 +7328,9 @@
+ 
+ 	ath11k_mac_op_update_vif_offload(hw, vif);
+ 
++	if (gts_replay && arvif->vdev_type == WMI_VDEV_TYPE_STA)
++		ath11k_mac_gts_replay(ar, arvif->vdev_id);
++
+ 	nss = get_num_chains(ar->cfg_tx_chainmask) ? : 1;
+ 	ret = ath11k_wmi_vdev_set_param_cmd(ar, arvif->vdev_id,
+ 					    WMI_VDEV_PARAM_NSS, nss);
+@@ -7658,6 +7781,42 @@
+ 		ath11k_wmi_send_vdev_set_tpc_power(ar, arvif->vdev_id,
+ 						   &arvif->reg_tpc_info);
+ 	}
++	else if (gts_tpc_5g && chandef->chan &&
++		 chandef->chan->band == NL80211_BAND_5GHZ &&
++		 arvif->vdev_type == WMI_VDEV_TYPE_STA) {
++		/* gts9p: stock qcacld sends VDEV_SET_TPC_POWER on 5 GHz too
++		 * (non-PSD, EIRP = regulatory max, one level per bandwidth).
++		 */
++		struct ath11k_reg_tpc_power_info *t = &arvif->reg_tpc_info;
++		int bw = cfg80211_chandef_get_width(chandef);
++		s8 pwr = min_t(int, chandef->chan->max_reg_power, gts_tpc_5g);
++		u8 n = 0;
++
++		memset(t, 0, sizeof(*t));
++		t->chan_power_info[n].chan_cfreq = chandef->chan->center_freq;
++		t->chan_power_info[n++].tx_power = pwr;
++		if (bw >= 40) {
++			/* centre of the 40 MHz block holding the primary */
++			u32 c40 = chandef->center_freq1;
++
++			if (bw >= 80)
++				c40 = chandef->chan->center_freq < chandef->center_freq1 ?
++				      chandef->center_freq1 - 20 : chandef->center_freq1 + 20;
++			t->chan_power_info[n].chan_cfreq = c40;
++			t->chan_power_info[n++].tx_power = pwr;
++		}
++		if (bw >= 80) {
++			t->chan_power_info[n].chan_cfreq = chandef->center_freq1;
++			t->chan_power_info[n++].tx_power = pwr;
++		}
++		t->num_pwr_levels = n;
++		t->is_psd_power = false;
++		t->eirp_power = pwr;
++		t->ap_power_type = 0;
++		ath11k_info(ab, "gts: 5 GHz tpc power %d dBm, %d levels, freq %d/%d bw %d\n",
++			    pwr, n, chandef->chan->center_freq, chandef->center_freq1, bw);
++		ath11k_wmi_send_vdev_set_tpc_power(ar, arvif->vdev_id, t);
++	}
+ 
+ 	if (!restart)
+ 		ar->num_started_vdevs++;
+--- a/drivers/net/wireless/ath/ath11k/wmi.c
++++ b/drivers/net/wireless/ath/ath11k/wmi.c
+@@ -1338,6 +1338,31 @@
+ 	return ret;
+ }
+ 
++
++/* gts9p: send a fixed-param-only WMI command given as raw words */
++int ath11k_wmi_gts_send_words(struct ath11k *ar, u32 cmd_id, u32 tag,
++			      const u32 *words, int n)
++{
++	struct ath11k_pdev_wmi *wmi = ar->wmi;
++	struct sk_buff *skb;
++	u32 *p;
++	int ret, i;
++
++	skb = ath11k_wmi_alloc_skb(wmi->wmi_ab, 4 * (n + 1));
++	if (!skb)
++		return -ENOMEM;
++	p = (u32 *)skb->data;
++	p[0] = FIELD_PREP(WMI_TLV_TAG, tag) | FIELD_PREP(WMI_TLV_LEN, 4 * n);
++	for (i = 0; i < n; i++)
++		p[i + 1] = words[i];
++	ret = ath11k_wmi_cmd_send(wmi, skb, cmd_id);
++	if (ret) {
++		ath11k_warn(ar->ab, "gts: failed to send cmd 0x%x: %d\n", cmd_id, ret);
++		dev_kfree_skb(skb);
++	}
++	return ret;
++}
++
+ int ath11k_wmi_pdev_set_param(struct ath11k *ar, u32 param_id,
+ 			      u32 param_value, u8 pdev_id)
+ {
+@@ -1370,6 +1395,26 @@
+ 	return ret;
+ }
+ 
++
++/* gts9p test switches for the HSP.2.0 crash hunt */
++static int gts_skip_vdev[16];
++static int gts_skip_vdev_n;
++module_param_array(gts_skip_vdev, int, &gts_skip_vdev_n, 0644);
++static bool gts_skip_ps;
++module_param(gts_skip_ps, bool, 0644);
++static bool gts_skip_wmm;
++module_param(gts_skip_wmm, bool, 0644);
++
++static bool gts_vdev_skipped(u32 id)
++{
++	int i;
++
++	for (i = 0; i < gts_skip_vdev_n; i++)
++		if (gts_skip_vdev[i] == id)
++			return true;
++	return false;
++}
++
+ int ath11k_wmi_pdev_set_ps_mode(struct ath11k *ar, int vdev_id,
+ 				enum wmi_sta_ps_mode psmode)
+ {
+@@ -1378,6 +1423,8 @@
+ 	struct sk_buff *skb;
+ 	int ret;
+ 
++	if (gts_skip_ps) { ath11k_warn(ar->ab, "gts: skip ps mode\n"); return 0; }
++
+ 	skb = ath11k_wmi_alloc_skb(wmi->wmi_ab, sizeof(*cmd));
+ 	if (!skb)
+ 		return -ENOMEM;
+@@ -1543,6 +1590,8 @@
+ 	struct sk_buff *skb;
+ 	int ret;
+ 
++	if (gts_skip_ps) { ath11k_warn(ar->ab, "gts: skip sta ps %u\n", param); return 0; }
++
+ 	skb = ath11k_wmi_alloc_skb(wmi->wmi_ab, sizeof(*cmd));
+ 	if (!skb)
+ 		return -ENOMEM;
+@@ -1609,6 +1658,8 @@
+ 	struct sk_buff *skb;
+ 	int ret;
+ 
++	if (gts_vdev_skipped(param_id)) { ath11k_warn(ar->ab, "gts: skip vdev param %u\n", param_id); return 0; }
++
+ 	skb = ath11k_wmi_alloc_skb(wmi->wmi_ab, sizeof(*cmd));
+ 	if (!skb)
+ 		return -ENOMEM;
+@@ -2699,6 +2750,8 @@
+ 	struct sk_buff *skb;
+ 	int ret, ac;
+ 
++	if (gts_skip_wmm) { ath11k_warn(ar->ab, "gts: skip wmm\n"); return 0; }
++
+ 	skb = ath11k_wmi_alloc_skb(wmi->wmi_ab, sizeof(*cmd));
+ 	if (!skb)
+ 		return -ENOMEM;
+--- a/drivers/net/wireless/ath/ath11k/wmi.h
++++ b/drivers/net/wireless/ath/ath11k/wmi.h
+@@ -6450,6 +6450,8 @@
+ 			  bool restart);
+ int ath11k_wmi_set_peer_param(struct ath11k *ar, const u8 *peer_addr,
+ 			      u32 vdev_id, u32 param_id, u32 param_val);
++int ath11k_wmi_gts_send_words(struct ath11k *ar, u32 cmd_id, u32 tag,
++			      const u32 *words, int n);
+ int ath11k_wmi_pdev_set_param(struct ath11k *ar, u32 param_id,
+ 			      u32 param_value, u8 pdev_id);
+ int ath11k_wmi_pdev_set_ps_mode(struct ath11k *ar, int vdev_id,
+--- a/drivers/net/wireless/ath/ath11k/pci.c
++++ b/drivers/net/wireless/ath/ath11k/pci.c
+@@ -21,6 +21,9 @@
+ 
+ #define ATH11K_PCI_BAR_NUM		0
+ #define ATH11K_PCI_DMA_MASK		36
++
++static bool gts_iova_window;
++module_param(gts_iova_window, bool, 0444);
+ #define ATH11K_PCI_COHERENT_DMA_MASK	32
+ 
+ #define TCSR_SOC_HW_VERSION		0x0224
+@@ -553,6 +556,22 @@
+ 		goto disable_device;
+ 	}
+ 
++	/* gts9p: stock cnss tells the firmware its IOVA window is
++	 * 0xa0000000 + 0x10010000. With gts_iova_window, keep every DMA
++	 * address below 0xb0000000 (IOVAs are handed out top-down), so they
++	 * fall inside that window.
++	 */
++	if (gts_iova_window) {
++		ret = dma_set_mask(&pdev->dev, 0xafffffffULL);
++		if (!ret)
++			ret = dma_set_coherent_mask(&pdev->dev, 0xafffffffULL);
++		ab_pci->dma_mask = 0xafffffffULL;
++		ath11k_info(ab, "gts: dma limit 0xafffffff: %d\n", ret);
++		if (ret)
++			goto release_region;
++		goto gts_mask_done;
++	}
++
+ 	ret = dma_set_mask(&pdev->dev,
+ 			   DMA_BIT_MASK(ATH11K_PCI_DMA_MASK));
+ 	if (ret) {
+@@ -571,6 +590,7 @@
+ 		goto release_region;
+ 	}
+ 
++gts_mask_done:
+ 	pci_set_master(pdev);
+ 
+ 	ab->mem_len = pci_resource_len(pdev, ATH11K_PCI_BAR_NUM);
+--- a/drivers/net/wireless/ath/ath11k/Makefile
++++ b/drivers/net/wireless/ath/ath11k/Makefile
+@@ -38,3 +38,4 @@
+ 
+ # for tracing framework to find trace.h
+ CFLAGS_trace.o := -I$(src)
++ccflags-y += -DCONFIG_ATH11K_DEBUG=1

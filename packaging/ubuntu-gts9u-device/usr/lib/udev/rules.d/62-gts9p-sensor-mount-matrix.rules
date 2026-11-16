@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+#
+# Galaxy Tab S9+ (SM-X810): the SSC accelerometer sits 180 degrees from the
+# X910's, so the X910 matrix in 61-gts9u-sensor-mount-matrix.rules turned
+# GNOME's auto-rotation upside down on the S9+ (owner's test: always flipped
+# by 180 degrees, in both landscape and portrait).  This is that matrix with
+# X and Y negated.  It only applies when the device tree names the S9+, so the
+# X910 keeps its own matrix.
+ACTION=="remove", GOTO="gts9p_ssc_end"
+SUBSYSTEM!="misc", GOTO="gts9p_ssc_end"
+KERNEL!="fastrpc-adsp", GOTO="gts9p_ssc_end"
+PROGRAM=="/usr/bin/grep -aqs samsung,gts9pwifi /sys/firmware/devicetree/base/compatible", ENV{ACCEL_MOUNT_MATRIX}="0,-1,0;1,0,0;0,0,1"
+LABEL="gts9p_ssc_end"

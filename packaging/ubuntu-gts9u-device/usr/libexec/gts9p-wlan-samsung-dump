@@ -1,0 +1,92 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+# Galaxy Tab S9+ only: capture one crash dump of the tablet's own WLAN
+# firmware (Samsung's WLAN.HSP.2.0 with Samsung's calibration) under ath11k.
+#
+# The working set stays the default.  For the capture, the firmware loader's
+# search path is pointed at /usr/lib/firmware/gts9p-wlan-samsung, ath11k is
+# rebound so it loads that set, the first devcoredump is saved, and then the
+# path is cleared and ath11k rebound again onto the default firmware.  The
+# switch is runtime-only: a reboot also undoes it.
+#
+# Output in ~/s9p-wlan-dump/: kernel.txt (the kernel log of the attempt),
+# coredump.bin (the raw dump: chip memory, keep it private) and
+# coredump-strings.txt (the readable assert/crash text, for the port).
+set -eu
+
+[ "$(id -u)" = 0 ] || { echo 'run this with sudo'; exit 1; }
+
+drv=/sys/bus/pci/drivers/ath11k_pci
+param=/sys/module/firmware_class/parameters/path
+alt=/usr/lib/firmware/gts9p-wlan-samsung
+user=${SUDO_USER:-root}
+home=$(getent passwd "$user" | cut -d: -f6)
+out=$home/s9p-wlan-dump
+
+grep -aq 'samsung,gts9pwifi' /sys/firmware/devicetree/base/compatible || {
+	echo 'not a Galaxy Tab S9+ (gts9pwifi); nothing done'; exit 1; }
+[ -d "$alt/ath11k" ] && [ -w "$param" ] || {
+	echo "missing $alt or $param; nothing done"; exit 1; }
+
+dev=
+for d in "$drv"/????:??:??.? /sys/bus/pci/devices/????:??:??.?; do
+	[ -e "$d" ] || continue
+	case "$(cat "$d/vendor" 2>/dev/null):$(cat "$d/device" 2>/dev/null)" in
+		0x17cb:0x1103) dev=${d##*/}; break ;;
+	esac
+done
+[ -n "$dev" ] || { echo 'QCA6490 PCI device not found; nothing done'; exit 1; }
+
+rebind() {
+	[ -e "$drv/$dev" ] && printf '%s' "$dev" > "$drv/unbind"
+	sleep 1
+	printf '%s' "$dev" > "$drv/bind"
+}
+restore() {
+	# module_param_string keeps the newline; a "\n" path matches nothing
+	# and the loader falls through to its default directories.
+	echo > "$param" || true
+	rebind || true
+	echo 'restored the default Wi-Fi firmware'
+}
+trap restore EXIT INT TERM
+
+mkdir -p "$out"
+rm -f "$out/coredump.bin" "$out/coredump-strings.txt" "$out/kernel.txt"
+# Free any dump still held from earlier, so the next one is this attempt's.
+for d in /sys/class/devcoredump/devcd*; do
+	[ -e "$d/data" ] && echo 1 > "$d/data" 2>/dev/null || true
+done
+
+start=$(date '+%Y-%m-%d %H:%M:%S')
+echo "loading the Samsung WLAN firmware on $dev (up to 90 s)..."
+printf '%s' "$alt" > "$param"
+rebind
+
+found=
+i=0
+while [ "$i" -lt 90 ] && [ -z "$found" ]; do
+	for d in /sys/class/devcoredump/devcd*; do
+		[ -e "$d/data" ] && found=$d && break
+	done
+	[ -n "$found" ] || { sleep 1; i=$((i + 1)); }
+done
+
+journalctl -k --since "$start" -o short-monotonic > "$out/kernel.txt" 2>&1 || true
+if [ -n "$found" ]; then
+	cat "$found/data" > "$out/coredump.bin"
+	echo 1 > "$found/data" 2>/dev/null || true
+	# No binutils in the image: printable runs of 6+ bytes, then the lines
+	# that look like a firmware assert or crash record.
+	python3 -I -c 'import re,sys
+data = open(sys.argv[1], "rb").read()
+for m in re.finditer(rb"[\x20-\x7e]{6,}", data):
+    sys.stdout.write(m.group().decode() + "\n")' "$out/coredump.bin" | \
+		grep -aiE '\.(c|cpp|h):[0-9]|assert|fatal|err_|exception|EF:|pc *=|lr *=' | \
+		head -n 400 > "$out/coredump-strings.txt" || true
+	echo "dump saved ($(wc -c < "$out/coredump.bin") bytes)"
+else
+	echo 'no crash dump within 90 s (the firmware may have stayed up)'
+fi
+chown -R "$user": "$out" 2>/dev/null || true

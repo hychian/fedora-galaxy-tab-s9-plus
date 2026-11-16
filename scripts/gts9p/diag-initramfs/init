@@ -1,0 +1,158 @@
+#!/bin/busybox sh
+# SPDX-License-Identifier: MIT
+#
+# First-boot diagnostic for the Galaxy Tab S9+ (SM-X810).
+#
+# A RAM-only system: it never mounts, writes or formats a block device.  It
+# answers three questions about the S9+ boot chain:
+#   1. Does Samsung's ABL accept the mainline kernel and the gts9pwifi DTB?
+#   2. Do the shared SoC blocks come up (UFS, USB, PMIC, display)?
+#   3. Is there a way in (USB serial console, USB network + telnet)?
+#
+# Everything it learns goes to the screen (if the panel lights), to the
+# kernel log (which Samsung's sec-log carveout preserves for TWRP's
+# /proc/last_kmsg after a warm reset), and to /diag/report.txt.
+
+/bin/busybox --install -s /bin
+export PATH=/bin
+mkdir -p /proc /sys /dev /tmp /run /diag /sys/kernel/config
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+mkdir -p /dev/pts && mount -t devpts devpts /dev/pts
+mount -t tmpfs tmpfs /tmp
+mount -t configfs configfs /sys/kernel/config 2>/dev/null
+mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null
+mount -t pstore pstore /sys/fs/pstore 2>/dev/null
+
+log() {
+	echo "gts9p-diag: $*" > /dev/kmsg
+	echo "gts9p-diag: $*" >> /diag/report.txt
+	echo "gts9p-diag: $*" > /dev/tty0 2>/dev/null
+}
+
+log "RAM-only diagnostic started, kernel $(uname -r)"
+log "model: $(cat /proc/device-tree/model 2>/dev/null)"
+log "cmdline: $(cat /proc/cmdline)"
+
+# --- USB gadget: ACM serial console + NCM network ---------------------------
+# The UDC appears once dwc3 and the Type-C role logic settle; wait for it.
+udc=
+i=0
+while [ $i -lt 30 ]; do
+	udc=$(ls /sys/class/udc 2>/dev/null | head -n1)
+	[ -n "$udc" ] && break
+	sleep 1
+	i=$((i + 1))
+done
+
+g=/sys/kernel/config/usb_gadget/gts9p
+if [ -n "$udc" ] && [ -d /sys/kernel/config/usb_gadget ]; then
+	mkdir -p $g
+	echo 0x1d6b > $g/idVendor	# Linux Foundation
+	echo 0x0104 > $g/idProduct	# Multifunction Composite Gadget
+	echo 0x0200 > $g/bcdUSB
+	echo 0xEF > $g/bDeviceClass
+	echo 0x02 > $g/bDeviceSubClass
+	echo 0x01 > $g/bDeviceProtocol
+	mkdir -p $g/strings/0x409
+	echo "gts9p-diag" > $g/strings/0x409/serialnumber
+	echo "Ubuntu port" > $g/strings/0x409/manufacturer
+	echo "Galaxy Tab S9+ diagnostic" > $g/strings/0x409/product
+	mkdir -p $g/configs/c.1/strings/0x409
+	echo "ACM+NCM" > $g/configs/c.1/strings/0x409/configuration
+	echo 500 > $g/configs/c.1/MaxPower
+	if mkdir -p $g/functions/acm.usb0 2>/dev/null; then
+		ln -s $g/functions/acm.usb0 $g/configs/c.1/
+	fi
+	if mkdir -p $g/functions/ncm.usb0 2>/dev/null; then
+		ln -s $g/functions/ncm.usb0 $g/configs/c.1/
+	fi
+	if echo "$udc" > $g/UDC 2>/dev/null; then
+		log "USB gadget bound to $udc (ACM serial + NCM network)"
+	else
+		log "USB gadget: binding to $udc failed"
+	fi
+else
+	log "USB gadget: no UDC after 30 s (udc='$udc')"
+fi
+
+# Network: the tablet is 172.16.42.1, the PC takes 172.16.42.2.
+sleep 2
+for n in usb0 usb1; do
+	if ip link show $n >/dev/null 2>&1; then
+		ip addr add 172.16.42.1/24 dev $n
+		ip link set $n up
+		log "network $n up: telnet 172.16.42.1 (no password, USB only)"
+		break
+	fi
+done
+telnetd -l /bin/sh -b 0.0.0.0:23 2>/dev/null
+
+# Serial console on the ACM function and the screen.
+if [ -e /dev/ttyGS0 ]; then
+	(while true; do setsid -c sh -l < /dev/ttyGS0 > /dev/ttyGS0 2>&1; sleep 1; done) &
+	log "serial shell on the USB ACM port"
+fi
+
+# --- What came up ------------------------------------------------------------
+sleep 5
+{
+	echo "=== block devices"
+	cat /proc/partitions
+	echo "=== by-partlabel (read-only listing)"
+	ls -l /dev/disk/by-partlabel 2>/dev/null || \
+		for d in /sys/class/block/*; do
+			[ -f $d/uevent ] && grep -h PARTNAME $d/uevent | sed "s|^|${d##*/} |"
+		done
+	echo "=== drm"
+	ls /sys/class/drm 2>/dev/null
+	for c in /sys/class/drm/card*-*; do
+		[ -f $c/status ] && echo "${c##*/}: $(cat $c/status) $(head -n1 $c/modes 2>/dev/null)"
+	done
+	echo "=== backlight"
+	ls /sys/class/backlight 2>/dev/null
+	echo "=== power supplies"
+	for p in /sys/class/power_supply/*; do
+		[ -d "$p" ] && echo "${p##*/}: $(cat $p/capacity 2>/dev/null)% $(cat $p/status 2>/dev/null)"
+	done
+	echo "=== input"
+	cat /proc/bus/input/devices 2>/dev/null | grep -E '^N:'
+	echo "=== i2c"
+	for d in /sys/bus/i2c/devices/*; do
+		echo "${d##*/} $(cat $d/name 2>/dev/null) driver=$(basename "$(readlink $d/driver 2>/dev/null)")"
+	done
+	echo "=== deferred probes"
+	cat /sys/kernel/debug/devices_deferred 2>/dev/null
+	echo "=== panel (always listed: the id line carries no error keyword)"
+	dmesg | grep -iE 'ana38407|dsi|dpu' | tail -n 40
+	echo "=== kernel errors and warnings"
+	dmesg | grep -iE 'error|fail|timeout|unable|denied|-110|-517' | tail -n 80
+} >> /diag/report.txt 2>&1
+dmesg > /diag/dmesg.txt
+
+# The Ultra's ANA38407 is unreachable after Samsung's cold-boot hand-off
+# (DCS id 00 00 00, black OLED); only a pm_test=platform suspend/resume
+# restores it.  Offer the same cycle here, run by hand from the USB shell.
+# It touches no storage; the gadget may re-enumerate while it runs.
+cat > /diag/panel-recover.sh <<'EOS'
+#!/bin/sh
+echo "before: $(dmesg | grep -i 'ana38407 panel id' | tail -1)"
+echo 0 > /sys/module/suspend/parameters/pm_test_delay 2>/dev/null
+echo platform > /sys/power/pm_test
+echo mem > /sys/power/state; rc=$?
+echo none > /sys/power/pm_test
+echo "suspend returned $rc"
+echo "after:  $(dmesg | grep -i 'ana38407 panel id' | tail -1)"
+dmesg > /diag/dmesg-after-recover.txt
+EOS
+chmod 755 /diag/panel-recover.sh
+
+log "report ready: /diag/report.txt and /diag/dmesg.txt"
+log "the tablet stays in this state; hold Power + Volume Down to restart"
+
+# Show the report on the screen, a page at a time, then keep the console.
+cat /diag/report.txt > /dev/tty0 2>/dev/null
+while true; do
+	setsid -c sh -l < /dev/tty0 > /dev/tty0 2>&1 || sleep 5
+done

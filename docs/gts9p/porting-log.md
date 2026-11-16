@@ -1,0 +1,1463 @@
+# Tab S9+ porting log
+
+Chronological record. Each entry separates measured facts from hypotheses,
+following `AGENTS.md`.
+
+## 2026-11-13: baseline and stock analysis
+
+Inputs supplied by the owner:
+
+- Tablet: SM-X810, One UI 7 / Android 15, kernel 5.15.153, bootloader
+  unlocked, Magisk root, no TWRP installed yet.
+- Firmware `X810XXS6EZI2` (One UI 8 / Android 16, `OS16`). This is **newer**
+  than the tablet's. It is used only as a data source and must not be flashed.
+- `TWRP-gts9p-V2.img`, the Ultra release ZIP v2.0.0, the postmarketOS
+  reference repository, and the `android_kernel_samsung_sm8550-q5q` GKI tree.
+  That tree has no vendor display or touch drivers.
+
+Facts (from the firmware, not from the tablet):
+
+- Same PIT layout and partition sizes as the X910, and identical reserved
+  memory and splash region.
+- Board overlays exist for board-ids 00, 02 and 04 (`GTS9PWIFI PROJECT`).
+- Differences: AMSA24VU05 2800×1752 panel (same ANA38407 DDIC and GPIOs), STM
+  FTS1BA90A touchscreen at 0x49, QCA6490 (WCN6855 family) Wi-Fi/BT instead
+  of WCN7850, no keyboard booster, 4400 mV float voltage, one front camera.
+  Details are in hardware-delta.md.
+- The panel's complete Samsung command data ships as
+  `vendor/firmware/GTS9P_ANA38407_AMSA24VU05.dat`, so no kernel source
+  download is needed for the panel.
+- Mainline v7.2.9 has `pwrseq-qcom-wcn` with WCN6855, ath11k WCN6855 hw2.0
+  and hw2.1, and hci_qca WCN6855. It has no FTS5/FTS1BA90A touch support. The
+  `stmfts` FTS5 series (LKML, 2026-03, v2 WIP) targets the Pixel 3.
+
+Prepared, not flashed: `twrp-gts9p-V2.tar` and `vbmeta-disabled-gts9p.tar`
+(hashes in flashing.md).
+
+Blocked on the tablet: board revision, live FDT and installed firmware
+versions, via `scripts/gts9p/collect-device-info.sh`.
+
+## 2026-11-13: facts from the owner's tablet (One UI 7, X810XXS5CYG1)
+
+Collected with `scripts/gts9p/collect-device-info.sh`. The private backup of
+efs/sec_efs/persist/param/modemst/fsg/steady/vbmeta and the boot set is kept
+by the owner, hashed (14 images) and readable only by the owner.
+
+Measured:
+
+- `/proc/device-tree/model`: `Samsung GTS9PWIFI PROJECT (board-id,04)`,
+  `qcom,board-id = <0x10008 0x4>`. ABL: `FindBestMatch GetBoardRev = 6`.
+  The `gts9pwifi` DTS already declares `0x04`.
+- `qcom,msm-id` matches the DTS.
+- Partitions: boot sda21, init_boot sda22, vendor_boot sda24, dtbo sda30
+  and userdata sda34 (496 GB), with the sizes the installer expects. vbmeta is
+  sde15 and read-only to the kernel, as on the X910.
+- Panel: XBL `lcd_id 0x800005` (revision E; the X910 unit is D). The panel
+  data's `DtoZ` branches apply. The driver now expects `80 00 05` for this
+  variant.
+- Touch: `fts_touch 59-0049`, vendor `STM_fts1ba90`, module
+  `ST27001600L1`, firmware v0x0016. A `gt9916` client is also instantiated
+  at 0x5d on the same bus (stock overlay leftover).
+- Wi-Fi: PCI `17cb:1103`, subsystem `17cb:0108` (QCA6490 = WCN6855
+  family), confirming the ath11k route.
+- ABL accepts a modified, unsigned `init_boot` on this unlocked tablet
+  (`AUTHENTICATE fail but allow Init_boot binary`).
+- Anti-rollback: `[AR] vbmeta, RpVerOnFuse = 5`. The downloaded One UI 8
+  firmware is binary revision 6, and flashing it would raise the fuse
+  permanently. It stays analysis-only.
+- The live FDT matches the One UI 8 stock analysis for every property used
+  so far. ABL adds `kaslr`, `uh_heap` and `uh_guest` (`0x3600000`) carveouts
+  at boot. The DTS reserves the X910's larger `uh_guest` (`0x3a00000`), which
+  covers it.
+
+## 2026-11-13: first kernel build and diagnostic bundle
+
+Built on the Arch host (CachyOS, clang/LLD) with `scripts/build-mainline-kernel.sh`
+against the pinned v7.2.9 (`5fce161649b4`), with `BUILD_WIFI_MODULES=0`.
+
+- The X910 DTB is **byte-identical** to the one in the published v2.0.0
+  `vendor_boot` (`613b3bb7…cc4`, checked by the build script and against the
+  release ZIP). This is evidence that the host build reproduces the
+  validated pipeline.
+- `sm8550-samsung-gts9pwifi.dtb`: `92d9fa37b7ee9a9204f085ae992e14d3813296216c808af0e47a36bebed50f2d`.
+  It has 580 `__symbols__`, as the X910 DTB does. Outside the WCN PMU, every
+  phandle number equals the X910's.
+- Gadget support for the diagnostic is built in: `USB_CONFIGFS_{ACM,NCM}`,
+  dwc3 dual role, TCPM.
+
+Diagnostic bundle (`scripts/gts9p/build-diag-bundle.sh`, busybox
+`1:1.37.0-7ubuntu1` verified through the signed resolute index):
+
+| Image | SHA-256 |
+|---|---|
+| boot.img | `da4c56b848b1fc5a071a7bf1274219d4bd01bb5874f38c4e6495147e2dc85312` |
+| init_boot.img | `e1f750aa7fb86cfb23a4b86a68829f17295fded4107fe3a26e59c169bacb9462` |
+| vendor_boot.img | `cfe1ea1890b2e0afcb5dd7fe2f094be148ce5e0ea66e5f7f9da39b3e21ed7a6e` |
+| dtbo.img | `dcec1ada3d35b566029eafeeaabaf570dfa1640ead7cfa96bbe4b6782c05d980` |
+
+Checked offline: header v4 on all images; boot carries Image.gz followed by
+the gts9pwifi DTB; vendor_boot carries the same DTB and the diagnostic
+cmdline; init_boot is legacy LZ4 holding only `/init`, busybox,
+`/dev/console` and `/dev/tty0`; dtbo starts with zeros (appended-DTB route).
+The init parses under the arm64 busybox ash (qemu-user), and every applet
+it uses is present.
+
+Not yet tested on the tablet.
+
+## 2026-11-13: run 1 of the RAM-only diagnostic on the owner's tablet
+
+Flashed by the owner: TWRP + empty vbmeta (Heimdall, one session), then the
+diagnostic set via `twrp-boot-set.sh` after a verified backup of the One UI
+boot set. Outcome reported by the owner plus `report.txt` read over telnet.
+
+Measured:
+
+- **ABL accepts the mainline boot set** on the X810: the appended
+  `gts9pwifi` DTB, the v4 header and legacy-LZ4 init_boot. ABL appends
+  `msm_drm.dsi_display0=GTS9P_ANA38407_AMSA24VU05:` and `lcd_id=800005`.
+- **USB gadget works**: bound to `a600000.usb`. The host saw both the NCM
+  interface and the serial port, and telnet to 172.16.42.1 worked. That
+  proves dwc3, the eUSB2 PHY and the `ptn3222` repeater (10-004f).
+- **UFS enumerates**: every LUN and partition label is the same as the
+  collected PIT. Nothing was mounted.
+- **DRM**: `card1-DSI-1: connected 2800x1752`, backlight `ae94000.dsi.0`.
+  **The panel stayed completely black.**
+  `panel-samsung-ana38407: failed to read panel cell id: 0`, followed by
+  `dpu_encoder_frame_done_timeout ... enc35 frame done timeout`.
+- Probed: sm5714 fuel gauge and USB-PD, sm5440, 4× cs35l45, ps5169, Wacom
+  W90xx (`Wacom EMR Digitizer`), pwrkey/resin, gpio-keys, vibrator.
+- Expected in a RAM-only boot: no `qcom/sm8550/adsp.mdt` (sound deferred),
+  and no `regulatory.db`.
+- `uh-heap@b0200000` and `uh-guest@b1000000` failed to reserve. ABL inserts
+  its own `uh_heap`/`uh_guest` carveouts at boot, and those overlap ours. The
+  memory stays reserved either way; to be compared with the X910 log.
+- `cpu7: Voltage update failed freq=3360000`: to be compared with the X910.
+- `hi1337-gts9u 5-0021` front camera: `-EBUSY` powering the module. Cameras
+  are out of scope for now.
+
+Hypothesis for the black panel (not yet proven): it is the cold-boot DDIC
+lock-up that the X910 shows. There the ANA38407 reads id `00 00 00` after
+Samsung's hand-off and recovers only after a `pm_test=platform`
+suspend/resume (`ubuntu-gts9u-panel-coldboot-recover`). The run-1 report
+filtered dmesg on error keywords, so it does not show the `ana38407 panel id`
+line. A cell-id read returning 0 bytes is consistent with an unresponsive
+DDIC. Separately, the DSC parameters the driver derives for 1400×73 slices
+were checked against the stock PPS in `GTS9P_ANA38407_AMSA24VU05.dat` and
+match field for field (scale decrement 19, nfl_bpg 342, slice_bpg 136, final
+offset 4304).
+
+Changed after run 1, to take effect in the next diagnostic build: the report
+always lists the panel/DSI/DPU lines, and the init writes
+`/diag/panel-recover.sh` (the X910's platform cycle, by hand).
+
+Not tested yet: the recovery cycle on the S9+.
+
+## 2026-11-13: run 2, panel cold-boot recovery confirmed
+
+Same diagnostic set, booted again. The owner ran the X910 platform cycle by hand
+from the USB shell (first-boot.md).
+
+Measured:
+
+- Before: `ana38407 panel id: 00 00 00`, `failed to read panel cell id: 0`,
+  the driver's mismatch warning, and `frame done timeout`.
+- `pm_test=platform` with `pm_test_delay=0`, then `mem`: returned `rc=0`.
+- After: `ana38407 panel id: 80 00 05`, and an 11-byte cell id read back.
+  Its value is a per-unit identifier, so it is not recorded here.
+  **The panel lit and showed the scrolling kernel console.**
+- The USB gadget survived the cycle, and the shell stayed usable.
+
+Conclusion: the S9+ has the X910's cold-boot DDIC lock-up and the same
+cure. The AMSA24VU05 description (modes, DSC, init sequence, id) works on
+real hardware. The Ubuntu image needs `ubuntu-gts9u-panel-coldboot-recover`
+with the expected id generalised from `80 00 04` to the board's id.
+
+Host note: the NCM interface lost its manual address between commands.
+That fits NetworkManager managing the interface. `nmcli device set <iface>
+managed no` before `ip addr add` should prevent it.
+
+## 2026-11-13: full kernel log of run 2
+
+`diag-logs/run2/dmesg.txt` on the owner's PC, kept outside the repository
+because it carries per-unit identifiers. Everything not listed here is
+either the same as run 1 or a clean probe.
+
+- Suspend/resume (`pm_test=platform`) was clean. The dwc3 HS-PHY note, the
+  ptn3222 overrides and the Wacom garage reply (`docked=1`) appear on resume.
+  UFS and USB resumed without errors.
+- `disp_cc_mdss_mdp_clk_src: rcg didn't update its configuration` WARN
+  during dispcc probe. The RCG is still held by the ABL splash. It is not
+  fatal; to be compared with an X910 log.
+- `cam_cc_mclk4_clk status stuck at 'off'` WARN from `hi1337_power_on` for
+  the Ultra's front ultra-wide on i2c9 0x21. The X810 has one front camera,
+  so that node is now `disabled` in the gts9pwifi DTS (takes effect with the
+  next build).
+- `cpu7: Voltage update failed freq=3360000`: the known missing 3.36 GHz
+  OPP (docs/performance.md), the same as on the X910.
+- `sm5440-direct: direct-charge start failed: -95` every 30 s. The
+  charger is a laptop port without PPS. sm5714 charges at 5 V / 1.5 A.
+- ABL quirks also present: `Kernel image misaligned`, `x1-x3 nonzero`, and the
+  `uh-heap`/`uh-guest` reservation overlap.
+
+## 2026-11-13: M3 development build
+
+Read from the tablet in TWRP (GPT and properties only, nothing written):
+
+- `ro.product.device=gts9p`, `ro.boot.em.model=SM-X810`.
+- GPT: disk GUID `98101B32-BBE2-4BF2-A06E-2BB33D000C20`, Samsung's fixed
+  value, the same as the X910. `userdata` (34) runs from sector **3568128**
+  (X910: 3626496) to 124755958, 462.3 GiB. Entry 35 does not exist yet.
+- vbmeta: AVB flags `00000002`, read-only to TWRP. TWRP has `sgdisk`,
+  `make_f2fs`, `e2fsck`, `resize2fs` and `tune2fs`, but no `blkid`. The
+  installer's label check falls back to `tune2fs`.
+- Copied the tablet's GPU firmware from a read-only mount of `vendor` into
+  `device-info/info/firmware/vendor-gpu-firmware.tar`. Its `a740_zap.mdt` and
+  `.b02` differ from both the X910 release and One UI 8. The zap shader is
+  signed per build, so the tablet's own copy is used.
+
+Firmware comparison (tablet against the X910 release rootfs):
+`cs35l45-dsp1-spk-prot.wmfw`, `stm32_gts9family.bin`, `a740_sqe.fw` and
+`gmu_gen70200.bin` are identical. `cs35l45-dsp1-spk-prot{.bin,-calib.bin}`
+and the zap shader differ. The whole ADSP/CDSP set differs (51 against 52
+ADSP segments).
+
+Build (`build-ubuntu-bundle.sh`): the kernel is rebuilt with modules (63
+`.ko`, the same file list as the release, signed with this build's key). The
+X910 DTB is still byte-identical to the release. The rebuilt `init_boot`
+payload equals the release's; only the avbtool release string in the AVB
+metadata differs (1.4.0 against 1.3.0). The rootfs patch wrote 161 files and
+removed 77 X910 DSP files, with read-back and `e2fsck -fn` clean.
+
+Checked for safety on the S9+:
+- `gts9u-upgrade` only runs by hand.
+- Galaxy Companion matches profiles on `samsung,gts9uwifi`, so the S9+ gets
+  the generic profile with no updater.
+- The pogo firmware updater needs a bound STM32 controller, which the S9+
+  DTS disables, and its firmware file is identical anyway.
+- `efs` is only mounted read-only with `noload`.
+
+## 2026-11-13: M3 run 1, Ubuntu installed in dual boot
+
+The owner flashed the split ZIP (50/50), ran Format Data and installed
+`ubuntu-26.04-sm-x810-dev.zip` by sideload. No errors were noticed (the
+TWRP output was not watched closely).
+
+Observed by the owner:
+
+- **Ubuntu boots to the desktop on the SM-X810.**
+- Boot display: the screen misbehaved during the first boot. The Ubuntu
+  boot logo appeared only after a press of the Power button. After that,
+  the display was fine. Cause not yet known; logs requested.
+- **S Pen works** as the pointer. **Brightness control works** (DCS 0x51 on
+  AMSA24VU05).
+- **USB host mode works**: a USB mouse and a Razer BlackWidow keyboard
+  both work.
+- An Apple Magic Keyboard does not work. `CONFIG_HID_APPLE=m`, but the
+  port ships a curated set of 63 modules and `hid-apple` is not among them,
+  on the X910 release too. Confirmation from dmesg is pending.
+- Touch, Wi-Fi and Bluetooth do not work, as expected.
+
+## 2026-11-13: M3 run 1 follow-up, journal analysis
+
+Source: the owner's `journalctl -b` capture plus the persistent journal,
+copied in TWRP from a read-only `noload` mount of `linuxroot` (kept on the
+owner's PC, not in the repository).
+
+- **Devices plugged in before boot were lost: explained.**
+  `ubuntu-gts9u-panel-coldboot-recover` ran its platform cycle at 20.8 s.
+  On resume (27.9 s): `xhci-hcd xhci-hcd.2.auto: WARNING: Host System
+  Error`, then the GenesysLogic hub, mouse and keyboard all failed with
+  `-108`. They came back only on a physical replug (42.7 s). The script
+  already calls `ubuntu-gts9u-usb-host-resume`, which was never ported.
+  It is now ported from the postmarketOS helper: it bounces the DWC3 role
+  switch only when the role is `host`. The panel itself recovered as
+  expected (`00 00 00` at 2.2 s, then `80 00 05`).
+- **Apple Magic Keyboard**: no `05ac` device appears anywhere in the
+  journal. The most likely explanation is that it was plugged in while the
+  host was dead after the cycle. hid-generic would drive its basic keys
+  without `hid-apple`, so no kernel change was made. Retest after the fix.
+- **Crash when choosing dark mode in gnome-initial-setup**: that boot's
+  journal stops at 574 s, about 5 s after the setup session closed and the
+  user session started. There is no kernel message, no orderly shutdown,
+  and pstore is empty on the next boot. That is a hard hang or reset with
+  no evidence left, similar to unexplained X910 resets in the Ultra log.
+  It has not recurred, and is not diagnosed.
+- First-boot display oddity (logo shown only after a Power press): not
+  seen again on later boots.
+
+## 2026-11-13: USB host helper confirmed
+
+The update ZIP `ubuntu-26.04-sm-x810-dev-update-db25ad5.zip` was sideloaded.
+Measured by the owner: the mouse and the Razer keyboard, plugged in before
+power-on, **work without replugging**. The Apple Magic Keyboard still does
+not work. The owner deferred it until the major hardware is done (see the
+to-do list in README.md).
+
+## 2026-11-13: M4 step 1 build (Wi-Fi/Bluetooth power-up)
+
+Goal: power the QCA6490 and let ath11k boot its target firmware, without a
+board-data file yet. ath11k then logs `qmi chip_id ... board_id ...` and the
+board name it searched for. The Samsung `bdwlan*` variant is chosen from
+that, never guessed: a wrong one means wrong RF calibration and TX power
+tables. The stock boot-time choice had rotated out of the collected One UI
+dmesg.
+
+Changes:
+- DTS: `wcn6855_pmu`, `pcie0`, `pcie0_phy` and `uart14` (Bluetooth) enabled.
+  580 phandles, unchanged.
+- Kernel: ath11k (`ath11k`, `ath11k_pci`, `ath11k_ahb`) as an M= module set;
+  `pci:v000017CBd00001103` maps to `ath11k_pci`. The pwrseq WCN6855 data
+  gets the X910 patch's `cold_reset_wlan` (WLAN_EN driven low first).
+- Firmware: the tablet's `qca6490/{amss20.bin,m3.bin,regdb.bin}` as
+  `ath11k/WCN6855/hw2.{0,1}/{amss,m3,regdb}.bin`. Bluetooth
+  `hpbtfw21.tlv` and all `hpnv21*` go in the rootfs and in the vendor_boot
+  ramdisk, because hci_qca is built in.
+- The panel cold-boot cycle unbinds `ath11k_pci` devices first and rebinds
+  them afterwards (the X910 failed suspending with Wi-Fi bound).
+
+Delivered as `ubuntu-26.04-sm-x810-dev-update-37d5508.zip` (overlay of 184
+files plus the new boot set). Not yet tested on the tablet.
+
+## 2026-11-13: M4 step 1 result, and the XO clock GPIO
+
+Measured (owner's journal, pulled read-only from TWRP):
+- All WCN rails were set: S4E 0.968, S2G 1.012, S4G 1.352, S6G 1.904, L15B 1.8 V.
+- `qcom-pcie 1c00000.pcie: Device not found`, at boot and again after the
+  panel cycle.
+- `Bluetooth: hci0: setting up wcn6855`, then `command 0xfc00 tx timeout` and
+  `Reading QCA version information failed (-110)`. In GNOME the Bluetooth
+  switch cannot be turned on.
+- Wi-Fi and Bluetooth silent together point at the shared power-up, not at
+  either driver.
+
+The stock live FDT shows what was missing. Both `qcom,cnss-qca6490` and
+`bt_qca6490` carry `qcom,xo-clk-gpio = <&tlmm 204>`, which our DTS did not
+have (the X910's WCN7850 has no such line). Mainline `pwrseq-qcom-wcn`
+supports it for the WCN6855 as `xo-clk-gpios`: it asserts the line
+before the enable edge and releases it 2–5 ms after. The upstream
+`sm8450-hdk` uses the same GPIO204, and the same WLAN_EN 80 and BT_EN 81 —
+the same reference design. Added `xo-clk-gpios` and an `xo-clk-state`
+(GPIO204 output-low, pull-down) pinned to phandle 0x245. The new build
+renumbers no existing phandle (580 unchanged, one added). The kernel
+image is unchanged; only the S9+ DTB differs.
+
+Also checked against stock and left alone: rails per supply (BT aon/dig on
+S4E, WLAN aon on S2G; both rails are on through the PMU), and the WLAN_EN /
+BT_EN pin configs, which are identical to the X910's.
+
+## 2026-11-13: M4 step 1b, the XO clock fixed the power-up
+
+Measured with `xo-clk-gpios` (update `420e5b1`):
+- `qcom-pcie: PCIe Gen.3 x1 link up`, endpoint `[17cb:1103]`. ath11k:
+  `wcn6855 hw2.1`, MHI powered on, target firmware `WLAN.HSP.2.0.c11-00358`
+  booted.
+- QMI: `chip_id 0x12 chip_family 0xb board_id 0xff soc_id 0x400c1211`.
+  Board data was then missing, as intended: ath11k searched
+  `bus=pci,vendor=17cb,device=1103,subsystem-vendor=17cb,subsystem-device=0108,qmi-chip-id=18,qmi-board-id=255`
+  and then `board.bin`.
+- **Bluetooth works**. hci_qca loaded `qca/hpbtfw21.tlv` and
+  `qca/hpnv21g.bin` (GF variant, no board id), with firmware
+  `BTFW.HSP_C.2.1.1.c2-00100`. GNOME's switch works and a speaker paired.
+  Audio to it does not play, as expected: there is no audio stack yet (M6).
+- The panel cycle's ath11k detach and reattach worked: unbound at 20.96 s,
+  re-probed and the firmware booted again at 23.08 s.
+- Correctable PCIe `RxErr` (physical layer) reports appear on the endpoint.
+  They are not fatal, but worth watching.
+
+BDF choice: the strings in the stock `vendor_dlkm/lib/modules/cnss2.ko`
+format only `bdwlan.elf`, `bdwlang.elf`, `bdwlan.e%02x`, `bdwlang.e%02x` and
+the `.b%02x`/`.bin` forms. Nothing in vendor init or userspace refers to the
+numbered `.elf1/.elf2/.elf10` files. With board id `0xff` and the GF SoC,
+stock loads `bdwlang.elf`, which is now shipped as
+`ath11k/WCN6855/hw2.{0,1}/board.bin` (ath11k detects the ELF type).
+
+Owner observation, deferred: when a USB device is plugged in, it drops and
+reconnects a few times before staying connected.
+
+## 2026-11-13: M4 step 2, the board data loads but the firmware crash-loops
+
+Measured (update `414c513`, owner's journal):
+- `bdwlang.elf` was accepted. `wlp1s0` appeared and NetworkManager manages
+  it, with the rfkill switch exposed. GNOME's Wi-Fi switch toggles, but a
+  scan finds **no networks**.
+- `firmware crashed: MHI_CB_EE_RDDM` 6 times in about 300 s (7, 22, 59,
+  119 and 225 s, ...). Each was followed by a coredump upload, WMI timeouts
+  (`WMI_STA_POWERSAVE_PARAM`, `WMI_VDEV_SET_WMM_PARAMS`) and an ath11k
+  restart.
+- 49 AER reports on the endpoint: `RxErr` (Physical Layer, correctable) and
+  `BadTLP`.
+- The owner noticed general slowness (login, lag spikes while a Bluetooth
+  device connected). It fits the crash/coredump/restart loop, but that
+  is not proven.
+
+Stock comparison: the X810's `pcie@1c00000` carries
+`qcom,target-link-speed = <2>`, while the X910's carries `<3>`. Both say
+`qcom,no-l0s-supported`. The mainline sm8550 pcie0 has no speed cap, so the
+X810 link trained at **Gen3**, a speed this board's stock firmware never
+uses. That fits the physical-layer errors. Added `max-link-speed = <2>` to
+the gts9pwifi `&pcie0`. The kernel image is unchanged; the DTB keeps 581
+phandles.
+
+If crashes continue at Gen2, the next candidate is the target firmware:
+the tablet's Android `WLAN.HSP.2.0.c11` against the `WLAN.HSP.1.1` line
+that linux-firmware ships for ath11k WCN6855.
+
+## 2026-11-13: M4 step 3, a clean link still crashes; upstream target firmware
+
+Measured (update `89e7a32`): `PCIe Gen.2 x1 link up` and **no** RxErr/BadTLP
+reports any more (49 before). The owner reports less lag, but it is still
+present. The firmware still crashes into RDDM, 7 times in about 280 s,
+again about 1.4 s after `wlp1s0` comes up (during the WMI vdev setup). The
+Gen2 cap stays, since it is what stock uses and it cleared the link
+errors.
+
+Next experiment: replace the target firmware, keep the calibration.
+`linux-firmware` tag 20261019 `ath11k/WCN6855/hw2.0/{amss,m3,regdb}.bin`
+(`WLAN.HSP.1.1-03125-QCAHSPSWPL_V1_V2_SILICONZ_LITE-3.6510.41`, the line
+ath11k is developed against), fetched and hash-checked by
+`scripts/gts9p/fetch-wcn6855-firmware.sh`. Upstream's `m3.bin` and
+`regdb.bin` also differ from Samsung's.
+`board.bin` stays Samsung's `bdwlang.elf`.
+
+Fallback if this firmware rejects Samsung's BDF: upstream `board-2.bin` has
+an exact entry for this unit's name
+(`...subsystem-device=0108,qmi-chip-id=18,qmi-board-id=255`). That is a
+Qualcomm reference calibration, not this tablet's antenna tuning.
+
+## 2026-11-13: M4 step 4, HSP.1.1 rejects Samsung's calibration
+
+Measured (update `689e2cb`): `WLAN.HSP.1.1-03125` booted, then
+`firmware crashed: MHI_CB_EE_RDDM` 0.35 s later, before `failed to wait
+board file download request: -110` and `failed to load board data file`.
+This happened on both bring-ups (boot and after the panel cycle). No
+`wlp1s0` was created, so GNOME shows no Wi-Fi at all. The lag spikes are
+gone, which fits the crash-and-reinitialise loop of step 2/3 no longer
+running: the device now simply stays down.
+
+Reading: Samsung's `bdwlang.elf` matches the HSP.2.0 firmware it ships with
+(HSP.2.0 accepted it). HSP.1.1 crashes on it. HSP.2.0 in turn crashes
+under ath11k during vdev setup.
+
+Step 5: the full upstream set, including `board-2.bin` (tag 20261019,
+sha256 `3a92de58...`). Its exact entry for this name is Qualcomm's
+reference-design calibration, not this tablet's antenna tuning, so range
+and TX power may differ from One UI. Samsung's `board.bin` stays installed
+but is unused, because ath11k tries board-2.bin first.
+
+## 2026-11-13: M4 step 5, Wi-Fi works with reference calibration, but weak
+
+Measured (update `ea57a77`): the upstream HSP.1.1 firmware with upstream
+`board-2.bin` stays up. Networks are listed and connecting works. No lag.
+**Signal is poor**: on 5 GHz, right next to the router, 1 bar and about
+1 MB/s. The owner wants proper speed. (This boot's journal capture came
+through empty.)
+
+Reading: weak **receive** (bars are RSSI), not only weak transmit. A BDF
+also configures the antenna switching and front end. The reference entry
+is for an M.2-style reference design, not this tablet's antennas and FEM, so
+only Samsung's `bdwlang.elf` can be right here. It works only with
+Samsung's HSP.2.0 firmware, which crashes under ath11k during vdev setup.
+The X910 is no help: it runs the official firmware with a Qualcomm QRD BDF
+and its throughput was never measured.
+
+Next: capture the HSP.2.0 crash dump. `gts9p-wlan-samsung-dump`
+(`/usr/libexec`) switches `firmware_class.path` at runtime to
+`/usr/lib/firmware/gts9p-wlan-samsung` (the tablet's HSP.2.0 amss/m3/regdb
+plus a one-entry board-2.bin wrapping bdwlang.elf under this unit's name,
+so the default path's reference board-2.bin cannot shadow it). It rebinds
+ath11k, saves the first devcoredump and its printable crash strings, and
+restores the default set. Nothing persists past a reboot.
+
+## 2026-11-13: M4 step 6, the HSP.2.0 crash dump
+
+Captured with `gts9p-wlan-samsung-dump` (16.6 MB devcoredump, kept on the
+owner's PC). HSP.2.0 + `bdwlang.elf` booted, `wlp1s0` appeared, and 1.0 s
+later came `firmware crashed: MHI_CB_EE_RDDM`. The dump's only dynamic
+crash record, repeated in several buffers:
+
+    ExIPC: Exception recieved tid=1a inst=17be7d0 cause=7003
+
+That is a QuRT exception in firmware thread 0x1a at 0x17be7d0. As read
+from memory of the Hexagon architecture, not checked against a manual:
+cause class 0x70 is a data TLB miss. No log text precedes it in the dump,
+and the firmware has no symbols, so the faulting module cannot be named. A
+fix would be guesswork (candidates: a target-memory request that ath11k
+answers differently from cnss2, or a WMI feature that HSP.2.0 does not
+support). **Parked**: per the owner, the port moves on. To retry later:
+`CONFIG_ATH11K_DEBUG` with QMI/WMI tracing to see the memory requests and
+the last command before the fault.
+
+Working state kept: linux-firmware HSP.1.1 with upstream `board-2.bin`.
+Owner's measurement next to the router, 5 GHz: `CHAN 40, RATE 270
+Mbit/s, SIGNAL 40`, with downloads at about 1 MB/s.
+
+Two cheaper suspects for the throughput gap (270 Mbit/s link, about 8
+Mbit/s real), both measured in the image:
+- NetworkManager sets `wifi.powersave = 3` (`default-wifi-powersave-on.conf`).
+  ath11k on WCN6855 is widely reported to be slow with power save on.
+- No `regulatory.db`. `wireless-regdb` is not installed and every boot logs
+  `cfg80211: failed to load regulatory.db`, so cfg80211 stays on the world
+  domain. The X910 release has the same gap, although its initramfs hook
+  expects the file.
+
+Owner's speed test (`wget youtube.com`, same spot; phone 10.7 MB/s, laptop
+10.8 MB/s): S9+ 1.13 MB/s on the first run, then 404 KB/s. With
+`iw dev wlp1s0 set power_save off`: 456 KB/s and 222 KB/s, and power save
+on again gives about the same. **Power save is not the cause.** The
+`wireless-regdb` download itself averaged about 200 KB/s. The regdb test is
+pending.
+
+## 2026-11-14: M5, a touchscreen driver from the stock module
+
+The FTS1BA90A protocol was recovered from the stock `stm_ts_fts1b90a.ko`
+(not stripped): see touchscreen.md. It is Samsung's 16-byte `sec_ts` event
+format behind the FTS5-family reset and scan commands, so neither mainline
+`stmfts` nor the FTS5 v8 series applies. New built-in driver
+`kernel/drivers/stm_fts1ba90a.c` (`st,fts1ba90a`, `CONFIG_TOUCHSCREEN_STM_FTS1BA90A=y`).
+The DTS node is enabled with the X910 GT9916 orientation flags. The build is
+clean; the X910 DTB is unchanged; the S9+ DTB keeps 581 phandles. Not yet
+tested on the tablet.
+
+## 2026-11-14: touchscreen works; auto-rotation flipped; regdb result
+
+Touch (update `6c11343`), measured by the owner: **touch works**, with
+gestures, scrolling and pinch, and taps land correctly. Kernel:
+`stm-fts1ba90a 9-0049: chip id 53 54 39 36 03` ("ST96").
+
+Auto-rotation is always 180 degrees wrong, in both landscape and portrait.
+That is the accelerometer, not touch: touch follows whatever rotation GNOME
+applies. The X910's `61-gts9u-sensor-mount-matrix.rules` sets
+`0,1,0;-1,0,0;0,0,1` for its SSC accelerometer. The new
+`62-gts9p-sensor-mount-matrix.rules` sets the same matrix rotated by 180
+degrees (`0,-1,0;1,0,0;0,0,1`), only when the device tree is
+`samsung,gts9pwifi` (`udevadm verify` passes).
+
+Wi-Fi with `wireless-regdb` installed by the owner via apt:
+`wget youtube.com` 1.45 and 1.39 MB/s (before: 1.13 and 0.40 MB/s).
+`iw reg get` still reports `global` `country 00`, so nothing sets a
+country. A small gain at most; the reference calibration remains the
+limit. Image follow-up: ship `regulatory.db` (`wireless-regdb`) in the
+S9+ image.
+
+## 2026-11-14: rotation confirmed, Wi-Fi country
+
+The owner confirms auto-rotation now always ends up the right way up
+(update `8c97906`). `iw reg set US` (the owner's country) doubled throughput
+to about 2 MB/s. To keep the country out of the repository, the owner
+writes it to `/etc/gts9p/wifi-country`. `62-gts9p-wifi-regdom.rules` runs
+`/usr/libexec/gts9p-wifi-regdom` (`iw reg set`) whenever an ieee80211
+device appears. Without the file, nothing changes.
+
+GPU status from the last boot: `msm 1.13.0` binds `3d00000.gpu`, and after
+the root mounts it loads `qcom/a740_sqe.fw` and `qcom/gmu_gen70200.bin`
+(GMU v4.1.9). No zap, fault or hang messages were logged; zap success
+itself is silent. GNOME creates GBM renderers on card0 and card1. Whether
+GNOME renders through freedreno is not yet confirmed (owner check: Settings
+→ About → Graphics).
+
+## 2026-11-14: M6, sound
+
+Measured on the last boot: the tablet's own ADSP firmware boots through
+`ubuntu-gts9u-adsp-boot` (`remote processor adsp is now up`), GPR services
+register, and the four amplifiers probe (`cs35l45 2-0030..0033`, REVID A0,
+OTPID 0B). The only failure is `qcom-apm: tplg firmware loading
+qcom/sm8550/Samsung-Galaxy-Tab-S9-Plus-tplg.bin failed -2`: the S9+ card
+name has no topology, so no card is created. The LPASS LPI pinctrl and the
+VA macro defer until the ADSP clocks exist, the same order as on the X910.
+
+Changes:
+- Topology: the X910's `Samsung-Galaxy-Tab-S9-Ultra-tplg.bin`, installed
+  under the S9+ name. The S9+ DTS has the same DAI links: four CS35L45 on
+  PRIMARY MI2S, DMICs on the VA macro.
+- UCM `conf.d/sm8550/Samsung-Galaxy-Tab-S9-Plus.conf` plus
+  `Qualcomm/sm8550/GTS9P/HiFi.conf`: the X910 routing, with the amplifier
+  digital volume capped at **400** instead of 420 (457 = 0 dB, so about 14
+  dB of headroom instead of 9). Speaker protection is still not loaded
+  and the S9+ speakers are smaller. Mic and HDMI profiles are the X910's.
+
+## 2026-11-14: sound works; GPU confirmed; country fix, take 2
+
+Owner (update `e4487b7`):
+- **GPU**: GNOME About shows Adreno, so hardware rendering through freedreno
+  works.
+- **Speakers work**: all four play, loudly enough, and the volume control
+  works, but they "sound a bit weird". No amplifier, ASoC or DSP error was
+  logged, so this is a sound-quality question; the owner is asked to
+  describe it. Candidates: the X910's channel map not matching the S9+
+  speaker positions, and no Samsung tuning or protection DSP (expected to
+  sound thinner than One UI).
+- **Microphone works.**
+- Bluetooth A2DP streamed to the paired speaker until the speaker side
+  dropped the link at 644 s (`connection terminated unexpectedly`).
+- The country rule had no effect after the reboot: `iw reg get` still
+  showed `global country 00`. Measured: `cfg80211: failed to load
+  regulatory.db` at 3.76 s, from the initramfs (the X910 initramfs hook
+  prunes the file). My understanding of cfg80211 (not verified against
+  this kernel's reg.c): a failed load leaves an error in place of the
+  database, and later user hints are rejected. The owner's manual `iw reg
+  set` worked because installing the package had reloaded it.
+  `gts9p-wifi-regdom` now runs `iw reg reload` first. The driver did set
+  per-phy hints itself (`init=DRIVER alpha2=<country>`).
+
+Owner (update `205e2cd`): `iw reg get` now shows `global country <country>: DFS-<region>`.
+The `wget` test gives about 1.5 MB/s, a slight improvement, so the
+reference calibration remains the limit. Speakers: `speaker-test -c 2` plays
+Front Left and Front Right on the correct sides, both speakers per side.
+The earlier "weird" sound did not recur. There was one burst of static on
+the first sound after boot, and loud music sounded a little thin or hollow
+once. Expected without Samsung's tuning and protection DSP; no change made.
+
+## 2026-11-14: M6, battery and charging review (offline)
+
+Stock values (live FDT of the owner's X810, against the X910 stock
+overlay):
+
+| | X810 | X910 |
+|---|---|---|
+| `chg_float_voltage` | 0x1130 = **4400 mV** | 0x1158 = 4440 mV |
+| `max_charging_current` / `max_input_current` | 3150 / 3000 mA | 3150 / 3000 mA |
+| direct-charge steps (vfloat / iout) | one: 4400 mV / 8400 mA | three: 4250/4420/4440 mV, 9000/8200/4000 mA |
+
+What the port does, from the driver source:
+- `sm5714_battery.c` changes only cable-dependent current limits (SDP
+  500 mA, CDP 1.5 A, DCP up to 2.1 A input / 2.8 A fast). It never
+  writes a voltage, PD/PPS or thermal setting, so the float voltage stays
+  as the X810's own bootloader programs it (4400 mV). Its only fuel-gauge
+  write is the SRAM read address, so the gauge keeps the S9+ battery model.
+- `sm5440_direct.c` regulates the pack at a fixed **4400 mV**
+  (`SM5440_VBATREG_MV`), only between 5 % and 90 % capacity, at about
+  2.2 A input, and stops on die temperature, pack temperature or capacity.
+  4400 mV is the X810's own limit, so no change is needed.
+- `simple-battery`: 9800 mAh (the stock full capacity), 4400 mV.
+
+Conclusion: no Ultra-specific charging value reaches the S9+ battery.
+Remaining: observe real charging on the tablet (capacity readout, status,
+current, and the direct-charge path with a PPS adapter).
+
+## 2026-11-14: charging check, blinking indicator, charge limit, fast-charge switch
+
+Owner's measurements: on battery `Discharging 31 % 3744 mV -1331 mA`; on
+the charger `Charging 31 % 3863 mV +1893 mA`. Contract `9000 mV, 1660 mA`
+(fixed PD, about 15 W), `USB type 6` (PD, no PPS). The battery icon blinks off
+and on for about a second while charging.
+
+Cause of the blink: every 30 s `sm5440-direct` tried a PPS start, failed
+(`direct-charge start failed: -22`), and on the way switched the SM5714
+path and bounced the PD contract (1700/1660 mA), re-running "enabled
+charging". Fix: direct charging is now eligible only when TCPM reports
+`PD_PPS` or `PD_PPS_SPR_AVS`.
+
+Charge limit, at the owner's request (e.g. 80 %): `sm5714-battery` now
+exposes the standard `charge_control_start_threshold` and
+`charge_control_end_threshold` (written by UPower and GNOME's
+"Preserve battery health"). At the end threshold, charging pauses
+through `ENQ4FET`. That bit is Samsung's own charging switch: the stock
+`sm5714_chg_set_property` calls `chg_set_enq4fet`, a read-modify-write of
+register 0x13 bit 3, with the enable flag. Charging resumes once the
+battery is at or below the start threshold. Every path that enables
+charging (cable/TCPM, thermal transitions, Q4 recovery after shutdown)
+respects the hold. The direct charger checks it through the new
+`sm5714_battery_charge_allowed()`. Defaults: start 95, end 100 (no limit).
+The end threshold is restricted to 50-100.
+
+Fast-charge switch, like Samsung's "Super fast charging": the module
+parameter `sm5440_direct.fast_charge` (default on), writable at runtime under
+`/sys/module/sm5440_direct/parameters/fast_charge`. Off means a PPS
+adapter is treated like fixed PD. With the owner's current adapter it makes
+no difference: it has no PPS, and 9 V/15 W fixed PD is already its
+maximum. A GNOME/app toggle can use this file.
+
+Owner (update `bdf7500`): the long blink is gone. A short (under 0.5 s)
+infrequent blink remains on the 15 W adapter, and none on the laptop
+charger. GNOME Settings shows no charge-limit option (left for a Galaxy
+Companion S9+ profile). The limit could not be tested: the 50 % floor I had
+put on the end threshold rejected the 47 % the owner tried (`Invalid
+argument`), while my instructions had suggested a value just above the
+current level (44 %). My error.
+
+Fixes:
+- End threshold floor lowered to 20 %. A start at or above the end is
+  rejected, and setting an end below the current start moves the start to
+  end - 1.
+- `sm5714_configure_charging` no longer redoes its sequence when
+  ENQ4FET is closed and VBUSCNTL (7-bit field) and CHGCNTL2 already hold
+  the computed values. The sequence drops the input limit to 500 mA for a
+  moment, which at 9 V cannot carry the tablet. The 15 W adapter
+  re-announces its contract (1700/1660 mA) without any change for the
+  charger, which explains the remaining short blinks there and their
+  absence on the laptop charger.
+
+Owner (update `ff3fcc9`): **charge limit works**. With the end at 48 %:
+`Not charging`, 48 %, `current_now 0`, and the kernel logs `charge limit:
+holding at 48% (limit 48%)`. Removing the limit resumes charging. The
+short blinks on the 15 W adapter remain; the owner deferred them because
+charging itself is unaffected.
+
+New: [hardware-status.md](hardware-status.md), the S9+ status matrix.
+
+## 2026-11-14: M7, cameras
+
+The owner's order of work: cameras, suspend/resume, fingerprint,
+vibration, then the Galaxy Companion profile.
+
+Stock evidence (the owner's live FDT against the X910 stock overlay):
+`cam-sensor0` (rear main), `cam-sensor2` (rear ultra-wide), `cam-sensor1`
+and `cam-sensor12` (front, two modes of one camera) are identical on both:
+CCI controller and master, CSIPHY (1, 2, 4), MCLK, reset and LDO GPIOs,
+supplies, mount roll and yaw, the AF actuator and the flash. The X910's
+`cam-sensor8` (front ultra-wide on a GENI I2C) does not exist on the X810.
+The stock vendor camera modules name the same sensors:
+`com.samsung.sensormodule.{0_hynix_hi1337,2_hynix_hi847_uw,1_hynix_hi1337_front,12_hynix_hi1337_front_full}`.
+The "rear reset moved to GPIO119" note in hardware-delta.md is not borne
+out by the sensor nodes; it is corrected in the DTS comment.
+
+Changes:
+- DTS: `camss`, `cci0` and `cci1` enabled. The camss `port@5` endpoint (the
+  absent front ultra-wide) is renamed `unused-endpoint`. camss registers
+  sensor links only once every graph endpoint has bound, so a dangling
+  endpoint would block all three real cameras; of_graph only walks nodes
+  named `endpoint`. Renaming keeps the node and its phandle (0x49): all
+  581 phandles keep their nodes, and only dtc's `graph_endpoint` naming
+  warning appears.
+- `packaging/gts9p/` (new, S9+ image only): `zz-gts9p-cameras.conf` gives
+  v4l2loopback three devices, `video21`-`23`, with the X910's labels.
+- The camera relays skip source 0 (front ultra-wide) on `samsung,gts9pwifi`.
+  Their service now requires `/dev/video21` instead of `/dev/video20`, which
+  exists on both boards.
+
+## 2026-11-14: cameras, first test: all black
+
+Owner (update `3997a7d`): GNOME Camera and Firefox list three cameras, all
+black. `/dev/gts9u-camera/{front-main,rear-main,rear-ultrawide}` point to
+video21-23.
+
+Journal:
+- `hi1337-gts9u 1-0021: rear-main model=0x1337 vendor=0x2000`: the rear
+  main sensor answers.
+- `hi1337-gts9u 3-0020: identity reads failed: model=-6 vendor=-6`: the
+  front sensor does not ACK at 0x20. The CCI1 master-1 pins (GPIO208/209,
+  `aon_cci`), MCLK4, reset 117, enable 17 and supplies all match stock.
+  The probe runs at 4.05 s, long before the ADSP claims the shared DMIC
+  pad, so that is not the cause. Leading hypothesis: the other HI1337
+  strap address.
+- `non endpoint node is used (.../port@5/unused-endpoint)` with a trace
+  from `camss_parse_ports`: the rename did not hide the endpoint, because
+  the disabled front ultra-wide still references it.
+- `ubuntu-gts9u-camera-relays.service` failed in a loop. Its ExecStartPost
+  `ubuntu-gts9u-camera-udev-refresh` exits 1 when `/dev/video20` is
+  missing, so the relays were killed at every start.
+
+Fixes:
+- `camss-skip-unavailable-sensors.patch`: `camss_parse_ports` skips
+  endpoints whose remote device is disabled. The DTS rename is reverted
+  (endpoint and phandle as before, no dtc warning).
+- `ubuntu-gts9u-camera-udev-refresh` skips absent video nodes.
+- `hi1337-gts9u`: if neither identity read ACKs at 0x20 or 0x21, it tries
+  the other strap once and logs `answered at 0x.., not the DT's 0x..`.
+  A no-op on the X910, whose sensors answer at the first try.
+
+Known limitation of this round: if the front answers at neither address,
+camss still waits for it and the rear cameras stay black. The next round
+would then disable the front.
+
+## 2026-11-14: cameras, second test: all three live
+
+Owner (update `a533770`): **all three cameras show a live picture**.
+- Front: the first open showed a dark frozen frame; after switching away
+  and back it was normal, and this did not recur. Edges are a little
+  distorted, colours faded and slightly blue, with some noise.
+- Rear ultra-wide: like the front, with a bit more edge distortion.
+- Rear main: sharp once focused, but it keeps refocusing ("zooming in and
+  out") with audible clicking. There is noise and some coloured pixels.
+- Six cameras are listed; the three "(V4L2)" entries do not work.
+
+Measured: `hi1337-gts9u 3-0020: answered at 0x21, not the DT's 0x20`, so
+the S9+ front HI1337 is strapped to **0x21**. The DTS node is now
+`camera@21` (`reg = <0x21>`); the phandle count is unchanged at 581.
+
+Explained, not fixed this round:
+- The clicking and breathing are the continuous contrast AF of the X910's
+  patched libcamera soft ISP, which keeps "periodic local probes" after
+  locking (docs/camera-focus-and-enumeration.md). The clicks are the DW9808
+  voice-coil motor, not OIS.
+- The noise, tint, faded colour and edge distortion come from the soft ISP
+  with the X910 tuning files (`hi1337-gts9u.yaml`, `hi847.yaml`) and no lens
+  shading or distortion correction. The X910 lists factory calibration as
+  open too.
+
+Fixes:
+- The relays use the S9+ front node name (`..._camera_21`).
+- `packaging/gts9p/.../52-gts9p-cameras.conf`: names the S9+ front node and
+  disables the virtual (v4l2loopback) devices in WirePlumber's V4L2 monitor.
+  Those were the "(V4L2)" duplicates; WirePlumber 0.5 only reads `.conf`, and
+  the X910's hiding rule exists only in the legacy Lua file.
+
+## 2026-11-14: M8, suspend/resume: power-button wake
+
+Scope agreed with the owner: only power-button wake reliability.
+Double-tap wake and screen-off media playback are deferred. Suspend itself
+works (idle timeout, power button, power menu). Volume keys and the S Pen
+also wake the tablet; the S Pen wakes it fastest.
+
+The owner's eleven trials: power-button wakes took 2 to 4.5 s, and once
+needed two presses. Volume-up was near instant. In one trial the tablet woke
+by itself just after suspending. The rear camera clicks on the slow wakes,
+not on the instant ones.
+
+Journal (`s9p-suspend1.txt`, 10 deep-suspend cycles, all exited cleanly):
+- Kernel resume is fast: `user.slice` is thawed about 0.3 s after `suspend
+  exit`. (The 2.5 to 3.4 s between `suspend entry` and `Freezing` in the
+  short-monotonic view is the sleep itself; journald stamps the kernel
+  lines when it reads them after resume.)
+- `ubuntu-gts9u-powerkey` (inherited from the X910) swallows the wake press
+  on purpose, otherwise that press would suspend again. The compositor
+  therefore sees no user activity and lights the screen on its own, 2 to
+  4.5 s later. A volume key is ordinary input, so the screen comes on at
+  once.
+- At 345.58: `new press after non-key wake (slept 10.221 s, IRQ 280)`.
+  Something else woke the tablet (likely trial 10's unintended wake), the
+  screen stayed dark, and the owner's press to light it was taken as a
+  fresh short press and **suspended the tablet again**. That is the "two
+  presses".
+
+Fixes in `ubuntu-gts9u-powerkey` (generic, so also correct on the X910):
+- A one-key uinput device sends `KEY_WAKEUP` whenever the wake press is
+  swallowed. That is ordinary input, as a volume key is.
+- On a short press, ask Mutter (`org.gnome.Mutter.DisplayConfig.PowerSaveMode`)
+  whether the display is off. If it is, wake it instead of suspending. If the
+  query fails, keep the old behaviour.
+- Name the wake IRQ from `/proc/interrupts` in the log, to identify IRQ 280.
+
+Owner (update `d6b8835`): every wake method now takes 2 to 3 s, which the owner
+accepts, and the power button needs one press every time. The unintended
+wake was the S Pen. New problem: after the display **blanks for
+inactivity** (still awake), a power press lights it briefly and then
+suspends. The stylus and volume keys do not do this.
+
+Cause: the compositor lights the blank display on the power key's
+key-down, so the release-time `PowerSaveMode` query answered "on" and the
+press counted as a suspend request. Fix: `DisplayWatch` follows
+`PowerSaveMode` through `gdbus monitor` on the session bus and decides at
+key-down. The display counts as dark if it was off then, or came on
+within 50 ms before the event was read, so the press woke it. If the
+watch is unavailable, the release-time query remains the fallback. An
+offline test of the parser and decision covered three cases: blank, lit by
+the press, and on for a while.
+
+Owner (update `7d16177`): **suspend/resume works**. A power press on an
+idle-blanked display wakes it, a press on a lit display suspends, one press
+always wakes from suspend, and the long press still asks before shutdown.
+Also confirmed by the owner: flashlight and vibration work. M8 is closed;
+double-tap wake and screen-off media are deferred.
+
+## 2026-11-14: M9, fingerprint, survey and first changes
+
+The X910's EL721 stack (docs/fingerprint-reader.md): the EL721 power/reset
+companion driver, the SPSS IRQ bridge `qcom_spss_irq`, QTEE with Samsung's
+signed TAs (`dualfp`, `skeymast`, `hwvault`), the Android `sec_nvm` and
+`spdaemon` runtime, the per-unit calibration from `sec_efs`, the patched
+libfprint `el721` driver, panel HBM (`fod_mode`), FOD contact from the touch
+controller, and the GNOME overlay that draws the target.
+
+Measured on the S9+ (boot journal of the suspend test):
+- `egis-el721: EGISTEC EL721 secure companion ready`.
+- `ubuntu-gts9u-fingerprint-provision`: `provisioned: firmware=False
+  runtime=True complete=False`. Reason not yet known (`--check` requested).
+- `ubuntu-gts9u-fingerprint-secure`: `modprobe qcom_spss_irq: No such
+  device`. The module accepted only `samsung,gts9uwifi`.
+
+Stock comparison (live FDTs):
+- `qsee_ipc_irq_spss`: IPCC client 0x10, signal 1, rising, identical on both.
+  SPSS remoteproc, spcom and spss_utils firmware names are identical too.
+- `etspi,el7xx`: the same `EL721`, `VDD_BTP_3P3` and sleep pins, but model
+  `X816` (X910: `X916`), position `13.30,...` (X910: `16.70,...`, the
+  sensor's distance from the edge in mm) and rb `585,-1,-1,FFFFFF` (X910:
+  `634,-1,-1,D9D9D9`).
+- The stock X810 NON-HLOS has `dualfp`, `skeymast` and `hwvault`
+  (`.mdt` + `b00-b08`).
+
+X910-specific constants that still need S9+ values (not done yet):
+- libfprint `el721.c`: touch sysfs `13-005d` (Goodix; S9+ `9-0049`) and
+  `fod_rect "854 2732 994 2872"` (X910 touch units). For the S9+, the same
+  geometry rule gives a 155 px square centred at (876, 2660) in its
+  1752x2800 touch frame: a 14.8 mm target, 13.3 mm from the edge, at
+  2800 px / 267 mm.
+- The GNOME overlay's `sensorGeometry()`: 196 mm short axis, 16.7 mm inset
+  (S9+: 167 mm, 13.3 mm).
+- FOD contact: the X910 gets it from Goodix sponge events through patches
+  (`fod_enable`, `fod_rect`, `fod_state`). The S9+ FTS driver needs the
+  same three attributes; synthesizing them from ordinary contacts inside
+  `fod_rect` avoids reverse-engineering the sponge.
+- The libfprint package build needs root (mmdebstrap buildroot with bind
+  mounts).
+
+Done here: `qcom_spss_irq` also accepts `samsung,gts9pwifi`. The S9+ DTS
+gets the disabled `fingerprint` node with its own strings. It has no
+`vdd-supply`, because this tree has no `vreg_l2b_3p3`; the driver publishes
+the L2B rail itself at power-on. Phandle count unchanged (581).
+
+## 2026-11-14: fingerprint, first S9+ boot with the groundwork
+
+Measured (update `e266153`), from `--check` and the journal:
+- Provisioning now completes the firmware (`provisioned firmware: yes`,
+  this unit's own calibration, which differs from the packaged X910 one),
+  and the runtime is staged. The secure side comes up as far as
+  `qcom_spss_irq: IPCC 16:1 on IRQ 314`, the SPSS remoteproc, `spss_utils
+  ... spss1p.mdt`, spcom and `qcomtee: QTEE version 5.2.0`.
+- Secure startup then fails: `No such file or directory:
+  .../fingerprint/runtime/spdaemon-cwd`. Provisioning copies spss_utils'
+  `firmware_name` from the live attribute, but the attribute only exists
+  once the supervisor has loaded the SPSS modules, after provisioning. The
+  X910 development unit never hit this because its hand-assembled runtime
+  carries the file.
+
+Fixes:
+- `ubuntu-gts9u-fingerprint-secure`: after `modprobe`, fill in the missing
+  `firmware_name` from the now-present attribute, root-owned and checked
+  with the same ownership rules, before starting `spdaemon`.
+- `stm_fts1ba90a`: the FOD sysfs ABI of the Goodix patch (`fod_enable`,
+  `fod_rect`, `fod_state`), derived from ordinary contacts. A contact that
+  starts inside the rectangle sets "pressed" and stays out of the input
+  stream until its release.
+
+Second fingerprint run (update `b2176b3`):
+- The touch controller is now `13-0049`, not `9-0049`: enabling the CCI
+  buses renumbered the I2C adapters. My FOD test used the old path, so it
+  could not run. Board configuration must resolve the touch device by
+  driver name, not by a fixed adapter number.
+- `spdaemon` ran this time and asked remoteproc to boot the secure
+  processor: `Direct firmware load for spss1p.mdt failed with error -2`,
+  then `spss crashed during device bootup`. No release carries the SPSS
+  image (the X910 v2.0.0 rootfs has none either; only the development
+  unit's hand-assembled setup did). The S9+'s own `apnhlos` has
+  `spss1p.mdt` + `b00-b02`, a 32-bit ARM ELF.
+- Fix: provisioning installs `spss1p.*` from this unit's `apnhlos` into
+  `/usr/lib/firmware/updates` (the loader's local-override directory) at
+  every boot. It replaces a file only when its hash differs, using an
+  atomic rename. It runs before the "already provisioned" shortcut, so a One
+  UI update is picked up too.
+
+## 2026-11-14: fingerprint, the secure side is up
+
+Measured (update `39b8ac2`):
+- `installed SPSS firmware from apnhlos: spss1p.b00 spss1p.b01 spss1p.b02
+  spss1p.mdt`, then `Booting fw image spss1p.mdt`, `PBL_DONE ... ok`,
+  `SW_INIT_DONE ... ok` and `remote processor 188101c.remoteproc-spss is now
+  up`.
+- `SPSS applications ready; starting listener-first secure owner`, then
+  **`Secure cache verified; fingerprint service ready`**. fprintd starts on
+  demand.
+- FOD from the FTS works: three attempts at the sensor reported `pressed
+  819 2386`, `854 2412` and `864 2413`. The owner was unsure where the
+  sensor is. x matches the predicted centre line (876); y is about 2.5 cm
+  short of the 2660 predicted from etspi-position. The prediction rule
+  reproduces the X910's stock-derived rectangle exactly, so it is kept,
+  and the overlay will show the owner where to press. The S9+ panel data
+  has no FOD-circle command (`7A`), so the DDIC circle is not used as a
+  locator.
+
+Board awareness for the user-space side:
+- libfprint `el721.c`: `el721_touch()` (Goodix `13-005d` on the X910;
+  `stm-fts1ba90a/*-0049` by driver on the S9+) and `el721_fod_rect()` (S9+
+  `798 2583 954 2738`), chosen from the device tree. The helpers compile
+  cleanly on the host and keep the X910 values elsewhere.
+- Overlay `geometry.js`: per-board millimetres (`GTS9P_SENSOR` 167 / 13.3 /
+  14.8). The S9+ target is x 2583-2738, y 799-954 in landscape, the same
+  square as the touch rectangle. Geometry and keyboard tests pass (36 and
+  75 cases).
+- `ubuntu-gts9u-fingerprint-cleanup` also disarms the FTS FOD.
+- `build-libfprint-el721.sh` falls back to debootstrap where mmdebstrap is
+  not packaged (Arch). `build-ubuntu-bundle.sh` takes `LIBFPRINT_DEB=` and
+  overlays the rebuilt `libfprint-2.so.2.0.0`.
+
+libfprint rebuilt on the owner's CachyOS host (`build-libfprint-el721.sh`,
+resolute, version `1:1.95.1+tod1-0ubuntu2+gts9u2+gts9p1`). Three host
+gaps were fixed on the way:
+- debootstrap's host-arch detection: CachyOS's pacman-conf lists four
+  x86_64 levels, so a private `DEBOOTSTRAP_DIR` with an `arch` file is used.
+- Its `--include` resolver failed on renamed and virtual dependencies, so
+  the build bootstraps the base only and lets apt install the dependencies.
+- No host `dpkg-source`/`dpkg-deb`: they now run inside the chroot.
+
+The built `libfprint-2.so.2.0.0` contains `samsung,gts9pwifi`,
+`/sys/bus/i2c/drivers/stm-fts1ba90a` and `798 2583 954 2738`. The update
+`91a692b` overlays it together with the matching `libfprint-2-tod.so.1`.
+
+Owner (update `91a692b`): **the fingerprint reader works**. Enrolment in
+GNOME Settings completed without problems, the screen brightened under
+the finger at the on-screen target, and the enrolled finger unlocks the
+tablet.
+
+## 2026-11-14: Galaxy Companion for the S9+
+
+The owner asked for everything Galaxy Companion implements that the S9+
+hardware supports, plus two pages: S Pen information, and a battery page
+with all battery information, the charge limit, and the switch between
+normal and fast charging. Also switching systems (dual boot).
+
+What Galaxy Companion 1.0.0 did on the S9+ until now: it matched no
+profile (only `samsung,gts9uwifi` and the S9+ phone), so it ran the
+generic device: Home, Haptics and Fingerprint. The charge-limit service
+exited at boot, and the S Pen pairing service logged "has no docked S Pen
+to pair".
+
+Done (details in [galaxy-companion.md](galaxy-companion.md)):
+- `external/galaxy-companion` is on a new `gts9p` branch with five commits:
+  - the threshold charge limit writes only on change;
+  - a fast-charging switch (`battery` and `fast-charge` profile features,
+    and the root helper's `fast-charge on|off`);
+  - a Battery page;
+  - S Pen information and a "Try the S Pen" box;
+  - the `gts9pwifi` profile: dual boot on the same four partitions,
+    Android device `gts9pwifi`.
+- Its tests pass on this host (17 suites). Four suites fail here and
+  equally on the untouched 1.0.0, because the host has no `dpkg` and the
+  fprintd fixture does not start. A real-window page test confirms the
+  S9+ gets Home, S Pen, Haptics, Fingerprint, Battery and Dualboot.
+- `sm5440_direct` has a read-only `active` parameter.
+- `build-ubuntu-bundle.sh` overlays Companion's committed `usr/` tree.
+- The Dualboot Android app was built with the S9+ profile (Gradle 8.10.2
+  and SDK platform 35 in `work/android-tools`; debug signed; 23 unit tests
+  pass, including the parse of every profile).
+
+Build problem found on the way: `e2fsck -fn` failed after the overlay,
+with an orphan directory under `/usr/share/polkit-1`. On a clean copy of
+the release image, `debugfs -w` with `mkdir` of any existing directory
+(`/usr/libexec`, for example) is enough to make e2fsck fail: debugfs
+1.47.4 reports "already exists" but leaves an inode and a block
+allocated. `patch-release-rootfs.py` now runs `mkdir` only for directories
+that `stat` cannot find.
+
+## 2026-11-14: One UI replaced TWRP; setup wizard
+
+Reported by the owner while getting ready to test the Galaxy Companion
+update: Android was in its setup wizard and asked for Wi-Fi, and One UI had
+replaced TWRP with its stock recovery. The setup wizard is expected after
+the Format Data of the dual-boot install. Stock recovery coming back is the
+known behaviour when One UI boots before TWRP has run (flashing.md).
+
+The owner reflashed `twrp-gts9p-V2.tar` from Download Mode and booted
+straight into TWRP, without touching vbmeta, and got through Android's
+setup. Both now work, the owner reports. The procedure is now in
+flashing.md.
+
+Still pending: the owner's results for update `eb38935` (the Galaxy
+Companion pages, charge limit and fast-charge switch, S Pen information,
+dual-boot switching) and the Dualboot APK on Android.
+
+New: [development-notes.md](development-notes.md), the S9+ handover notes
+(environment, build commands, traps, settled conclusions). The README's
+status table, plan.md and install.md were brought up to date.
+
+## 2026-11-14: Wi-Fi, phase 1: measuring instead of `wget`
+
+Goal set by the owner: Wi-Fi at the speed of the owner's laptop (a
+Framework 16 on the 5 GHz network, which is also the iperf3 peer). One UI is
+not used as a baseline: booting it risks losing TWRP again. Setup: tablet
+and laptop side by side, about 1.5 m from the router, behind a wooden wall.
+iperf3 runs as a server on the tablet (the laptop's firewall drops inbound
+connections) and as a client on the laptop. Firmware unchanged:
+HSP.1.1-03125 with the upstream reference `board-2.bin`.
+
+Measured, laptop reference: 5 GHz channel 40, 80 MHz, −39 dBm, HE-MCS 11
+NSS 2 both ways (1200 Mbit/s).
+
+Measured, tablet on 2.4 GHz (channel 9, 20 MHz):
+- Per-chain signal `[-45..-54, -4..-11] dBm`: the chains are about 40 dB
+  apart, and −5 dBm through a wall is not a believable reading.
+- Link rate swings from HE-MCS 11 (143 Mbit/s receive, but NSS 1 only) down to
+  MCS 0 and legacy 2-5.5 Mbit/s, while the tablet sits still.
+- TCP: 1.6 to 75 Mbit/s receive and 1 to 26 Mbit/s send. Per-second
+  values show bursts of about 100-120 Mbit/s followed by full stalls of
+  several seconds. UDP at 100 Mbit/s offered: 75 Mbit/s received with 0.4 %
+  loss, 26 Mbit/s sent.
+- CPU 97 % idle during a transfer. 32 MSI vectors. The host side is not the
+  limit.
+- PCIe: Gen2 x1. Correctable AER `Data Link Layer, Timeout` (replay timer)
+  bursts during traffic. L0s ASPM is enabled although the stock DT says
+  `qcom,no-l0s-supported`. Turning L0s off at runtime changed nothing (the
+  errors continued, and throughput was no better), so it was turned back on.
+  Not the cause, but worth matching to stock later.
+
+Measured, tablet on 5 GHz (same channel 40/80 MHz as the laptop), via a
+self-reverting `nmcli` switch: **−85 to −89 dBm on both chains**, 45-50 dB
+below the laptop next to it. TCP 16-30 Mbit/s receive, 22-26 Mbit/s send,
+fewer stalls than 2.4 GHz.
+
+Reading: the radio front end is misconfigured, not the host. The receive
+levels are wrong in both bands, in a way that differs per chain and band.
+That is what antenna-switch / front-end settings in the board data do. The
+reference `board-2.bin` entry describes Qualcomm's reference board, not
+this tablet's antennas and front-end modules.
+
+Board data, compared offline:
+- Samsung's `bdwlang.elf` and the reference entry have the same container
+  and template: a 32-bit ARM ELF with one `.data` segment of 0xE344 bytes,
+  header `01000404`, magic `7f123456`. The checksum rule holds for both:
+  the XOR of all 16-bit words is 0xFFFF, with the checksum at 0x0A.
+- 21 138 of 58 180 bytes differ, in 282 regions, including header flags at
+  0x10-0x1F. So HSP.1.1 rejecting Samsung's file is not a format-version
+  mismatch. One field or region must be something HSP.1.1 does not accept.
+
+Tools on the tablet for the next phase: the kernel has `cdc_ether`,
+`r8152`, `ax88179` and configfs NCM gadget support, so SSH can run over
+USB while Wi-Fi is taken down repeatedly. `iw phy set antenna` needs the
+interface down (mac80211 refuses while running).
+
+## 2026-11-14: Wi-Fi, phase 2 setup; one unintended reset
+
+Wired path for experiments that take Wi-Fi down: a runtime-only configfs
+NCM gadget on the tablet (`a600000.usb`, role `device`), cabled to the
+laptop. SSH runs over IPv6 link-local, so the laptop needs no root and no
+address setup. The laptop's ufw drops inbound traffic, so all connections
+go laptop → tablet. Gone after a reboot.
+
+Test harness (`wlt-run.sh`, kept in the session scratchpad for now): per
+candidate, a firmware directory with the HSP.1.1 amss/m3/regdb and a
+one-entry `board-2.bin` (this unit's board name, checksum fixed); then
+`firmware_class.path` points at it, ath11k is rebound, and the result is
+recorded. Candidates: c0 the reference entry repacked, c1 Samsung's
+`bdwlang.elf`, c2 Samsung's payload in the reference ELF container.
+
+**The tablet hard-reset during the run.** It was not intended, and AGENTS.md
+requires asking before anything that may reboot. Evidence: the journal shows
+the runner start (22:35:40) and two network changes (22:35:50, 22:36:10),
+which fit c0 coming up and c1 starting. The laptop saw the USB device
+disappear at 22:36:33. The persistent journal kept no kernel lines from
+that window (written but not flushed), and pstore is empty. So it was not
+a logged panic but a reset below the kernel.
+
+Hypothesis, not proven: c1 crashed HSP.1.1 into RDDM, as in M4 step 4,
+where the same crash did **not** reset the tablet. What is new is that the
+runner unbinds and rebinds ath11k right after detecting the crash. Touching
+the endpoint while its firmware is in RDDM can stall the bus, and Qualcomm
+SoCs reset on an unrecoverable bus stall. The results file was in `/tmp`
+and was lost.
+
+Rules for the next runs: stream the kernel log live to the laptop over
+the USB SSH link, so a reset still leaves the log; keep results in the
+home directory; after a crash, let ath11k finish its own recovery before
+unbinding; and treat any candidate that can crash the firmware as
+reset-capable, which needs the owner's go-ahead.
+
+Runner v2 (no unbind after a crash; results in `~/wlt`; kernel log
+streamed live to the laptop):
+- c0 (reference repacked): up. Scan 2.4 GHz −7 dBm, 5 GHz −75 dBm; link
+  `[-78, -86]` on 5 GHz. Matches the default set, so the harness is valid.
+- c2 (Samsung payload in the reference ELF container): `firmware crashed:
+  MHI_CB_EE_RDDM` 0.35 s after `fw_version`, then `ignore reset dev flags
+  0x8000` and, 10 s later, `failed to wait board file download request:
+  -110`. ath11k does **not** recover by itself from a crash during board
+  data download. So the container is not the problem; the payload content
+  is.
+- Deliberate test: unbinding and rebinding ath11k in that state. The
+  owner reports that the tablet stayed usable, but Wi-Fi was gone (no
+  adapter shown) until a reboot. My first reading, a frozen SoC, was
+  wrong: the SSH-over-USB path died because NetworkManager on the laptop
+  ran DHCP on the gadget link and, on timeout, deactivated it and removed
+  its addresses. The laptop now has a static `tab-usb` profile (10.55.0.1/24,
+  matched on the gadget's fixed MAC), and the tablet side is unmanaged
+  with 10.55.0.2. The first unintended reset (USB disconnect seen on the
+  laptop) is still unexplained. Rule: after a firmware crash, do not unbind;
+  reboot cleanly, which the runner does itself (`REBOOT_ON_CRASH=1`).
+
+## 2026-11-15: Wi-Fi, newer firmware takes Samsung's calibration
+
+**Bisection abandoned.** `bisect.py` built the reference BDF with Samsung's
+bytes in subsets of the 282 differing regions. Every subset crashed
+HSP.1.1-03125, down to single regions: the header (0x0A, 29 bytes), one
+byte at 0x3F (`21` → `2a`), one byte at 0x199, and even the last region
+alone (0xE328, `000000` → `240018`). Several valid upstream BDFs carry
+`240018` there and load fine. Across all 48 upstream BDFs only the u16 at
+0x0A behaves like a checksum, so there is no hidden checksum: the fields
+depend on each other (a flag or count plus the table it describes), and
+region splicing cannot give meaningful results. Controls: c0 (reference)
+still comes up in the same harness, and a whole unmodified upstream file
+(Hamoa IoT EVK) comes up too.
+
+**Upstream BDF survey** (HSP.1.1-03125, all chip-id 18 entries of
+`board-2.bin` loaded under this unit's board name, one scan each):
+two groups on 5 GHz, −76/−77 dBm (the reference and some others) and
+−64/−65 dBm (Hamoa IoT EVK `6ef727ac`/`2d5171d6`, `af6b2792`, `b2ba9aa8`,
+`48c910f8`, `6952d6d3`, `ee92b898`, `cf93b9e8`, the HP G8 Lancia entries).
+`24d7ede7` crashed. 2.4 GHz is the same for all.
+
+**Newer firmware.** linux-firmware `main` has
+`ath11k/WCN6855/hw2.0/nfa765/{amss,m3}.bin`,
+`WLAN.HSP.1.1-04866.5-QCAHSPSWPL_V1_V2_SILICONZ_IOE-1` (2026-02-04), used
+upstream as a "usecase" firmware selected by device compatible. Loaded
+through `firmware_class.path` with the HSP.1.1 regdb:
+- reference BDF: up, same as on 03125.
+- **Samsung `bdwlang.elf` unmodified: up.** 2.4 GHz TCP 102 Mbit/s receive,
+  60 Mbit/s send (reference on the same link: 91 and 22), no stalls,
+  HE-MCS 10-11 with 2 streams. 5 GHz receive −42 dBm (`[-60, -44]`), next to
+  the laptop's −39; the reference gives −85 to −89.
+- But 5 GHz **transmit fails**: associated, rate stuck at legacy 48 Mbit/s
+  or HE-MCS 0, `tx failed` 31 of 40 then 68 of 109, so DHCP times out and
+  NetworkManager falls back to 2.4 GHz. Regulatory limits are normal
+  (23-24 dBm at 5.2 GHz), txpower 19 dBm. `iw phy set antenna` is not
+  supported by ath11k here (EOPNOTSUPP even with the interface down).
+
+**Samsung's variants are chain masks.** `bdwlang.elf1` and `.elf2` differ
+from `bdwlang.elf` in 12 bytes: six fields (payload 0x424, 0x426,
+0x4B0-0x4B6) go from `3` to `1` (chain 0 only) or `2` (chain 1 only), plus
+0x20, 0x1D1, 0x77F, 0x8B1 and the checksum. `.elf10` changes only 0x1D1,
+0x77F, 0x8B1. They are Samsung's own single-chain files, valid as they are.
+- `.elf2` (chain 1 only): up; 2.4 GHz HE-MCS 11 NSS 1, no tx failures; 5 GHz
+  scans at −41 dBm, but association to 5 GHz fails in the config stage.
+- `.elf1` (chain 0 only) left the tablet offline overnight: chain 0 sees the
+  2.4 GHz AP at −74 dBm (chain 1: −13), so after the 5 GHz attempt it could
+  not rejoin. The owner restarted it. `to5gl.sh` now has a watchdog that
+  restores the default firmware path and rebinds when the gateway does not
+  answer.
+- `.elf10` (both chains): same as `bdwlang.elf`; 5 GHz receive −40 dBm, sends
+  mostly fail (36 of 49).
+- Transmit power fixed at 8 dBm: no better.
+
+**The 5 GHz transmit failure follows the firmware, not the BDF.**
+- Hamoa IoT EVK BDF on HSP.1.1-04866.5: 5 GHz receive −41 dBm
+  (`[-57, -41]`), sends fail 20 of 27.
+- Control, the default set (HSP.1.1-03125 + reference) at the same spot and
+  time: receive −75 dBm (`[-77, -80]`), sends fail 4 of 133.
+
+Reading, not proven: one 5 GHz front-end control (the T/R switch or LNA/PA
+enables of the external FEM) is driven differently by the two builds. Under
+04866.5 the 5 GHz path behaves as if stuck in receive mode: receive gains
+~35 dB, transmit hardly reaches the AP. Under 03125 it behaves as if in a
+transmit or bypass state. Stock (HSP.2.0 + cnss2) gets this right, so the
+setting comes from what stock provides: the BDF fields as HSP.2.0 reads
+them, or something cnss2 sends over QMI/WMI that ath11k does not.
+- Ruled out: the RF rails. Stock cnss DT asks for S4E 0.966 V, S4G 1.35 V,
+  S6G 1.9 V (PDC "up" values) and S2G 1.012 V; on the tablet they read
+  968/1352/1904/1012 mV, all in high-power mode (`opmode` fast).
+
+Open leads: what cnss2 sends that ath11k does not (QMI host capabilities,
+XO calibration, antenna/FEM GPIO config; a frequency-offset error would hurt
+5 GHz transmit first and leave receive intact), and HSP.2.0 under ath11k.
+
+**What stock cnss2 tells the firmware** (from `vendor_dlkm` modules, no
+device needed):
+- QMI tables in `wlan_firmware_service.ko`: host capability TLVs go up to
+  0x2E (ath11k sends 0x10-0x1C); `wlan_cfg` adds 0x15-0x17. But
+  `cnss_wlfw_host_cap_send_sync` only fills client count, wake MSI,
+  cal_done, an IOVA range and a feature list.
+- `Host BDF config: HW_XPA: %d CalDB: %d` is logged in
+  `cnss_wlfw_bdf_dnld_send_sync` from the BDF download **response**, TLV
+  0x10 `host_bdf_data` (u64), bit 0 = HW_XPA. The firmware reports from the
+  BDF whether the board has an external PA. cnss2 only logs it.
+- `ant_from_macloader`: Samsung's macloader passes an antenna setting to
+  cnss2 (most likely the `.elf1/.elf2/.elf10` selection).
+- Next step needs the tablet in One UI: `tools/gts9p/android-wifi-capture.sh`
+  restarts Wi-Fi as root and saves cnss2's kernel and IPC logs (MACs and
+  SSIDs scrubbed).
+
+**Stock bring-up captured** (owner ran `android-wifi-capture.sh` on One UI;
+logs in `device-info/info/wifi-capture/`, kept out of the repo). Wi-Fi off
+gives cnss idle shutdown; on gives idle restart. The order:
+1. Host capability: 1 client, wake MSI, **`Calibration done is 1`**, IOVA
+   0xa0000000+0x10010000, **feature list 0x7**.
+2. Target capability: chip 0x12, board 0xff, otp 0x440102, firmware
+   `WLAN.HSP.2.0.c11-00358`. `Voltage for CPR: 800mV`, then an AOP message
+   `{class: wlan_pdc, ss: rf, res: s2g.v, dwnval: 800}`.
+3. REGDB, then an **INI download** (`wlan-connection-roaming.ini`, 664
+   bytes), then the BDF (`ant_from_macloader 0`, so `bdwlang.elf`):
+   **`Host BDF config: HW_XPA: 1 CalDB: 0`**.
+4. M3, QDSS config (missing, ignored), FW init done, INI sync, WLAN config,
+   mission mode, pin-connect result `pwr_pin 0x1 phy_io_pin 0x0 rf_io_pin 0x0`.
+
+Stock tells the firmware that cold-boot calibration is done; it ran at
+boot (that part of the log has rotated out). ath11k has cold-boot
+calibration support but disables it for WCN6855 (`coldboot_cal_mm =
+false`), so it sends `cal_done = 0`. That is the first lead for the 5 GHz
+transmit failure: transmit-path calibration may never run. Next: ath11k
+modules with `coldboot_cal_mm = true` (and firmware restart after
+calibration) for WCN6855, loaded by hand on the tablet.
+
+**Cold-boot calibration test** (ath11k built out of tree with
+`coldboot_cal_mm = true` and `cbcal_restart_fw = true` for WCN6855,
+stripped and signed with the build's module key, because lockdown is in
+integrity mode; loaded by hand, nothing flashed):
+- HSP.1.1-04866.5 + Samsung `bdwlang.elf`: the firmware boots twice
+  (calibration, then mission mode), no timeout warning, up after 15 s. The 5 GHz
+  per-chain receive swaps (`[-44, -67]`, before `[-60, -44]`), but sends still
+  fail, 58 of 74. **Not the fix.**
+- HSP.2.0.c11-00358 (stock) + Samsung: still `firmware crashed:
+  MHI_CB_EE_RDDM` ~2 s after `wlp1s0` appears, after `failed to set wmm
+  params: -11`. The runner rebooted cleanly. Calibration does not cure the
+  HSP.2.0 crash either.
+
+## 2026-11-15: Wi-Fi, getting Samsung's HSP.2.0 firmware to run under ath11k
+
+Test modules: ath11k built out of tree from a copy (diff in
+`docs/gts9p/wip/ath11k-hsp20-experiments.patch`, not part of the build),
+with `CONFIG_ATH11K_DEBUG` forced on, stripped and signed with the build key,
+loaded by hand by `modtest.sh` (debug mask 0x272: WMI, MAC, boot, QMI,
+regulatory). The HSP.2.0 set is the image's
+`/usr/lib/firmware/gts9p-wlan-samsung` (amss/m3/regdb from the tablet +
+`bdwlang.elf`).
+
+Bisecting the crash:
+- NetworkManager stopped, interface left down: **no crash** in 45 s.
+- `ip link set up` alone: crash ~11 s later, after `vdev create`, vdev params
+  (NSS, encap/decap, RTS), STA power-save params, slot time, preamble and
+  `VDEV_SET_WMM_PARAMS`. HSP.2.0 also sends an event ath11k does not know
+  (`0x38008`, WMI_GRP_PROTOTYPE).
+- Module switches added to skip vdev params by id, power save or WMM:
+  skipping all of them → no crash; skipping only the vdev params → crash;
+  **skipping only WMM → no crash**. The trigger is `WMI_VDEV_SET_WMM_PARAMS`.
+- Sending default EDCA values for not-yet-configured ACs: still crashes.
+  Deferring WMM until `vdev up` (as qcacld does): HSP.2.0 scans, starts the
+  vdev on 5 GHz and **associates**, then crashes on the 11ax MU-EDCA variant
+  of the same command; with MU-EDCA disabled it crashes on the deferred
+  legacy WMM right after `vdev up`. So it is the command itself in any
+  state.
+- qcacld builds the command identically (`send_process_update_edca_param_cmd_tlv`
+  in `qca_cld3_qca6490.ko`: outer and inner TLV tag 0xc7, inner length 0x18,
+  same field order; ath11k's `WMI_TAG_VDEV_SET_WMM_PARAMS_CMD` is also 0xc7).
+  The format is not the problem; applying it faults in firmware. The dump
+  names the fault each time: `ExIPC: Exception recieved tid=1a
+  inst=17be7d0 cause=7003` (data TLB miss at the same instruction).
+- **WMM never sent** (`gts_skip_wmm=1`): HSP.2.0 stays up, NetworkManager
+  joins the 5 GHz network and gets an address, receive −40 dBm (`[-39,
+  -58]`). But sends still fail (67 of 121), as on HSP.1.1-04866.5 with the
+  same BDF. Stock Android sends fine with this exact firmware and BDF, so the
+  5 GHz transmit problem is a host-side difference, not firmware.
+- IOVA window: stock tells the firmware `iova 0xa0000000 size 0x10010000`;
+  ath11k's segments sat at 0xfaffc000-0xff000000. With a DMA limit of
+  0xafffffff (`gts_iova_window=1` on ath11k_pci) they move to
+  0xae000000-0xae800000, but HSP.2.0 still crashes on WMM. Ruled out.
+- HSP.2.0 without WMM on **2.4 GHz**: TCP 93 Mbit/s receive, 66 Mbit/s send
+  (HE-MCS 11, 2 streams). Samsung's firmware works under ath11k on 2.4 GHz.
+- 5 GHz with HE switched off for 5 GHz only (`gts_no_he=1`; 6 GHz needs HE
+  or cfg80211 refuses to register): VHT, sends still fail (23 of 32). Not
+  HE-specific. Receive −33 dBm (`[-33, -59]`).
+- Per-chain picture under HSP.2.0: 5 GHz chain 0 strong (−33), chain 1
+  weak; 2.4 GHz chain 1 strong (−14), chain 0 weak (−77). One good antenna
+  per band.
+- `btcoex_cont_config` (started by Android when the driver loads) only
+  enables BT-coex contention debug info. Not relevant.
+- Samsung `.elf1` (chain 0 only) on HSP.2.0 at 5 GHz: receive −37 dBm on
+  the single chain, sends fail 48 of 61. Chain 1 only (`.elf2`) could not
+  associate. Both 5 GHz transmit chains fail; it is not one bad path.
+- **HSP.1.1-04866.5 + reference BDF at 5 GHz: sends work** (4 of 210
+  failed), receive weak (−83, `[-86, -87]`). So the transmit failure follows
+  the BDF, not the firmware: the reference BDF gives working transmit and
+  weak receive; Samsung's and Hamoa's give strong receive and failing
+  transmit. Samsung's BDF declares an external PA (`HW_XPA: 1` in stock's
+  log). Reading: the external 5 GHz front-end's receive side works, its
+  transmit side (XPA) is not enabled or biased under Linux, while stock
+  Android enables it with the same firmware and BDF.
+- No amplifier regulator or GPIO in the stock DT (only WLAN_EN on GPIO80,
+  the cnss supplies the port already sets). The FEM is driven by the
+  QCA6490's own pins, so what enables it must be something the host sends.
+- Bluetooth soft-blocked (rfkill): no change (15 of 19 failed). Not coex
+  with an active BT radio.
+- Stock's `wlan-connection-roaming.ini` (sent to the firmware at start) is
+  roaming and DTIM settings only.
+
+**Stock WMI command sequence captured** (owner, One UI; qcacld's debugfs
+`qca6490/WMI_SOC0_PDEV0/wmi_command_log` keeps 1024 entries but prints the
+last 100, and the directory is re-created at each chip power-up, so
+`tools/gts9p/android-wmi-init-capture.sh` polls it across a power-up; 1050
+snapshots merged into 402 commands from `WMI_INIT` to the connected state;
+raw data in `device-info/info/wmi-init/`, out of the repo). Names from
+Qualcomm's `wlan-fw-api` `wmi_unified.h` (android.googlesource.com).
+Commands stock sends that ath11k does not, among others:
+`WMI_PDEV_FEATURESET_CMDID` (right after INIT), `PDEV_SET_PARAM` for
+coex/retry/stats params (0x90-0xe4: smart/alternative chainmask scheme 0,
+ABG_MODE_TX_CHAIN_NUM 0, PCIE_HW_ILP 1, ...), `TXPOWER_LIMIT2G/5G = 0x11e`,
+`VENDOR_OUI_ACTION` x10, `COEX_CONFIG` x8, `PDEV_SET_MAC_CONFIG`,
+`VDEV_CHAINMASK_CONFIG` (2/2/2), `VDEV_SET_GTX_PARAMS`, and
+**`WMI_VDEV_SET_TPC_POWER_CMDID` right after `VDEV_START` on 5 GHz**
+(vdev 0, psd 0, **eirp 30 dBm**, power type 0, plus a per-channel list).
+ath11k sends TPC power only for 6 GHz. Hypothesis: Samsung's/Hamoa's BDF
+leave transmit power to the host's TPC command (the reference BDF does
+not), so without it 5 GHz transmit has no valid power. Test switch
+`gts_tpc_5g=<dBm>` added: one non-PSD level per bandwidth (20/40/80 MHz
+centres), EIRP = min(regulatory max, value).
+- `gts_tpc_5g=30` on HSP.2.0 + Samsung (WMM held back): the command goes out
+  after vdev start (3 levels, 80 MHz), the STA associates on 5 GHz
+  (receive −37 dBm), but the 4-way handshake times out after 10 s (EAPOL
+  replies never reach the AP; wpa_supplicant reports WRONG_KEY). 5 GHz
+  transmit is still broken. **TPC power alone is not the fix.**
+- Still unexplored from the stock sequence: `PDEV_FEATURESET`,
+  `PDEV_SET_MAC_CONFIG`, `COEX_CONFIG` x8, the pdev params 0x90-0xe4,
+  `VDEV_SET_GTX_PARAMS` (green TX), `VENDOR_OUI_ACTION`, and the contents of
+  `WMI_INIT` itself (resource config, host capabilities), which the log
+  shows only by its first words.
+- Stock-settings replay (`gts_replay=1`: the 31 pdev params, 23 vdev
+  params, 3 SMPS params and 8 COEX_CONFIG entries from the capture, coex
+  args 3-6 unknown so sent as 0): all accepted, but the STA then never
+  associates on 5 GHz and loses 2.4 GHz too (watchdog reboot). Something in
+  the replay, likely a coex entry with guessed args, breaks the link. Not
+  pursued further.
+- **HSP.1.1-03125 + Hamoa BDF at 5 GHz:** receive −40 dBm, sends fail 40 of
+  54. So with every firmware, every BDF that sets up the external
+  front-end (Samsung, Hamoa) fails to transmit under ath11k, and the
+  reference BDF transmits. A "-64 dBm group" upstream BDF is therefore no
+  shortcut either.
+- Cold-boot calibration without the firmware restart
+  (`cbcal_restart_fw = false`): calibration completes ("cold boot
+  calibration done"), then the firmware crashes entering mission mode. The
+  restart variant was already tested (no change). Reverted to restart.
+- Bluetooth NVM: Linux loads `qca/hpnv21g.bin` (no board id from the
+  controller); the `hpnv21g.b9a/.b9b/.baa/.bb7/.bb9` variants belong to other
+  board ids (`.bb9` differs from `.bin` in 6 bytes). No lead.
+- Regulatory: `iw reg set 00` does not reach the firmware (self-managed
+  regd; no `reg Country 00` event). Test invalid; result unchanged (74 of
+  101 failed).
+- Observation: association always succeeds (auth/assoc are management
+  frames, retried up to 15 times), while data frames (EAPOL, DHCP) mostly
+  fail. Consistent with a very weak 5 GHz transmit signal, not a frame
+  format problem.
+
+Status at the end of 2026-11-15: 5 GHz transmit with front-end BDFs is
+still broken under ath11k. Leads left: the full `WMI_INIT` resource config
+and `PDEV_FEATURESET` payload (qcacld's log shows only 4 words; needs
+disassembly of qcacld's `send_init_cmd_tlv`/featureset sender), the
+`PDEV_SET_MAC_CONFIG` command, and bisecting the replay set without the
+guessed coex entries.
+
+## 2026-11-15 (later): the 5 GHz front-end field in the BDF
+
+**HSP.1.1-04866.5 accepts spliced BDFs** (the reference with Samsung's
+bytes in some regions), unlike 03125. `rxbisect.py` minimised the set of
+Samsung regions that gives strong 5 GHz receive (5200 MHz scan > −60 dBm;
+good ≈ −37, bad ≈ −86, very clean): 16 tests, result **one region, 263:
+24 bytes at payload 0xcc67**. Reference + that region: receive −35 dBm,
+and 5 GHz **transmit fails** (88 of 165), exactly like Samsung's whole
+file. So this field switches the 5 GHz external front-end on (LNA and PA
+path together). Differing bytes (ref → Samsung): 0xcc67 00→01, 0xcc6e
+10→00, 0xcc72 00→01, 0xcc74..0xcc78 `77 80 00 6f 01`→0, 0xcc7a b6→36,
+0xcc7e 00→0a. Next: which of these bytes the receive gain needs, and
+whether a subset gives strong receive with working transmit.
+- Byte-level: of the 9 differing bytes, **0xcc77 alone** (reference 0x6f →
+  0x00) gives the strong 5 GHz receive (−37 dBm); the other 8 alone do
+  nothing.
+- **Reference + 0xcc77=0 at 5 GHz: receive −36 dBm, link 1020/960 Mbit/s
+  (HE-MCS 10/9, 2×2, 80 MHz), 2 of 131 sends failed.** 5 GHz works.
+- Better for both bands, **z1** = Samsung's bdwlang.elf with the reference
+  front-end field (0xcc67, 24 bytes) and 0xcc77=0: 5 GHz receive −35 dBm,
+  rx HE-MCS 9 / tx HE-MCS 11 (1200 Mbit/s), 1 of 123 failed; 2.4 GHz TCP 88
+  down / 60 up (Samsung-level).
+- TCP to the laptop at 5 GHz: 110-270 down, 40-60 up. Latency is the limit:
+  tablet → router 4 ms with power save off, but tablet ↔ laptop 27-90 ms
+  with 100-250 ms spikes (power save on the tablet, and the laptop's
+  MT7925 power save). To measure with the laptop's power save off.
+- Packaged (`7ae2902`): `fetch-wcn6855-firmware.sh` also fetches
+  `nfa765/{amss,m3}.bin` at linux-firmware `b56c03b6` (pinned hashes);
+  `patch-release-rootfs.py` builds z1 (`gts9p_bdf`) from the tablet's own
+  bdwlang.elf and the pinned reference entry, byte-identical to the tested
+  file.
+
+## 2026-11-15: Wi-Fi confirmed by the owner
+
+Update `ubuntu-26.04-sm-x810-dev-update-00b6910.zip` (HSP.1.1-04866.5 +
+the gts9p BDF; overlay `amss.bin` and `board-2.bin` checked byte-identical
+to the hand-tested files). The owner: "it WORKS correctly, the connection is
+great, its fast. and works just as well as it does on oneui."
+
+Everything about Wi-Fi is now condensed in [wifi.md](wifi.md), and the test
+tools are in `tools/gts9p/wifi/` (generalised from the session scripts:
+no network names, BSSIDs, passwords or user paths; those come from the
+environment).

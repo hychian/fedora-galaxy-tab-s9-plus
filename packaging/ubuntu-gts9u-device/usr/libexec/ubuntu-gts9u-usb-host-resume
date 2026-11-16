@@ -1,0 +1,23 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+# Ported from gts9uwifi-usb-host-resume of the postmarketOS gts9uwifi port.
+#
+# The SM8550 DWC3 host reports an xHCI Host System Error when the board comes
+# back from the pm_test=platform cycle that revives the panel after a cold
+# boot, and everything behind the port is then lost until it is replugged
+# (measured on the SM-X810: "xhci-hcd: WARNING: Host System Error", then every
+# device behind the hub failing with -108).  Recreate xHCI by bouncing the
+# role switch, but only when the port was already the USB data host:
+# device-mode (gadget) connections are deliberately left untouched.
+set -eu
+
+role=/sys/class/usb_role/a600000.usb-role-switch/role
+
+[ -w "$role" ] || exit 0
+[ "$(cat "$role")" = host ] || exit 0
+
+echo device > "$role"
+sleep 1
+echo host > "$role"
+echo 'ubuntu-gts9u-usb-host-resume: recreated the USB host after the platform cycle'

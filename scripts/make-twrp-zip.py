@@ -62,6 +62,10 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("bundle", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--update-binary", type=Path, default=None,
+        help="installer script to package instead of configs/twrp/ubuntu-update-binary "
+        "(another board, e.g. configs/twrp/gts9p/)")
     parser.add_argument("--update-payload", type=Path,
                         help="non-destructive update packages produced by build-update-payload.py")
     parser.add_argument("--update-only", action="store_true",
@@ -106,7 +110,8 @@ def main() -> None:
         if actual_size != expected_size:
             raise SystemExit(f"{name}: expected {expected_size}, got {actual_size}")
 
-    update_binary = args.project / "configs/twrp/ubuntu-update-binary"
+    update_binary = args.update_binary or (
+        args.project / "configs/twrp/ubuntu-update-binary")
     updater_script = args.project / "configs/twrp/updater-script"
     if not update_binary.is_file() or not updater_script.is_file():
         raise SystemExit("TWRP installer sources are missing")
