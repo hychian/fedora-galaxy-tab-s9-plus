@@ -143,8 +143,18 @@ EOF
 		[ -f "$pkgdir/DEBIAN/$s" ] && chmod 0755 "$pkgdir/DEBIAN/$s"
 	done
 	find "$pkgdir" -exec touch -h -d '@0' {} +
-	dpkg-deb --root-owner-group --build "$pkgdir" \
-		"$out/${name}_${version}_arm64.deb" >/dev/null
+	if command -v dpkg-deb >/dev/null; then
+		dpkg-deb --root-owner-group --build "$pkgdir" \
+			"$out/${name}_${version}_arm64.deb" >/dev/null
+	else
+		# Hosts without dpkg (Arch, CachyOS): build it inside the chroot,
+		# as build-libfprint-el721.sh does.
+		rm -rf -- "$buildroot/tmp/deb-$name"
+		cp -a -- "$pkgdir" "$buildroot/tmp/deb-$name"
+		run "dpkg-deb --root-owner-group --build /tmp/deb-$name /tmp/deb-$name.deb >/dev/null"
+		cp -- "$buildroot/tmp/deb-$name.deb" "$out/${name}_${version}_arm64.deb"
+		rm -rf -- "$buildroot/tmp/deb-$name" "$buildroot/tmp/deb-$name.deb"
+	fi
 	echo "built ${name}_${version}_arm64.deb"
 }
 
