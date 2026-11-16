@@ -2,7 +2,7 @@
 > Image pending
 
 Ubuntu 26.04 LTS arm64 for the Samsung Galaxy Tab S9 Plus Wi-Fi
-(`SM-8910`, `gts9pwifi`), with GNOME 50 on Wayland and Linux 7.2.9.
+(`SM-X810`, `gts9pwifi`), with GNOME 50 on Wayland and Linux 7.2.9.
 
 > [!warning]
 > As you can see, this project is mostly AI generated, I do test stuff myself though and I use this as a daily driver so I try to ensure stuff works. I do read most of the code. Dont trust this if you really need your tablet to work perfectly, there will be plenty of bugs.
@@ -61,7 +61,7 @@ Features:
 
 ## Installation
 
-> [!danger]
+> [!WARNING]
 > This installation guide is work in progress, dont use it until I finish it. Most of it applies to both tablets but I havent published a build yet. You really shouldn't install this yet, I still have a bit to go before I think its ready for anyone to use.
 
 Both ways use the same installation ZIP. The only difference is whether you
