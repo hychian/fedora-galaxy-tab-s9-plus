@@ -63,7 +63,9 @@ umount_pseudo() {
 }
 trap umount_pseudo EXIT
 
-run() { mount_pseudo; chroot "$buildroot" /bin/bash -euo pipefail -c "$1"; }
+# Ubuntu's PATH inside the chroot, whatever the host's sudo passes: Arch-based
+# hosts merge sbin into bin and leave /usr/sbin (ldconfig) out of it.
+run() { mount_pseudo; chroot "$buildroot" /usr/bin/env PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /bin/bash -euo pipefail -c "$1"; }
 step() { printf '\n########## %s\n' "$1"; }
 
 # ---------------------------------------------------------------------------
