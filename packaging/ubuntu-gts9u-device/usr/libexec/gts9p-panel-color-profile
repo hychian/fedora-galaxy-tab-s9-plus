@@ -1,0 +1,43 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+# Galaxy Tab S9+: give the built-in panel a colour profile so Night Light
+# works.
+#
+# Mutter applies Night Light by generating a gamma LUT from the monitor's
+# colour profile (meta-color-device.c update_white_point). For an external
+# monitor it builds that profile from the EDID; the DSI panel has no EDID
+# (colord: "failed to get edid data"), so the device in colord had no
+# profile, update_white_point returned early and GAMMA_LUT stayed unset,
+# although the CRTC offers a 1024-entry LUT. Assigning colord's standard
+# sRGB profile made Mutter write the LUT at once (2026-11-15).
+#
+# Runs at login (XDG autostart). colord's modify-device action is allowed for
+# the active local session. A profile the user chose is left alone.
+grep -qa 'samsung,gts9pwifi' /proc/device-tree/compatible 2>/dev/null || exit 0
+command -v colormgr >/dev/null 2>&1 || exit 0
+
+device=
+i=0
+while [ $i -lt 60 ]; do
+	info=$(colormgr find-device xrandr-DSI-1 2>/dev/null)
+	device=$(printf '%s\n' "$info" | awk '/^Object Path:/ {print $3; exit}')
+	[ -n "$device" ] && break
+	sleep 2
+	i=$((i + 1))
+done
+if [ -z "$device" ]; then
+	echo "gts9p-panel-color-profile: colord has no device for DSI-1" >&2
+	exit 0
+fi
+if printf '%s\n' "$info" | grep -q '^Profile 1:'; then
+	exit 0
+fi
+profile=$(colormgr find-profile-by-filename sRGB.icc 2>/dev/null | awk '/^Object Path:/ {print $3; exit}')
+if [ -z "$profile" ]; then
+	echo "gts9p-panel-color-profile: colord has no sRGB.icc" >&2
+	exit 0
+fi
+colormgr device-add-profile "$device" "$profile" &&
+	colormgr device-make-profile-default "$device" "$profile" &&
+	echo "gts9p-panel-color-profile: assigned sRGB to the built-in panel"

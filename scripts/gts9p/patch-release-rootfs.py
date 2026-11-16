@@ -56,6 +56,7 @@ OVERLAY_SCRIPTS = (
     "usr/libexec/ubuntu-gts9u-fingerprint-provision",
     "usr/libexec/ubuntu-gts9u-fingerprint-cleanup",
     "usr/lib/systemd/user-environment-generators/60-gts9p-turnip-flushall",
+    "usr/libexec/gts9p-panel-color-profile",
 )
 # Non-executable device-package files the S9+ adds.
 OVERLAY_FILES = (
@@ -69,6 +70,7 @@ OVERLAY_FILES = (
     # multi-user.target) with it, so GNOME Shell's activation request timed
     # out and the Quick Settings power-mode button was missing.
     "usr/lib/systemd/system/ubuntu-gts9u-sensors-resume.service",
+    "etc/xdg/autostart/gts9p-panel-color-profile.desktop",
     "usr/share/gnome-shell/extensions/gts9u-fingerprint-overlay@agcarbajo/geometry.js",
     "usr/share/gnome-shell/extensions/gts9u-fingerprint-overlay@agcarbajo/extension.js",
 )

@@ -50,6 +50,7 @@ row here; the few that do not exist on the S9+ are listed at the end.
 | Internal panel AMSA24VU05, 2800×1752 | ✅ | Needs the X910's cold-boot `pm_test=platform` cycle (id `00 00 00` → `80 00 05`), now automatic |
 | Boot logo / splash | 🟡 | A few seconds of black after the Samsung logo while the panel recovers. Once, on the first boot, the logo only appeared after a Power press |
 | Brightness control | ✅ | DCS 0x51 |
+| Night Light | 🟡 | **Fix built, pending the owner's test of the update.** It did nothing because the DSI panel has no EDID, so colord's device for it had no colour profile and Mutter (`update_white_point`) never wrote the CRTC's 1024-entry `GAMMA_LUT`. Assigning colord's sRGB profile made it work at once (owner: "Night light works!"). A login autostart (`gts9p-panel-color-profile`) now assigns sRGB when the panel has no profile. The X910 panel probably needs the same (untested) |
 | Automatic brightness (light sensor) | ❌ | The S9+ SSC has the `auto_brightness` stream (CAPELLA VEML3328) and accepts the enable request, but delivers **no samples**, even with the sensor covered and uncovered (owner, 2026-11-15). libssc selects that stream only on the X910. Next: capture what One UI's sensor HAL sends at start-up (needs an Android session) |
 | Auto-rotation (accelerometer) | ✅ | S9+ mount matrix (180° from the X910's) |
 | Adreno 740 GPU, hardware rendering | ✅ | GNOME About shows the Adreno GPU (freedreno), and the tablet's own zap shader loads |

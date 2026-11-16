@@ -1553,3 +1553,27 @@ screen-state (615) and brightness (611) messages, or capture One UI.
 Owner on update `798afba`: glitches gone, compass works better, sensors
 fine, the power-mode and auto-rotate buttons present. Open from this list:
 the ambient light sensor (no samples on the S9+).
+
+## 2026-11-15: Night Light
+
+Owner: Night Light does nothing. Kernel side fine: all three DPU CRTCs have
+`GAMMA_LUT` and `GAMMA_LUT_SIZE` 1024 (read with libdrm via ctypes,
+`drmModeGetCrtc().gamma_size` 1024 too); SM8550's DSPP declares the GC block.
+Mutter's `GetCrtcGamma` returning an empty table only means no LUT was set.
+With Night Light forced on (2700 K, all day), gsd-color reported
+`NightLightActive` true and temperature 2700, but `GAMMA_LUT` stayed 0.
+Mutter 50.1 `meta-color-device.c` `update_white_point` returns early without
+an assigned colour profile, and for monitors Mutter builds that profile
+from the EDID; colord logs "failed to get edid data: EDID length is too
+small" for the DSI panel, and `colormgr find-device xrandr-DSI-1` showed no
+profile. Assigning `/usr/share/color/icc/colord/sRGB.icc` as the default
+(root, over SSH; polkit allows it for the active session) made Mutter
+write the LUT immediately (`GAMMA_LUT` blob 114); the owner confirmed the
+screen turned warm. Settings restored afterwards.
+
+Fix: `usr/libexec/gts9p-panel-color-profile` (S9+ only) waits for colord's
+DSI-1 device and assigns sRGB if it has no profile, run at login by
+`/etc/xdg/autostart/gts9p-panel-color-profile.desktop` (no enabling needed,
+unlike a user unit; the S9+ build runs no postinst). For an end-to-end test
+the profile was removed again (`Device.RemoveProfile` over D-Bus; this
+colormgr has no remove command), so the update must restore it at login.

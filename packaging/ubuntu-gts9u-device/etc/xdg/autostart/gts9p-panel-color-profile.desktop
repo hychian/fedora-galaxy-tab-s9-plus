@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Galaxy Tab S9+ panel colour profile
+Comment=Gives the built-in panel a colour profile so that Night Light works
+Exec=/usr/libexec/gts9p-panel-color-profile
+OnlyShowIn=GNOME;
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
