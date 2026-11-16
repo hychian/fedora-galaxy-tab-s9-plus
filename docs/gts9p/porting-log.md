@@ -1461,3 +1461,49 @@ Everything about Wi-Fi is now condensed in [wifi.md](wifi.md), and the test
 tools are in `tools/gts9p/wifi/` (generalised from the session scripts:
 no network names, BSSIDs, passwords or user paths; those come from the
 environment).
+
+## 2026-11-15: GTK 4 holes, Quick Settings buttons, sensors
+
+Owner's next list: GTK 4 glitches, disappearing Quick Settings buttons,
+sensors with a Galaxy Companion page; then night light, then DisplayPort,
+then the "off after sleep" shutdowns.
+
+**GTK 4 holes.** Screenshots showed tile-shaped holes in switch tracks and a
+checkerboard in a translucent bar (Galaxy Companion, Settings; worst while
+scrolling, not seen in Files or Firefox). GNOME's screenshot API refuses
+other callers, so frames were captured through Mutter's ScreenCast API and
+PipeWire (`tools/gts9p/render-test/grab.py`). A live test window of animated
+libadwaita switches (`gsklive.py`) reproduces it as dashed row separators;
+`holes.py` counts the broken pixel rows per frame. A single-frame
+re-render through GTK's own renderer is clean, so it is the live
+partial-redraw path. Results (8 frames each): default Vulkan 9, `TU_DEBUG=noubwc`
+9, `GSK_DEBUG=full-redraw` 3-9, NGL + `FD_MESA_DEBUG=noubwc` 3-5,
+**`TU_DEBUG=sysmem` 0**, `GSK_RENDERER=cairo` 0. So Turnip's tiled (GMEM)
+rendering on the Adreno 740 (Mesa 26.0.8, GTK 4.22.4, libadwaita 1.9.1).
+Fix: `usr/lib/systemd/user-environment-generators/60-gts9p-turnip-sysmem`
+adds `TU_DEBUG=sysmem` to the user session on `samsung,gts9pwifi` only
+(keeps an existing `TU_DEBUG`). GL apps (Firefox) are unaffected.
+
+**Power-mode button.** In every boot GDM's request to start
+power-profiles-daemon timed out, and in boots -1, -4 and -6 the user's
+GNOME Shell started before the daemon (e.g. 79.6 s vs 97.4 s). Ubuntu's
+unit has `After=multi-user.target`; the X910 v2.0.0 `ubuntu-gts9u-sensors-resume`
+oneshot held that target 30-70 s. main already made it `Type=simple`; the
+S9+ build overlays only listed files, so it is now added to `OVERLAY_FILES`.
+Wider finding: comparing the repo's device package with the v2.0.0 rootfs,
+about 25 later X910 fixes are not in the S9+ image (sleep mode, storage
+health and failed-resume detection, RTC time, extension recovery, console
+hold, ath12k sleep). To be addressed as its own change.
+
+**Auto-rotate button.** SSC was ready before the session in every logged
+boot and the recovery never failed (30 successes); no tablet-mode switch
+exists (inputs: lid, pen, cover only). Not reproduced; check live next time.
+
+**Sensors.** `ssccli`: magnetometer and compass work (and the accelerometer);
+proximity and light fail with `UNKNOWN`. A preload shim that makes libssc's
+board check pass shows the S9+ has the `auto_brightness` stream (CAPELLA
+VEML3328 Light, on-change) and accepts the enable request, but no samples
+arrived in 90 s while the owner covered and uncovered it. Needs a One UI
+capture of the sensor HAL. Galaxy Companion gets a Sensors page (compass
+dial, accelerometer, magnetometer, orientation, light), tested on the tablet:
+live heading, 9.88 m/s² at rest. Gyroscope deferred by the owner.

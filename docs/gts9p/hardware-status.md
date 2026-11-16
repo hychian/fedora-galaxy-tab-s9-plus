@@ -34,7 +34,9 @@ row here; the few that do not exist on the S9+ are listed at the end.
 | GNOME desktop, GDM, first-run wizard | ✅ | Account created with the S Pen and the on-screen keyboard |
 | Galaxy Companion (S9+ profile) | 🟡 | Dual-boot switching confirmed. The S Pen and Battery pages are installed; the owner has not reported on each of them separately |
 | Reboot / power off | ✅ | |
-| Suspend (idle timeout, power button, power menu) | ✅ | Deep suspend; ten cycles in a row exited cleanly |
+| Suspend (idle timeout, power button, power menu) | 🟡 | Deep suspend; ten cycles in a row exited cleanly. But **sometimes the tablet is off when woken after a longer sleep** (owner). Caught once on 2026-11-15: the boot's log ends at `PM: suspend entry (deep)` (15:54:45) with no resume and no shutdown, so it died asleep or while resuming. Not diagnosed yet |
+| Quick Settings power-mode button | 🟡 | **Fix built, pending the owner's test.** Missing in boots where the session started before power-profiles-daemon: Ubuntu orders it `After=multi-user.target`, which waited 30-70 s for the oneshot SSC sensor recovery, so GNOME Shell's D-Bus activation timed out. The X910's later `Type=simple` sensor unit is now in the S9+ overlay |
+| Quick Settings auto-rotate button | ❔ | Sometimes missing after boot (owner). Not explained by start order (the sensors were ready before the session in every logged boot, and the SSC recovery never failed). Needs a live check while it is missing |
 | Wake (power button, volume keys, S Pen) | ✅ | One press every time, 2-3 s to a lit screen by any method. A press on an idle-blanked display wakes it instead of suspending. Taking the S Pen out also wakes the tablet. The rear camera's focus motor clicks on resume |
 | Double-tap to wake | ⏸ | Deferred by the owner. Needs the FTS1BA90A's low-power gesture mode (stock `enable_settings_aot`) |
 | Media playback with the screen off | ⏸ | Deferred by the owner. Needs the power button to blank instead of suspend, plus a sleep inhibitor while audio plays |
@@ -48,9 +50,10 @@ row here; the few that do not exist on the S9+ are listed at the end.
 | Internal panel AMSA24VU05, 2800×1752 | ✅ | Needs the X910's cold-boot `pm_test=platform` cycle (id `00 00 00` → `80 00 05`), now automatic |
 | Boot logo / splash | 🟡 | A few seconds of black after the Samsung logo while the panel recovers. Once, on the first boot, the logo only appeared after a Power press |
 | Brightness control | ✅ | DCS 0x51 |
-| Automatic brightness (light sensor) | ❔ | The sensors stack runs; brightness following room light is untested. On the X910 the lux comes from the SSC `auto_brightness` stream |
+| Automatic brightness (light sensor) | ❌ | The S9+ SSC has the `auto_brightness` stream (CAPELLA VEML3328) and accepts the enable request, but delivers **no samples**, even with the sensor covered and uncovered (owner, 2026-11-15). libssc selects that stream only on the X910. Next: capture what One UI's sensor HAL sends at start-up (needs an Android session) |
 | Auto-rotation (accelerometer) | ✅ | S9+ mount matrix (180° from the X910's) |
 | Adreno 740 GPU, hardware rendering | ✅ | GNOME About shows the Adreno GPU (freedreno), and the tablet's own zap shader loads |
+| GTK 4 / libadwaita rendering | 🟡 | **Fix built, pending the owner's test.** Tile-shaped holes in Settings and Galaxy Companion lists (cut-out switch tracks, broken separators), worst while scrolling. Measured: Turnip's tiled (GMEM) rendering of GTK's partial redraws; `TU_DEBUG=sysmem` gives 0 broken rows instead of 9, UBWC is not the cause. The S9+ session now gets `TU_DEBUG=sysmem` |
 | USB-C DisplayPort out | ❌ | **Plugging in an external display freezes the tablet** (owner). No video output. The PS5169 redriver probes; the cause is not diagnosed and no logs have been captured yet. Avoid plugging in a display until it is fixed |
 
 ## Input
@@ -107,15 +110,17 @@ row here; the few that do not exist on the S9+ are listed at the end.
 | Charge limit (`charge_control_end_threshold`) | ✅ | Holds exactly at the limit (tested at 48 %: Not charging, 0 mA) and resumes when removed. Set from Galaxy Companion's Battery page (50-95 %), not yet tried there |
 | PPS "super fast" direct charging (SM5440) | ❔ | Capped at 4400 mV, 5–90 %, about 2.2 A. Needs a PPS adapter. Off/on switch: `sm5440_direct.fast_charge`, on Galaxy Companion's Battery page; `sm5440_direct.active` reports a running session |
 | Charge voltage safety | ✅ | 4400 mV (the S9+'s own), never the X910's 4440 |
+| Power modes (power-profiles-daemon) | 🟡 | Balanced and Power Saver (placeholder driver; Power Saver turns CPU boost off). No Performance mode: power-profiles-daemon offers it only with a kernel platform profile, which this board does not have |
 
 ## Sensors and other hardware
 
 | Component | State | Notes |
 |---|---|---|
 | Accelerometer | ✅ | Through the ADSP sensor stack |
-| Gyroscope | ❔ | |
-| Compass | ❔ | |
-| Ambient light | ❔ | See automatic brightness |
+| Gyroscope | ⏸ | Deferred by the owner. libssc has a gyroscope class but its `ssccli` and iio-sensor-proxy do not expose it; needs a package rebuild |
+| Compass | 🟡 | Live heading through the SSC (`ssccli --sensor compass`), shown on Galaxy Companion's new Sensors page. Pending the owner's check against a real compass |
+| Magnetometer | ✅ | X/Y/Z in µT through the SSC (about 100 µT at rest near the desk); on the Sensors page |
+| Ambient light | ❌ | See automatic brightness. The Sensors page shows "Not available" until it delivers |
 | Proximity | ❔ | Not known whether the S9+'s SSC firmware instantiates one (the X910's does not) |
 | Front camera (HI1337, 0x21) | 🟡 | Live picture in GNOME Camera and Firefox. Colours are faded and slightly blue, with noise and some edge distortion; the first open once showed a dark frozen frame |
 | Rear main camera (HI1337 + DW9808 focus) | 🟡 | Live and sharp once focused. The continuous AF keeps probing after it locks, so the image breathes and the focus motor clicks. Noise and some coloured pixels |
