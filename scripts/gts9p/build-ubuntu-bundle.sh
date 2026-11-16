@@ -125,6 +125,17 @@ if [ -n "${LIBFPRINT_DEB:-}" ]; then
 		"$tmp/libfprint/usr/lib/aarch64-linux-gnu/libfprint-2-tod.so.1"
 	extra=(--extra-tree "$tmp/libfprint")
 fi
+# Optional rebuilt iio-sensor-proxy (scripts/build-sensor-packages.sh): only
+# the daemon goes in, over the release's own 3.9 build of the same source.
+if [ -n "${ISP_DEB:-}" ]; then
+	[ -f "$ISP_DEB" ] || die "ISP_DEB not found: $ISP_DEB"
+	rm -rf "$tmp/isp-deb" "$tmp/isp"
+	mkdir -p "$tmp/isp-deb"
+	bsdtar -xf "$ISP_DEB" -C "$tmp/isp-deb"
+	bsdtar -xf "$tmp/isp-deb"/data.tar.* -C "$tmp/isp-deb"
+	install -D -m 0755 "$tmp/isp-deb/usr/libexec/iio-sensor-proxy" "$tmp/isp/usr/libexec/iio-sensor-proxy"
+	extra+=(--extra-tree "$tmp/isp")
+fi
 # Optional adbd for Galaxy Companion's Developer settings
 # (scripts/build-gts9u-adbd.sh): the rebuilt daemon and the archive's runtime
 # libraries it needs, unpacked like libfprint.  The overlay installs regular

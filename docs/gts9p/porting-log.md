@@ -1710,3 +1710,34 @@ with no agent → connected without a prompt; emptied file, no agent →
 `unauthorized`. Stopped afterwards, port closed. Update
 `ubuntu-26.04-sm-x810-dev-update-15de395.zip` (log 40). Pending: owner
 install; USB gadget, on-screen prompt and the Companion page.
+
+## 2026-11-16: Auto Rotate disappears after a resume
+
+Owner: the Auto Rotate quick-settings button vanished around 07:35, the
+moment of a resume. GNOME 50 shows it while Mutter's
+`PanelOrientationManaged` is true (`systemActions.js`; the Shell's own
+`_sensorProxyAppeared` is no longer called). Measured: DisplayConfig
+`PanelOrientationManaged` false while iio-sensor-proxy's
+`HasAccelerometer` was true. With Shell unsafe mode enabled briefly by the
+owner (turned off again afterwards): seat `touch_mode` true, DSI-1 builtin,
+`get_orientation_manager().has_accelerometer` **false**. Ruled out: no
+pointer in Mutter's seat (a stale "Keyboard K380 Keyboard" remains, type
+keyboard), no RemoteDesktop/ScreenCast sessions, libinput holds only the
+boot-time event nodes.
+
+Cause: `ubuntu-gts9u-sensors-resume` restarts iio-sensor-proxy after every
+resume. The proxy owns its bus name before `name_acquired_handler()`
+discovers sensors, and SSC discovery spins the main context; dbus-monitor
+during a restart shows Mutter's GetAll answered with
+`HasAccelerometer false` and no PropertiesChanged afterwards, because
+`send_dbus_event()` signals only clients that claimed a sensor and Mutter
+claims only after seeing an accelerometer. At boot GNOME starts after the
+proxy has finished, which is why the button is there until the first
+resume. The same restart with the session running reproduces it at will.
+
+Fix: `packaging/sensors/announce-sensors-after-ssc-discovery.patch`
+broadcasts the Has* properties once discovery has opened the drivers
+(after `fix-early-ssc-claim-race.patch`); iio-sensor-proxy `3.9-gts9u5`.
+Compiled on the PC with `gcc -fsyntax-only -Wall` (clean); the arm64
+package build and the owner's test are pending. The bundle takes the
+rebuilt daemon through `ISP_DEB`.

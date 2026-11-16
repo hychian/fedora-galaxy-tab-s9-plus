@@ -1,0 +1,82 @@
+Announce the discovered sensors to every listener, not only to claimants.
+
+iio-sensor-proxy owns its bus name before name_acquired_handler() discovers
+the sensors.  With IIO that discovery is synchronous, so no D-Bus request is
+answered before it ends.  SSC discovery spins the main context, and a client
+that reads the properties in that window (Mutter's MetaOrientationManager,
+on name-appeared) gets HasAccelerometer=false.  The PropertiesChanged that
+follows discovery goes, through send_dbus_event(), only to clients that have
+claimed a sensor -- and Mutter claims only once it has seen an accelerometer.
+
+Measured on the Galaxy Tab S9+ (2026-11-16): after the resume service
+restarted the proxy, Mutter's has-accelerometer stayed false, so
+PanelOrientationManaged was false and GNOME hid Auto Rotate until the next
+login; dbus-monitor showed the GetAll replies with HasAccelerometer false
+and no PropertiesChanged afterwards.
+
+After discovery, broadcast the Has* properties (destination NULL).  Applies
+after fix-early-ssc-claim-race.patch.
+
+diff --color -ru a/src/iio-sensor-proxy.c b/src/iio-sensor-proxy.c
+--- a/src/iio-sensor-proxy.c
++++ b/src/iio-sensor-proxy.c
+@@ -389,6 +389,51 @@
+ 		g_assert_not_reached ();
+ }
+ 
++/*
++ * send_dbus_event() reaches only the clients that claimed a sensor.  That
++ * suffices upstream, where IIO discovery finishes before the main loop runs,
++ * so nobody can read the properties before the sensors exist.  SSC discovery
++ * spins the main context with the bus name already owned, though: a watcher
++ * such as Mutter reads HasAccelerometer=false in that window, never claims,
++ * and is never told otherwise -- GNOME then hides Auto Rotate until the next
++ * login whenever the proxy is restarted under a running session (on the
++ * Galaxy Tab S9 after every resume).  Tell every listener what discovery
++ * found.
++ */
++static void
++broadcast_has_properties (SensorData *data)
++{
++	GVariantBuilder props_builder;
++
++	g_variant_builder_init (&props_builder, G_VARIANT_TYPE ("a{sv}"));
++	g_variant_builder_add (&props_builder, "{sv}", "HasAccelerometer",
++			       g_variant_new_boolean (driver_type_exists (data, DRIVER_TYPE_ACCEL)));
++	g_variant_builder_add (&props_builder, "{sv}", "HasAmbientLight",
++			       g_variant_new_boolean (driver_type_exists (data, DRIVER_TYPE_LIGHT)));
++	g_variant_builder_add (&props_builder, "{sv}", "HasProximity",
++			       g_variant_new_boolean (driver_type_exists (data, DRIVER_TYPE_PROXIMITY)));
++	g_dbus_connection_emit_signal (data->connection, NULL,
++				       SENSOR_PROXY_DBUS_PATH,
++				       "org.freedesktop.DBus.Properties",
++				       "PropertiesChanged",
++				       g_variant_new ("(s@a{sv}@as)", SENSOR_PROXY_IFACE_NAME,
++						      g_variant_builder_end (&props_builder),
++						      g_variant_new_strv (NULL, 0)),
++				       NULL);
++
++	g_variant_builder_init (&props_builder, G_VARIANT_TYPE ("a{sv}"));
++	g_variant_builder_add (&props_builder, "{sv}", "HasCompass",
++			       g_variant_new_boolean (driver_type_exists (data, DRIVER_TYPE_COMPASS)));
++	g_dbus_connection_emit_signal (data->connection, NULL,
++				       SENSOR_PROXY_COMPASS_DBUS_PATH,
++				       "org.freedesktop.DBus.Properties",
++				       "PropertiesChanged",
++				       g_variant_new ("(s@a{sv}@as)", SENSOR_PROXY_COMPASS_IFACE_NAME,
++						      g_variant_builder_end (&props_builder),
++						      g_variant_new_strv (NULL, 0)),
++				       NULL);
++}
++
+ static gboolean
+ any_sensors_left (SensorData *data)
+ {
+@@ -798,6 +843,7 @@
+ 
+ 	send_dbus_event (data, PROP_ALL);
+ 	send_dbus_event (data, PROP_ALL_COMPASS);
++	broadcast_has_properties (data);
+ 	return;
+ 
+ bail:

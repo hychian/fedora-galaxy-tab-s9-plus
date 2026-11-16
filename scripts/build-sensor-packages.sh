@@ -38,7 +38,7 @@ if [ "$suite" = resolute ] && [ -z "${LIBSSC_PACKAGE_VERSION:-}" ]; then
 	libssc_pkgver=${libssc_ver}-gts9u4
 fi
 if [ "$suite" = resolute ] && [ -z "${IIO_SENSOR_PROXY_PACKAGE_VERSION:-}" ]; then
-	isp_pkgver=${isp_ver}-gts9u4
+	isp_pkgver=${isp_ver}-gts9u5
 fi
 
 mkdir -p "$out"
@@ -294,6 +294,7 @@ package_tree /build/stage-hexagonrpcd hexagonrpcd "$hexagonrpc_pkgver" \
 # ---------------------------------------------------------------------------
 step "iio-sensor-proxy $isp_ver with SSC support"
 cp "$patches/fix-early-ssc-claim-race.patch" "$buildroot/build/"
+cp "$patches/announce-sensors-after-ssc-discovery.patch" "$buildroot/build/"
 rm -rf -- "$buildroot/build/iio-sensor-proxy" \
 	"$buildroot/build/iio-sensor-proxy-$isp_ver" "$buildroot/build/stage-isp"
 curl -fsSL -o "$buildroot/build/isp.tar.gz" \
@@ -303,6 +304,9 @@ curl -fsSL -o "$buildroot/build/isp.tar.gz" \
 tar xf "$buildroot/build/isp.tar.gz" -C "$buildroot/build"
 mv "$buildroot/build/iio-sensor-proxy-$isp_ver" "$buildroot/build/iio-sensor-proxy"
 patch -d "$buildroot/build/iio-sensor-proxy" -p1 < "$patches/fix-early-ssc-claim-race.patch"
+# Watchers that read the properties during SSC discovery (Mutter) must hear
+# about the accelerometer too, not only clients that claimed it.
+patch -d "$buildroot/build/iio-sensor-proxy" -p1 < "$patches/announce-sensors-after-ssc-discovery.patch"
 run "cd /build/iio-sensor-proxy
 meson setup output --prefix=/usr \
 	-Dssc-support=enabled \
