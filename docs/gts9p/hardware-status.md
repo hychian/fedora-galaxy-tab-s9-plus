@@ -88,6 +88,7 @@ row here; the few that do not exist on the S9+ are listed at the end.
 | Bluetooth (QCA6490, hci_qca) | ✅ | Toggle, scan and pairing. A2DP audio to a speaker plays |
 | USB host, HID and storage | ✅ | Mouse and keyboards; see Input |
 | USB gadget networking (tablet as USB device) | 🟡 | A configfs NCM gadget works under Ubuntu and carried SSH during the Wi-Fi tests, but only when started by hand (`tools/gts9p/wifi/usbnet.sh`). Ubuntu does not set it up |
+| adb debugging (USB and wireless) | 🟡 | **Built, pending the owner's test of update `15de395`.** Off by default; Galaxy Companion > Developer turns it on. `gts9u-adbd` is Ubuntu's adbd 34.0.5 rebuilt with authorization restored (Debian disables it); it runs as the desktop user, and each computer must be allowed on screen ("Allow USB debugging?", fingerprint, "Always allow from this computer"). Measured with the built daemon over TCP: refused → unauthorized, allowed → shell as uid 1000, remembered key → no prompt, revoked → unauthorized. USB gadget, the GUI prompt and wireless through the Companion page untested. Wireless is plain `adb connect <ip>:5555` (no pairing codes, unencrypted) |
 | USB Ethernet (RTL8153) | ❔ | `r8152` and `ax88179` are in the kernel; no adapter tried |
 | USB storage over UAS | ❔ | |
 

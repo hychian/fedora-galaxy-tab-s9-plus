@@ -1661,3 +1661,52 @@ dash on the tablet (this PC has no dash; run there, they failed only with
 e2fsck clean; update `ubuntu-26.04-sm-x810-dev-update-812582f.zip`.
 Pending: owner install, then either the next failed suspend (now recorded)
 or a deliberate s2idle trial.
+
+## 2026-11-15: adb debugging and Galaxy Companion Developer settings
+
+Owner request: adb, off by default, Android-like approval prompt, a
+Developer tab (USB debugging, revoke authorisations, wireless debugging).
+Owner decisions: shell as the desktop user, plain wireless (no pairing
+codes), prompts wait for the unlock.
+
+Ubuntu resolute ships `adbd` 34.0.5-12build1 (universe). Its Debian patch
+`adbd-don-t-require-authorization-on-Linux.patch` sets `auth_required =
+false`, and the package enables a root `adbd.service` (USB and TCP 5555)
+on installation: unusable as shipped. AOSP's authorization path is intact
+underneath: adbd sends `PK<key>` over the framework socket
+(`android_get_control_socket("adbd")`, which must be bound at
+`/dev/socket/adbd`) and accepts exactly `OK`/`NO` (it `CHECK`s for no
+payload); approved keys come from `/adb_keys` and `/data/misc/adb/adb_keys`.
+
+Built: `scripts/build-gts9u-adbd.sh` (root, own arm64 chroot
+`buildroot-adbd`) from the hash-pinned source, without that Debian patch,
+plus `packaging/adbd/patches/gts9u-adbd-auth-socket-and-keys.patch`
+(Linux-only `ADBD_AUTH_SOCKET` seqpacket socket 0600 and `ADBD_KEYS_FILE`).
+First run failed (`No rule to make target ...adb_known_hosts.pb.cc`): the
+`s/adbd` target needs `override_dh_auto_configure-arch` (protoc, output
+dirs) first; fixed. Package `gts9u-adbd_34.0.5-12build1+gts9u1_arm64.deb`
+(sha256 81d24a1d...fa8c), daemon only at `/usr/libexec/gts9u-adbd/adbd`,
+`Conflicts: adbd`; runtime libraries are the archive's android-libbase,
+-libcutils, -liblog (1:34.0.5-12build1), android-libboringssl
+14.0.0+r45-3 and libprotobuf32t64 3.21.12-15ubuntu1.1, unmodified
+(`gts9u-adbd.SHA256SUMS`). APT pin -1 on `adbd`/`android-tools-adbd`.
+
+System (`packaging/gts9p`): `gts9u-adbd@<user>.service` (User=%i, state
+`/var/lib/gts9u-adbd/<user>/adb_keys`, socket
+`/run/gts9u-adbd/<user>/auth.sock`), root `gts9u-adbd-gadget` (configfs
+gadget `gts9u-adb`, 18d1:4ee7, functionfs mounted for the user, binds the
+UDC once ep1 exists) and `gts9u-adbd-run` (refuses USB-only without the
+endpoint, since adbd falls back to TCP 5555 by itself). Galaxy Companion
+`bd3994d`: Developer page, `galaxy-companion-adb` (pkexec, active
+session, user from PKEXEC_UID), `galaxy-companion-adb-agent` (started by a
+graphical-session.target drop-in). `test-adb.py` 17/17; other Companion
+tests unchanged from baseline.
+
+Measured on the tablet with the built daemon from a temporary directory as
+uid 1000, TCP 15555 only, a scripted stand-in agent: first prompt answered
+NO → `unauthorized`; second OK → `device`, `adb shell id` uid 1000, HOME
+the user's; fingerprint matched the PC key's MD5; key in ADBD_KEYS_FILE
+with no agent → connected without a prompt; emptied file, no agent →
+`unauthorized`. Stopped afterwards, port closed. Update
+`ubuntu-26.04-sm-x810-dev-update-15de395.zip` (log 40). Pending: owner
+install; USB gadget, on-screen prompt and the Companion page.
