@@ -1,0 +1,24 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+# Start gts9u-adbd as the desktop user with the transports the owner chose
+# (GTS9U_ADB_USB, GTS9U_ADB_TCP from the settings file), its framework
+# socket for the approval agent, and its approved keys.
+#
+# adbd listens on TCP 5555 by itself whenever it finds no USB endpoint.  A
+# request for USB alone must never turn into a network listener because the
+# gadget could not be set up, so that case is refused here.
+set -eu
+usb=${GTS9U_ADB_USB:-0}
+tcp=${GTS9U_ADB_TCP:-0}
+[ "$usb" = 1 ] || [ "$tcp" = 1 ] || { echo 'gts9u-adbd: debugging is off' >&2; exit 1; }
+if [ "$usb" = 1 ] && [ "$tcp" != 1 ] && [ ! -e /dev/usb-ffs/adb/ep0 ]; then
+	echo 'gts9u-adbd: no USB gadget, and wireless debugging is off; not starting' >&2
+	exit 1
+fi
+unset ADBD_PORT
+[ "$tcp" = 1 ] && export ADBD_PORT=5555
+export ADBD_AUTH_SOCKET="$RUNTIME_DIRECTORY/auth.sock"
+export ADBD_KEYS_FILE="$STATE_DIRECTORY/adb_keys"
+cd "${HOME:-/}" 2>/dev/null || cd /
+exec /usr/libexec/gts9u-adbd/adbd

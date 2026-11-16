@@ -1,0 +1,7 @@
+# Ubuntu's own adbd package turns authorization off and enables a root
+# adbd.service, listening on USB and TCP 5555, as soon as it is installed.
+# This port's gts9u-adbd (Galaxy Companion > Developer settings) replaces it;
+# never install the archive one.
+Package: adbd android-tools-adbd
+Pin: release *
+Pin-Priority: -1

@@ -1,0 +1,33 @@
+[Unit]
+Description=Android Debug Bridge daemon for %i
+Documentation=file:///usr/share/doc/gts9u-adbd/README.gts9u
+# Started and stopped by Galaxy Companion's Developer settings
+# (galaxy-companion-adb), which also writes the settings file below.  Off
+# unless the owner turns debugging on.
+ConditionPathExists=/usr/libexec/gts9u-adbd/adbd
+ConditionPathExists=/var/lib/gts9u-adbd/settings/%i.env
+After=network.target sys-kernel-config.mount
+Wants=sys-kernel-config.mount
+
+[Service]
+Type=notify
+NotifyAccess=main
+# adbd and every shell, push and pull it serves run as the desktop user; only
+# the USB gadget (configfs, functionfs) is set up as root ("+").
+User=%i
+EnvironmentFile=/var/lib/gts9u-adbd/settings/%i.env
+# adb_keys: the computers approved with "Always allow".
+StateDirectory=gts9u-adbd/%i
+StateDirectoryMode=0700
+# auth.sock: where the session's approval agent answers adbd's prompts.
+RuntimeDirectory=gts9u-adbd/%i
+RuntimeDirectoryMode=0700
+ExecStartPre=+/usr/libexec/gts9u-adbd-gadget setup %i
+ExecStart=/usr/libexec/gts9u-adbd-run
+ExecStartPost=+/usr/libexec/gts9u-adbd-gadget activate %i
+ExecStopPost=+/usr/libexec/gts9u-adbd-gadget reset %i
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

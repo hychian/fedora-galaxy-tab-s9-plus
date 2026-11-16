@@ -125,6 +125,32 @@ if [ -n "${LIBFPRINT_DEB:-}" ]; then
 		"$tmp/libfprint/usr/lib/aarch64-linux-gnu/libfprint-2-tod.so.1"
 	extra=(--extra-tree "$tmp/libfprint")
 fi
+# Optional adbd for Galaxy Companion's Developer settings
+# (scripts/build-gts9u-adbd.sh): the rebuilt daemon and the archive's runtime
+# libraries it needs, unpacked like libfprint.  The overlay installs regular
+# files only, so a library symlink becomes a copy of the file it names.
+if [ -n "${ADBD_DEBS:-}" ]; then
+	[ -f "$ADBD_DEBS/gts9u-adbd.SHA256SUMS" ] || die "no gts9u-adbd.SHA256SUMS in $ADBD_DEBS"
+	( cd "$ADBD_DEBS" && sha256sum -c --quiet gts9u-adbd.SHA256SUMS ) \
+		|| die "gts9u-adbd packages do not match their SHA256SUMS"
+	rm -rf "$tmp/adbd-deb" "$tmp/adbd"
+	mkdir -p "$tmp/adbd"
+	while read -r _sum deb; do
+		d=$tmp/adbd-deb/$(basename "$deb" .deb)
+		mkdir -p "$d"
+		bsdtar -xf "$ADBD_DEBS/$deb" -C "$d"
+		bsdtar -xf "$d"/data.tar.* -C "$tmp/adbd"
+	done < "$ADBD_DEBS/gts9u-adbd.SHA256SUMS"
+	find "$tmp/adbd" -type l | while read -r link; do
+		target=$(readlink -f "$link")
+		case "$target" in
+			"$tmp/adbd"/*) [ -f "$target" ] && cp --remove-destination -- "$target" "$link" ;;
+		esac
+		[ -L "$link" ] && rm -f -- "$link"   # nothing inside the tree to copy
+	done
+	[ -x "$tmp/adbd/usr/libexec/gts9u-adbd/adbd" ] || die "gts9u-adbd has no daemon"
+	extra+=(--extra-tree "$tmp/adbd")
+fi
 # Galaxy Companion as committed in external/galaxy-companion (the gts9p
 # branch: the S9+ profile, the Battery page, S Pen information).  Only its
 # installed tree (usr/), never DEBIAN/; the release's 1.0.0 package is the

@@ -1,0 +1,109 @@
+From: Galaxy Tab S9 Ubuntu port
+Subject: adbd_auth: framework socket and approved keys from the environment
+
+On Android, init creates /dev/socket/adbd (seqpacket) and system_server
+answers adbd's "PK<key>" prompts with "OK" or "NO", saving "always allow"
+keys in /data/misc/adb/adb_keys.  Outside Android neither exists, which is
+why Debian disables authorization altogether.
+
+Outside Android only (!__ANDROID__), and only when the variables are set:
+
+  ADBD_AUTH_SOCKET  path of a SOCK_SEQPACKET socket adbd creates (0600)
+                    and listens on, standing in for init's socket
+  ADBD_KEYS_FILE    an extra adb_keys file, read like Android's
+
+Nothing changes when they are unset.  Used with Debian's
+adbd-don-t-require-authorization-on-Linux.patch dropped from the series.
+---
+--- a/frameworks/native/libs/adbd_auth/adbd_auth.cpp
++++ b/frameworks/native/libs/adbd_auth/adbd_auth.cpp
+@@ -43,6 +43,14 @@
+ #include <android-base/unique_fd.h>
+ #include <cutils/sockets.h>
+ 
++#if !defined(__ANDROID__)
++#include <stdlib.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <sys/un.h>
++#include <unistd.h>
++#endif
++
+ using android::base::unique_fd;
+ 
+ static constexpr uint32_t kAuthVersion = 1;
+@@ -94,6 +102,13 @@
+         }
+ 
+         sock_fd_.reset(android_get_control_socket("adbd"));
++#if !defined(__ANDROID__)
++        // Outside Android there is no init to create /dev/socket/adbd, so the
++        // framework socket comes from the environment instead.
++        if (sock_fd_ == -1) {
++            sock_fd_.reset(CreateEnvironmentSocket());
++        }
++#endif
+         if (sock_fd_ == -1) {
+             PLOG(ERROR) << "adbd_auth: failed to get adbd authentication socket";
+         } else {
+@@ -111,6 +126,41 @@
+         }
+     }
+ 
++#if !defined(__ANDROID__)
++    // ADBD_AUTH_SOCKET names the path of the framework socket that adbd
++    // listens on, as init's "socket adbd seqpacket" would on Android.  It is
++    // created with mode 0600: only adbd's own user may answer its prompts.
++    static int CreateEnvironmentSocket() {
++        const char* path = getenv("ADBD_AUTH_SOCKET");
++        if (path == nullptr || *path == '\0') {
++            return -1;
++        }
++        struct sockaddr_un addr = {};
++        addr.sun_family = AF_UNIX;
++        if (strlen(path) >= sizeof(addr.sun_path)) {
++            LOG(ERROR) << "adbd_auth: ADBD_AUTH_SOCKET is too long";
++            return -1;
++        }
++        strcpy(addr.sun_path, path);
++        int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
++        if (fd == -1) {
++            PLOG(ERROR) << "adbd_auth: failed to create the framework socket";
++            return -1;
++        }
++        unlink(path);
++        mode_t old_umask = umask(0177);
++        int rc = bind(fd, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr));
++        umask(old_umask);
++        if (rc != 0 || chmod(path, 0600) != 0) {
++            PLOG(ERROR) << "adbd_auth: failed to bind the framework socket " << path;
++            close(fd);
++            return -1;
++        }
++        LOG(INFO) << "adbd_auth: framework socket at " << path;
++        return fd;
++    }
++#endif
++
+     AdbdAuthContext(const AdbdAuthContext& copy) = delete;
+     AdbdAuthContext(AdbdAuthContext&& move) = delete;
+     AdbdAuthContext& operator=(const AdbdAuthContext& copy) = delete;
+@@ -392,8 +442,16 @@
+ 
+     static constexpr const char* key_paths[] = {"/adb_keys", "/data/misc/adb/adb_keys"};
+     void IteratePublicKeys(bool (*callback)(void*, const char*, size_t), void* opaque) {
+-        for (const auto& path : key_paths) {
+-            if (access(path, R_OK) == 0) {
++        std::vector<std::string> paths(std::begin(key_paths), std::end(key_paths));
++#if !defined(__ANDROID__)
++        // The keys the framework approved with "always allow", outside
++        // Android's /data/misc/adb.
++        if (const char* keys = getenv("ADBD_KEYS_FILE"); keys != nullptr && *keys != '\0') {
++            paths.emplace_back(keys);
++        }
++#endif
++        for (const auto& path : paths) {
++            if (access(path.c_str(), R_OK) == 0) {
+                 LOG(INFO) << "adbd_auth: loading keys from " << path;
+                 std::string content;
+                 if (!android::base::ReadFileToString(path, &content)) {
