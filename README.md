@@ -1,75 +1,68 @@
-# Ubuntu 26.04 LTS for Samsung Galaxy Tab S9 Ultra Wi-Fi
+# Ubuntu 26.04 LTS for Samsung Galaxy Tab S9 Plus Wi-Fi
+> Image pending
 
-<img width="4000" height="2252" alt="20260911_124542" src="https://github.com/user-attachments/assets/80a44675-d588-43b5-b86d-514cd7875800" />
+Ubuntu 26.04 LTS arm64 for the Samsung Galaxy Tab S9 Plus Wi-Fi
+(`SM-8910`, `gts9pwifi`), with GNOME 50 on Wayland and Linux 7.2.9.
 
-Ubuntu 26.04 LTS arm64 for the Samsung Galaxy Tab S9 Ultra Wi-Fi
-(`SM-X910`, `gts9uwifi`), with GNOME 50 on Wayland and Linux 7.2.9.
-
-Upgrading from Ubuntu 24.04? Follow [Updating an existing installation](#updating-an-existing-installation) to retain your files and settings.
+> [!warning] AI disclaimer
+> As you can see, this project is mostly AI generated, I do test stuff myself though and I use this as a daily driver so I try to ensure stuff works. I do read most of the code. Dont trust this if you really need your tablet to work perfectly, there will be plenty of bugs.
 
 ## Hardware compatibility
 
 | Component | Status | Summary |
 |---|---:|---|
-| Display | ✅ | Native 2960×1848 at 120 Hz |
+| Display | ✅ | 120 Hz at native resolution |
 | Desktop | ✅ | GNOME 50, Wayland and GDM |
 | GPU | ✅ | Adreno 740 hardware acceleration, up to 719 MHz |
-| Touchscreen | ✅ | Goodix multitouch |
+| Touchscreen | ✅ | Works with multitouch |
 | S Pen writing | ✅ | Hover, pressure, tilt, side button and palm rejection |
 | S Pen dock | ✅ | Insertion, orientation and charging |
 | S Pen BLE | ✅ | Pairing, battery, air gestures and pointer mode |
-| [Galaxy Companion](https://github.com/agcarbajo/galaxy-companion) | ✅ | Device settings, dual boot and updates |
-| Keyboard cover | ✅ | EF-DX920 tested |
-| Cover switch | ✅ | Suspend on close and wake on open |
+| [Galaxy Companion](https://github.com/kat1ewolf/galaxy-companion) | ✅ | Device settings, dual boot |
+| Keyboard cover | ❓ | No keyboard to test |
+| Cover switch | ❓ | No keyboard to test |
 | Power and volume buttons | ✅ | Power, wake and volume controls |
-| Wi-Fi | ✅ | WCN7850 / ath12k |
+| Wi-Fi | ✅ | Works perfectly,ath11k |
 | Bluetooth | ✅ | Controller, audio and S Pen BLE |
-| Speakers and microphones | ✅ | All four speakers and microphones work fine |
+| Speakers and microphones | 🟡 | microphone works fine, speaker works but sounds off |
 | Vibration / haptics | ✅ | On-screen keyboard, including login and lock screen |
-| Motion sensors | ✅ | Rotation, accelerometer, gyroscope and compass |
-| Battery telemetry | ✅ | Charge, voltage, current and temperature |
-| USB-PD/PPS charging | ✅ | Up to 25 W measured into the battery |
-| Suspend / resume | ⚠️ | Intermittent storage failure after deep sleep; under investigation |
-| microSD | ✅ | Read and write storage works normally |
+| Motion sensors | 🟡 | Rotation, accelerometer, and compass work, gyroscope doesnt |
+| Battery telemetry | 🟡 | Not all telemetry has been tested |
+| USB-PD/PPS charging | 🟡 | Works but not fully tested |
+| Suspend / resume | 🟡 | Intermittent storage failure after deep sleep |
+| microSD | ❓ | Works on upstream but untested |
 | USB host | ✅ | HID and storage, powered or unpowered |
-| USB-C DisplayPort | ✅ | External video and HDMI audio |
-| Cameras and flash | ✅ | Four cameras, full field of view, autofocus and flash |
+| USB-C DisplayPort | 🟡 | External video works, audio untested |
+| Cameras and flash | 🟡 | All 3 cameras work, but quality is bad |
 | Fingerprint reader | ✅ | Login, enrolment and recognition |
-| Ambient light sensor | ✅ | Automatic screen brightness |
-| NPU | ✅ | Hardware acceleration support |
-| Virtual machines | 🟡 | Gunyah host support; guest VMs still in development |
-| Waydroid | ✅ | Android with Google Play, GPU acceleration and Internet |
+| Ambient light sensor | ❌ | Not added yet |
+| NPU | ❓ | Works on upstream but untested |
+| Virtual machines | ❓ | In development on upstream but untested |
+| Waydroid | ❓ | Works on upstream but untested |
+| ADB debugging | ✅ | able to use adb to control tablet |
 
 ✅ working on the physical tablet · 🟡 experimental or partially validated ·
-❌ unavailable · ❓ not tested
+❌ unavailable · ❓ not tested 
 
-The evidence and technical limitations for every component are documented in
-[hardware-status.md](docs/hardware-status.md).
-
-This table records behavior on the development SM-X910. The fingerprint runtime
-and calibration are provisioned from each tablet; a second unit has not yet
-been physically validated. Other cover models and display-resume combinations
-still need testing; see Known issues.
+A more detailed view of all the progress is available at:  [hardware-status.md](docs/gts9p/hardware-status.md).
 
 ## Galaxy Companion
-<img width="2164" height="1764" alt="Screenshot from 2026-08-20 04-02-55" src="https://github.com/user-attachments/assets/df7cddca-46e8-438a-bcb8-be713cc93bed" />
+> Image pending
 
-[Galaxy Companion](https://github.com/agcarbajo/galaxy-companion), formerly Tab
-Companion and now a separate project that serves other Samsung devices through
-device profiles, provides on this tablet:
+[Galaxy Companion](https://github.com/kat1ewolf/galaxy-companion)
+Features:
 
 - full S Pen settings (pairing, gestures and air-pointer mouse mode);
-- remapping for compatible Samsung Book Cover Keyboard keys;
 - adjustable vibration feedback for GNOME's on-screen keyboard and optional notification vibration;
 - fingerprint enrolment with progress, deletion and recognition tests, using the same fingerprints as Ubuntu Settings and login;
 - dual boot to Android, with an optional toggle in quick settings;
-- updater for future builds of the port directly from the app.
-
-The air-pointer concept is inspired by
-[PenMouse S](https://github.com/jojczak/PenMouseS) by Jakub J (`@jojczak`).
-Galaxy Companion uses an independent native Linux implementation.
+- Control the battery by changing the charge limit
+- Turn on ADB debugging
 
 ## Installation
+
+> [!danger] Work In progress
+> This installation guide is work in progress, dont use it until I finish it. Most of it applies to both tablets but I havent published a build yet. You really shouldn't install this yet, I still have a bit to go before I think its ready for anyone to use.
 
 Both ways use the same installation ZIP. The only difference is whether you
 split the UFS first.
@@ -119,11 +112,7 @@ and grant it root access. Open it and choose **Restart** for Ubuntu 26.04.
 The quick-settings tile is also available. Uninstalling the old app does not
 remove Ubuntu or its files.
 
-Both One UI and LineageOS have been tested in dual boot with Ubuntu and they work fine.
-
-Liked the project? you might want to buy me a coffee, I'll be very grateful!
-
-<a href='https://ko-fi.com/V7W426ZJIP' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/kofi5.png?v=6' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
+One UI 7 has been tested in dual boot with Ubuntu and it works fine.
 
 ## Updating an existing installation
 
@@ -211,37 +200,27 @@ and `sudo apt-get check` only after booting the correct Ubuntu installation.
 
 ## Known issues
 
-- **Fingerprint on other units** is unconfirmed ([#8](https://github.com/agcarbajo/ubuntu-galaxy-tab-s9-ultra/issues/8),
-  [#9](https://github.com/agcarbajo/ubuntu-galaxy-tab-s9-ultra/issues/9)). If the reader is not detected on yours,
+- **Fingerprint on other units** is unconfirmed 
   run this and paste its whole output into the issue:
-
-  ```sh
-  sudo gts9u-fingerprint-check
-  ```
-
 - **Deep suspend** can occasionally leave the internal storage read-only until a restart.
   After the first time, the tablet switches to light sleep by itself.
 - **Fast charging** stays at about 15 W with chargers or cables limited to 3 A
-  ([#13](https://github.com/agcarbajo/ubuntu-galaxy-tab-s9-ultra/issues/13)).
 - **Speakers** play at a conservative volume: the amplifiers' protection DSP is not enabled yet.
-- **Keyboard covers:** only the EF-DX920 has been tested. EF-DX900, EF-DX910, EF-DX915 and EF-DX925 might not work.
-- **Guest virtual machines** remain under development; initial Gunyah host support is included.
-
+- There are a lot of other issues as this is heavily WIP so ill list them here when im not sleep deprived
 ## Documentation
 
-| Document | Contents |
-|---|---|
-| [Boot strategy](docs/boot-strategy.md) | Requirements, partitions, the boot chain and recovery |
-| [Dual boot](docs/dual-boot.md) | How switching systems works, and what it never touches |
-| [Hardware status](docs/hardware-status.md) | Evidence, limitations and pending hardware tests |
-| [Galaxy Companion](docs/tab-companion.md) | The settings application, now in its own repository and pinned here as the `external/galaxy-companion` submodule |
-| [System updates](docs/system-updates.md) | GitHub and local ZIP updates, current-build repair and the updater for older installations |
-| [Ubuntu userspace](docs/ubuntu-userspace.md) | Root filesystem and desktop integration |
-| [Boot and runtime performance](docs/performance-2.1.0.md) | What the boot spends its time on, measured, and what is being done about it |
-| [Fingerprint reader](docs/fingerprint-reader.md) | Working EL721/UDFPS integration, validation evidence and maintenance constraints |
-| [Gunyah virtual machines](docs/gunyah.md) | Host-driver architecture, current validation and tablet test procedure |
-| [Development notes](docs/development-notes.md) | Durable technical conclusions and rejected approaches |
-| [Porting log](docs/porting-log.md) | Chronological engineering history |
+| Document                                                  | Contents                                                                                                         |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| [Boot strategy](docs/boot-strategy.md)                    | Requirements, partitions, the boot chain and recovery                                                            |
+| [Dual boot](docs/dual-boot.md)                            | How switching systems works, and what it never touches                                                           |
+| [Hardware status](docs/gts9p/hardware-status.md)          | Evidence, limitations and pending hardware tests                                                                 |
+| [Galaxy Companion](docs/gts9p/galaxy-companion.md)        | The settings application, now in its own repository and pinned here as the `external/galaxy-companion` submodule |
+| [System updates](docs/system-updates.md)                  | GitHub and local ZIP updates, current-build repair and the updater for older installations                       |
+| [Ubuntu userspace](docs/ubuntu-userspace.md)              | Root filesystem and desktop integration                                                                          |
+| [Boot and runtime performance](docs/performance-2.1.0.md) | What the boot spends its time on, measured, and what is being done about it                                      |
+| [Fingerprint reader](docs/fingerprint-reader.md)          | Working EL721/UDFPS integration, validation evidence and maintenance constraints                                 |
+| [Development notes](docs/gts9p/development-notes.md)      | Durable technical conclusions and rejected approaches                                                            |
+| [Porting log](docs/gts9p/porting-log.md)                  | Chronological engineering history                                                                                |
 
 ## Repository layout
 
@@ -257,9 +236,6 @@ work/         Scratch space for builds; not versioned
 ```
 
 ## Firmware and licensing
-
-Keep in mind project has been made with the help of agentic AIs (codex and claude code), so some things might not be done in the best possible way.
-
 Proprietary Samsung and Qualcomm firmware is not stored in Git. Build helpers
 stage it from the owner's tablet or official Samsung firmware and verify pinned
 checksums.
@@ -271,3 +247,8 @@ BSD-3-Clause. Imported sources are listed in
 
 Contributions must be reproducible in the repository and validated on physical
 hardware before a component is marked as working.
+
+## Credits:
+- This project wouldnt have been possible without [agcarbajo's](https://github.com/agcarbajo) port to the ultra
+- The air-pointer concept is inspired by [PenMouse S](https://github.com/jojczak/PenMouseS) by [Jakub J](https://github.com/jojczak).
+

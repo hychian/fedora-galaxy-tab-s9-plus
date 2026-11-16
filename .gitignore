@@ -49,3 +49,6 @@ Platform.tar.gz
 
 # Local investigation and device-deployment scratch files.
 /.tmp-*
+
+# Other stuff
+.obsidian
