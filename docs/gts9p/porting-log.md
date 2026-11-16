@@ -1577,3 +1577,6 @@ DSI-1 device and assigns sRGB if it has no profile, run at login by
 unlike a user unit; the S9+ build runs no postinst). For an end-to-end test
 the profile was removed again (`Device.RemoveProfile` over D-Bus; this
 colormgr has no remove command), so the update must restore it at login.
+
+Owner on `dd5c9b5`: Night Light "completely functional" (the login helper
+restored the deliberately removed profile).
