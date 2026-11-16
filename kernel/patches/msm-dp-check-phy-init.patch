@@ -1,0 +1,80 @@
+From: Galaxy Tab S9+ Ubuntu port
+Subject: [PATCH] drm/msm/dp: don't mark the PHY initialised when phy_init() fails
+
+On the SM-X810 the first connector detect runs at about 4 s, before the USB
+side has brought the QMP combo PHY up, and gcc_usb3_prim_phy_aux_clk does not
+turn on:
+
+  gcc_usb3_prim_phy_aux_clk status stuck at 'off'
+  phy phy-88e8000.phy.3: phy init failed --> -16
+
+msm_dp_ctrl_phy_init() ignored the error and msm_dp_display_host_phy_init()
+set phy_initialized anyway, so the following phy_exit() decremented the PHY's
+init_count from 0 to -1.  From then on every phy_init() only brought the count
+back to 0 without calling the PHY's init op ("phy_power_on was called before
+phy_init" at every detect), dp_aux_init never ran, and every AUX transfer
+timed out (-110) for the rest of the boot: Type-C DP alt mode and HPD worked,
+but no monitor was ever detected.
+
+Return phy_init()'s result and set phy_initialized only on success, so a
+failed early attempt is retried at the next detect or HPD.
+
+diff --color -ru a/drivers/gpu/drm/msm/dp/dp_ctrl.c b/drivers/gpu/drm/msm/dp/dp_ctrl.c
+--- a/drivers/gpu/drm/msm/dp/dp_ctrl.c
++++ b/drivers/gpu/drm/msm/dp/dp_ctrl.c
+@@ -1918,7 +1918,7 @@
+ 	msm_dp_write_ahb(ctrl, REG_DP_PHY_CTRL, 0x0);
+ }
+ 
+-void msm_dp_ctrl_phy_init(struct msm_dp_ctrl *msm_dp_ctrl)
++int msm_dp_ctrl_phy_init(struct msm_dp_ctrl *msm_dp_ctrl)
+ {
+ 	struct msm_dp_ctrl_private *ctrl;
+ 	struct phy *phy;
+@@ -1927,7 +1927,7 @@
+ 	phy = ctrl->phy;
+ 
+ 	msm_dp_ctrl_phy_reset(ctrl);
+-	phy_init(phy);
++	return phy_init(phy);
+ }
+ 
+ void msm_dp_ctrl_phy_exit(struct msm_dp_ctrl *msm_dp_ctrl)
+diff --color -ru a/drivers/gpu/drm/msm/dp/dp_ctrl.h b/drivers/gpu/drm/msm/dp/dp_ctrl.h
+--- a/drivers/gpu/drm/msm/dp/dp_ctrl.h
++++ b/drivers/gpu/drm/msm/dp/dp_ctrl.h
+@@ -32,7 +32,7 @@
+ 				    void __iomem *link_base);
+ 
+ void msm_dp_ctrl_reset(struct msm_dp_ctrl *msm_dp_ctrl);
+-void msm_dp_ctrl_phy_init(struct msm_dp_ctrl *msm_dp_ctrl);
++int msm_dp_ctrl_phy_init(struct msm_dp_ctrl *msm_dp_ctrl);
+ void msm_dp_ctrl_phy_exit(struct msm_dp_ctrl *msm_dp_ctrl);
+ void msm_dp_ctrl_irq_phy_exit(struct msm_dp_ctrl *msm_dp_ctrl);
+ 
+diff --color -ru a/drivers/gpu/drm/msm/dp/dp_display.c b/drivers/gpu/drm/msm/dp/dp_display.c
+--- a/drivers/gpu/drm/msm/dp/dp_display.c
++++ b/drivers/gpu/drm/msm/dp/dp_display.c
+@@ -321,7 +321,21 @@
+ 		dp->phy_initialized);
+ 
+ 	if (!dp->phy_initialized) {
+-		msm_dp_ctrl_phy_init(dp->ctrl);
++		int ret = msm_dp_ctrl_phy_init(dp->ctrl);
++
++		/*
++		 * A failed phy_init() leaves the PHY's init_count at zero.
++		 * Recording it as initialised would make the matching
++		 * phy_exit() underflow that count, after which phy_init()
++		 * never reaches the PHY's init op again and AUX stays dead
++		 * until reboot.  Leave it uninitialised so that the next
++		 * detect or HPD retries.
++		 */
++		if (ret) {
++			DRM_ERROR("DP PHY init failed: %d\n", ret);
++			return false;
++		}
++
+ 		dp->phy_initialized = true;
+ 		return true;
+ 	}
