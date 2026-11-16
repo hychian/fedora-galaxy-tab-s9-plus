@@ -1549,3 +1549,7 @@ source). Galaxy Companion `f6101da` averages the last 0.5 s (headings as
 angles). Light: with libssc's board check faked the owner covered and
 uncovered the sensor during 90 s; no samples. Next: send One UI's
 screen-state (615) and brightness (611) messages, or capture One UI.
+
+Owner on update `798afba`: glitches gone, compass works better, sensors
+fine, the power-mode and auto-rotate buttons present. Open from this list:
+the ambient light sensor (no samples on the S9+).

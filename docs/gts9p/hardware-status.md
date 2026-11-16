@@ -35,8 +35,8 @@ row here; the few that do not exist on the S9+ are listed at the end.
 | Galaxy Companion (S9+ profile) | 🟡 | Dual-boot switching confirmed. The S Pen and Battery pages are installed; the owner has not reported on each of them separately |
 | Reboot / power off | ✅ | |
 | Suspend (idle timeout, power button, power menu) | 🟡 | Deep suspend; ten cycles in a row exited cleanly. But **sometimes the tablet is off when woken after a longer sleep** (owner). Caught once on 2026-11-15: the boot's log ends at `PM: suspend entry (deep)` (15:54:45) with no resume and no shutdown, so it died asleep or while resuming. Not diagnosed yet |
-| Quick Settings power-mode button | 🟡 | **Fix built, pending the owner's test.** Missing in boots where the session started before power-profiles-daemon: Ubuntu orders it `After=multi-user.target`, which waited 30-70 s for the oneshot SSC sensor recovery, so GNOME Shell's D-Bus activation timed out. The X910's later `Type=simple` sensor unit is now in the S9+ overlay |
-| Quick Settings auto-rotate button | ❔ | Sometimes missing after boot (owner). Not explained by start order (the sensors were ready before the session in every logged boot, and the SSC recovery never failed). Needs a live check while it is missing |
+| Quick Settings power-mode button | ✅ | Confirmed by the owner on `9126159`/`798afba`. Was missing when the session started before power-profiles-daemon, which waited behind the v2.0.0 oneshot SSC recovery (`After=multi-user.target`); the `Type=simple` unit is now overlaid |
+| Quick Settings auto-rotate button | ✅ | Present across the owner's boots since `9126159`. Its earlier disappearance was never captured; check live if it returns |
 | Wake (power button, volume keys, S Pen) | ✅ | One press every time, 2-3 s to a lit screen by any method. A press on an idle-blanked display wakes it instead of suspending. Taking the S Pen out also wakes the tablet. The rear camera's focus motor clicks on resume |
 | Double-tap to wake | ⏸ | Deferred by the owner. Needs the FTS1BA90A's low-power gesture mode (stock `enable_settings_aot`) |
 | Media playback with the screen off | ⏸ | Deferred by the owner. Needs the power button to blank instead of suspend, plus a sleep inhibitor while audio plays |
@@ -53,7 +53,7 @@ row here; the few that do not exist on the S9+ are listed at the end.
 | Automatic brightness (light sensor) | ❌ | The S9+ SSC has the `auto_brightness` stream (CAPELLA VEML3328) and accepts the enable request, but delivers **no samples**, even with the sensor covered and uncovered (owner, 2026-11-15). libssc selects that stream only on the X910. Next: capture what One UI's sensor HAL sends at start-up (needs an Android session) |
 | Auto-rotation (accelerometer) | ✅ | S9+ mount matrix (180° from the X910's) |
 | Adreno 740 GPU, hardware rendering | ✅ | GNOME About shows the Adreno GPU (freedreno), and the tablet's own zap shader loads |
-| GTK 4 / libadwaita rendering | 🟡 | **Second fix pending the owner's test.** Two corruptions in libadwaita lists while scrolling (Settings, Galaxy Companion, Files preferences): dashed separators and switch tracks broken into 16×16 blocks. Measured with test windows: `TU_DEBUG=sysmem` fixed only the separators (owner: fewer glitches, some left); `TU_DEBUG=flushall` fixes both (0 broken rows, every switch intact). Software rendering is clean too, NGL is not. The S9+ session now gets `TU_DEBUG=flushall` |
+| GTK 4 / libadwaita rendering | ✅ | Confirmed by the owner on update `798afba`: no glitches. Two Turnip corruptions of GTK's partial redraws (dashed separators; switch tracks broken into 16×16 blocks) fixed by `TU_DEBUG=flushall` for the S9+ session (`60-gts9p-turnip-flushall`); `sysmem` alone fixed only the first. See the porting log |
 | USB-C DisplayPort out | ❌ | **Plugging in an external display freezes the tablet** (owner). No video output. The PS5169 redriver probes; the cause is not diagnosed and no logs have been captured yet. Avoid plugging in a display until it is fixed |
 
 ## Input
@@ -118,7 +118,7 @@ row here; the few that do not exist on the S9+ are listed at the end.
 |---|---|---|
 | Accelerometer | ✅ | Through the ADSP sensor stack. Noise at rest ±0.02 m/s² (the Sensors page averages 0.5 s) |
 | Gyroscope | ⏸ | Deferred by the owner. libssc has a gyroscope class but its `ssccli` and iio-sensor-proxy do not expose it; needs a package rebuild |
-| Compass | 🟡 | Live heading from the SSC rotation vector, on Galaxy Companion's Sensors page. At rest: ±0.05°, 0.09° change over 90 s; it settles for a moment after the tablet moves (owner saw drift only while moving). Readings are averaged over 0.5 s. Accuracy against a real compass not yet checked |
+| Compass | ✅ | Owner: "works better" on `798afba`. Heading from the SSC rotation vector, averaged over 0.5 s; ±0.05° at rest, settles briefly after movement. On Galaxy Companion's Sensors page |
 | Magnetometer | ✅ | X/Y/Z in µT through the SSC (about 100 µT at rest near the desk); on the Sensors page |
 | Ambient light | ❌ | See automatic brightness. The Sensors page shows "Not available" until it delivers |
 | Proximity | ❔ | Not known whether the S9+'s SSC firmware instantiates one (the X910's does not) |
