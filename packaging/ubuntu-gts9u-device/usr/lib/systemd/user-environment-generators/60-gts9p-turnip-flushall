@@ -1,0 +1,24 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+# Galaxy Tab S9+ only: make Turnip (Vulkan, Adreno 740) flush its caches after
+# every draw for the desktop session.
+#
+# With Mesa 26.0.8, GTK 4's default Vulkan renderer showed two kinds of
+# corruption in libadwaita lists, worst while scrolling (GNOME Settings,
+# Galaxy Companion, the Files preferences): dashed row separators, and switch
+# tracks broken into 16x16-pixel blocks, some missing and some stale. Both
+# are stale data read before a write had landed. Measured with test windows
+# captured through Mutter's ScreenCast API (tools/gts9p/render-test):
+#   default: 9 broken separator rows per frame, broken switches in most frames
+#   TU_DEBUG=sysmem: separators fixed, switches still broken
+#   TU_DEBUG=flushall: 0 broken rows and every switch intact
+# GSK_RENDERER=cairo is also clean, NGL is not. See docs/gts9p/porting-log.md.
+#
+# A systemd user environment generator, so the session manager, GNOME Shell
+# and everything it launches inherit it. An existing TU_DEBUG is kept.
+grep -qa 'samsung,gts9pwifi' /proc/device-tree/compatible 2>/dev/null || exit 0
+case ",${TU_DEBUG:-}," in
+	*,flushall,*) exit 0 ;;
+esac
+echo "TU_DEBUG=${TU_DEBUG:+$TU_DEBUG,}flushall"

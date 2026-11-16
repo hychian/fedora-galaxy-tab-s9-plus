@@ -55,7 +55,7 @@ OVERLAY_SCRIPTS = (
     "usr/libexec/ubuntu-gts9u-fingerprint-secure",
     "usr/libexec/ubuntu-gts9u-fingerprint-provision",
     "usr/libexec/ubuntu-gts9u-fingerprint-cleanup",
-    "usr/lib/systemd/user-environment-generators/60-gts9p-turnip-sysmem",
+    "usr/lib/systemd/user-environment-generators/60-gts9p-turnip-flushall",
 )
 # Non-executable device-package files the S9+ adds.
 OVERLAY_FILES = (

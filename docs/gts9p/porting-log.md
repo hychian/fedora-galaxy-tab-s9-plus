@@ -1507,3 +1507,45 @@ arrived in 90 s while the owner covered and uncovered it. Needs a One UI
 capture of the sensor HAL. Galaxy Companion gets a Sensors page (compass
 dial, accelerometer, magnetometer, orientation, light), tested on the tablet:
 live heading, 9.88 m/s² at rest. Gyroscope deferred by the owner.
+
+### GTK 4: the second corruption (owner's test of `9126159`)
+
+The owner: fewer glitches, but some remain on switches and text in Galaxy
+Companion, Settings and the Files preferences. Checked: `TU_DEBUG=sysmem`
+was in the environment of GNOME Shell and the apps. A session with
+`FD_MESA_DEBUG=sysmem` added (compositor and GL apps untiled): still
+glitches. Settings with `GSK_RENDERER=cairo`: clean (owner). With
+`GSK_RENDERER=ngl`: glitches (owner).
+
+A screen recording while the owner scrolled Settings showed the switch
+tracks broken into exact 16×16-pixel blocks, some missing and some holding
+stale content. A self-scrolling test window (`gskscroll.py`, 64 active
+`Adw.SwitchRow`s) reproduces it; strips of the switch column across
+frames (`strip.py`) were compared by eye, because an automatic hole count
+(`switchholes.py`) misfires on switches clipped at the scroll edges.
+Results: `TU_DEBUG=sysmem` broken switches in most frames; cairo clean;
+`sysmem,flushall` clean (twice); `sysmem,syncdraw` clean; **`flushall`
+alone clean**, and with the first test window `flushall` alone gives 0
+broken separator rows (default 9). So both corruptions are stale reads
+that a cache flush after every draw prevents, and the tiled-rendering
+switch is not needed. The generator is now `60-gts9p-turnip-flushall`.
+
+Mistake to avoid: the scratch directory still held the Wi-Fi era
+`bisect.py` (no `__main__` guard). Python scripts run from that directory
+that import `random` (numpy does) imported it as the standard `bisect`
+module and ran Wi-Fi BDF tests on the tablet (one completed; each restored
+the default firmware). The tablet ended on the default firmware, on
+5 GHz; NetworkManager showed an "authentication required" prompt. The file
+is renamed; analysis scripts now run with `python3 -I`.
+
+### Sensors (owner's test)
+
+Owner: compass drifts, accelerometer shows motion at rest. Measured at rest:
+compass 5 Hz, ±0.05°, 0.09° change over 90 s (drift only while moving, the
+owner then confirmed); accelerometer ~110 Hz, ±0.02 m/s² (Z 9.84);
+magnetometer ~50 Hz, ±1.4-2.6 µT, field 100-116 µT (about twice Earth's, so
+offsets are uncorrected; the fused rotation vector is the better heading
+source). Galaxy Companion `f6101da` averages the last 0.5 s (headings as
+angles). Light: with libssc's board check faked the owner covered and
+uncovered the sensor during 90 s; no samples. Next: send One UI's
+screen-state (615) and brightness (611) messages, or capture One UI.

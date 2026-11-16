@@ -53,7 +53,7 @@ row here; the few that do not exist on the S9+ are listed at the end.
 | Automatic brightness (light sensor) | ❌ | The S9+ SSC has the `auto_brightness` stream (CAPELLA VEML3328) and accepts the enable request, but delivers **no samples**, even with the sensor covered and uncovered (owner, 2026-11-15). libssc selects that stream only on the X910. Next: capture what One UI's sensor HAL sends at start-up (needs an Android session) |
 | Auto-rotation (accelerometer) | ✅ | S9+ mount matrix (180° from the X910's) |
 | Adreno 740 GPU, hardware rendering | ✅ | GNOME About shows the Adreno GPU (freedreno), and the tablet's own zap shader loads |
-| GTK 4 / libadwaita rendering | 🟡 | **Fix built, pending the owner's test.** Tile-shaped holes in Settings and Galaxy Companion lists (cut-out switch tracks, broken separators), worst while scrolling. Measured: Turnip's tiled (GMEM) rendering of GTK's partial redraws; `TU_DEBUG=sysmem` gives 0 broken rows instead of 9, UBWC is not the cause. The S9+ session now gets `TU_DEBUG=sysmem` |
+| GTK 4 / libadwaita rendering | 🟡 | **Second fix pending the owner's test.** Two corruptions in libadwaita lists while scrolling (Settings, Galaxy Companion, Files preferences): dashed separators and switch tracks broken into 16×16 blocks. Measured with test windows: `TU_DEBUG=sysmem` fixed only the separators (owner: fewer glitches, some left); `TU_DEBUG=flushall` fixes both (0 broken rows, every switch intact). Software rendering is clean too, NGL is not. The S9+ session now gets `TU_DEBUG=flushall` |
 | USB-C DisplayPort out | ❌ | **Plugging in an external display freezes the tablet** (owner). No video output. The PS5169 redriver probes; the cause is not diagnosed and no logs have been captured yet. Avoid plugging in a display until it is fixed |
 
 ## Input
@@ -116,9 +116,9 @@ row here; the few that do not exist on the S9+ are listed at the end.
 
 | Component | State | Notes |
 |---|---|---|
-| Accelerometer | ✅ | Through the ADSP sensor stack |
+| Accelerometer | ✅ | Through the ADSP sensor stack. Noise at rest ±0.02 m/s² (the Sensors page averages 0.5 s) |
 | Gyroscope | ⏸ | Deferred by the owner. libssc has a gyroscope class but its `ssccli` and iio-sensor-proxy do not expose it; needs a package rebuild |
-| Compass | 🟡 | Live heading through the SSC (`ssccli --sensor compass`), shown on Galaxy Companion's new Sensors page. Pending the owner's check against a real compass |
+| Compass | 🟡 | Live heading from the SSC rotation vector, on Galaxy Companion's Sensors page. At rest: ±0.05°, 0.09° change over 90 s; it settles for a moment after the tablet moves (owner saw drift only while moving). Readings are averaged over 0.5 s. Accuracy against a real compass not yet checked |
 | Magnetometer | ✅ | X/Y/Z in µT through the SSC (about 100 µT at rest near the desk); on the Sensors page |
 | Ambient light | ❌ | See automatic brightness. The Sensors page shows "Not available" until it delivers |
 | Proximity | ❔ | Not known whether the S9+'s SSC firmware instantiates one (the X910's does not) |
