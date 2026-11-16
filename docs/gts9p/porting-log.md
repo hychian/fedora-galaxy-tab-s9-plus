@@ -1627,3 +1627,37 @@ differ); the change is harmless there. Pending: owner test of `5014220`.
 
 Owner on `5014220`: picture on both the USB-C to HDMI adapter and the USB-C
 monitor.
+
+## 2026-11-15: suspend deaths, and the X910 fixes after v2.0.0
+
+Journal survey on `5014220` (`boots.sh`): most boots hold exactly one
+suspend, the panel recovery's `pm_test=platform` cycle; owner suspends
+exited cleanly several times (boot -18: four more). Boots -14 (ended
+10:34:53) and -5 (15:54:44) have no shutdown and truncated journals; the tail
+saved from -5 earlier ends at `PM: suspend entry (deep)`. On the X910 that
+exact signature was measured for the UFS PHY resume failure, whose evidence
+is logged after the disk is gone (`docs/resume-recovery.md`). Whether the S9+
+deaths are the same fault is not proven: the v2.0.0 base's storage-health
+hook writes no marker.
+
+Upstream had no commits past the merge. The gap was twelve device-package
+files changed after v2.0.0, the S9+ base, and never listed in the S9+
+overlay. Now shipped by `812582f`: storage-health (pre-suspend marker with
+the PMIC counter and charge), sleep-mode script and service (a marker left
+at boot, with charge >= 20 % and < 2 days asleep, selects and remembers
+s2idle), rtc-time (counter-restart fallback), console-hold, the
+NetworkManager wait-online cap, the combined `org.gnome.Shell@.service.d`
+extension-recovery drop-in, extension-failure, ath12k-sleep (inert on the
+S9+) and gts9u-fingerprint-check. `sleep-mode` and `console-hold` are
+enabled as the postinst does: `.wants` symlinks in the clean image (debugfs
+`symlink`, read back as fast links) and `--enable-unit` in the update ZIP
+(`ROOTFS-OVERLAY-ENABLE`). The deleted per-mode extension drop-ins are
+overwritten with comments, since an overlay cannot delete files.
+
+Tests: `test-sleep-mode.sh` 17/17 and `test-storage-health.sh` 14/14 under
+dash on the tablet (this PC has no dash; run there, they failed only with
+"dash: command not found"); `test-console-hold.py`, `test-rtc-time.py`,
+`test-extension-recovery.py` pass. Build log 38: 349 files, read-back and
+e2fsck clean; update `ubuntu-26.04-sm-x810-dev-update-812582f.zip`.
+Pending: owner install, then either the next failed suspend (now recorded)
+or a deliberate s2idle trial.
