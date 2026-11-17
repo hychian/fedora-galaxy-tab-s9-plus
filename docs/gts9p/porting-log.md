@@ -1753,3 +1753,39 @@ daemon run as a transient unit in place of the service: DisplayConfig
 `ubuntu-26.04-sm-x810-dev-update-7adc079.zip` (log 41) carries the same
 daemon (sha256 6adc5a11...4dfe). Pending: owner check that the button
 survives a suspend.
+
+## 2026-11-17: Galaxy Companion redesign (Roadmap item 1)
+
+Owner request: a GNOME Settings layout (sidebar instead of the bottom
+switcher bar, a search at the top left of the sidebar whose results show
+in the sidebar), battery health and charge cycles if possible, no app
+updates on Home. Tablet access from now on over adb (USB) instead of SSH.
+
+Galaxy Companion `37cd8bb`: `navigation.py` puts the pages in an
+`Adw.NavigationSplitView` (sidebar header: search button, title, About;
+content header: page title; collapses below 600sp). The search walks every
+visible `Adw.PreferencesGroup`/`PreferencesRow` title and subtitle on every
+page when it runs and matches word prefixes ignoring case and accents
+(`GLib.str_match_string`); choosing a result opens the page, scrolls to the
+row and highlights it. Home's Galaxy Companion update section and the
+weekly app-release check are removed (`app_update.py` kept for the
+rework). Fixed on the way: the Developer page's "IP address & port" title
+was parsed as markup and lost.
+
+Tests: `test-navigation.py` 7/7 on the tablet (widget tests need a
+display; 5/7 run, 2 skipped, on the PC); the narrow-window test in
+`test-home-and-app-update.py` rewritten for the split view. Whole suite on
+the tablet against the committed tree: same results except
+home-and-app-update now passing. `test-led-and-charge-limit` reorders
+and saves the session's real `led-rules`, so a second run starts from a
+different order; reset to defaults afterwards (the S9+ has no LED page).
+Screenshots of the working copy in the owner's session confirmed the
+sidebar and search results.
+
+Battery health and charge cycles: not possible yet. The S9+ battery driver
+exposes `charge_full_design` but no `cycle_count`, `charge_full` or health,
+and Samsung's downstream SM5714 fuel-gauge source, which would say whether
+the chip keeps either, is not in the reference trees; on One UI these
+figures are kept by Samsung's battery service rather than read from the
+gauge, as far as known. The Battery page's existing Health and Charge
+cycles rows stay hidden while the driver reports nothing.
