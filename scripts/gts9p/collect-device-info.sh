@@ -92,6 +92,10 @@ cd /vendor/firmware && tar -cf $i/firmware/vendor-firmware.tar \
 	hpbtfw21.tlv hpnv21* keyboard_stm cs35l45* 2>/dev/null
 cd /vendor/firmware_mnt/image && tar -cf $i/firmware/firmware-mnt.tar adsp* cdsp* 2>/dev/null
 cd /vendor/etc && tar -cf $i/firmware/vendor-etc-sensors.tar sensors 2>/dev/null
+# The sensor registry One UI generated on this unit (light-sensor factory
+# calibration included), read only: the S9+ light sensor needs its entries
+# (scripts/gts9p/s9p-light-registry.py).  Per-unit data: keep it private.
+cd /mnt/vendor/persist && tar -cf $i/firmware/persist-sensors.tar sensors 2>/dev/null
 cd /
 sha256sum /vendor/firmware/qca6490/* /vendor/firmware/*.dat \
 	/vendor/firmware/tsp_stm/* /vendor/firmware_mnt/image/adsp.mdt \

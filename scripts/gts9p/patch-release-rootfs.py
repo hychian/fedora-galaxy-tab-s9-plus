@@ -391,6 +391,31 @@ def main() -> None:
         marker.write_text(json.dumps(provenance, indent=2, sort_keys=True) + "\n")
         writes.append((marker, PurePosixPath("/usr/lib/gts9p-port.json"), 0o644))
 
+        # The S9+ light sensor (Capella VEML3328): its registry entries from
+        # this unit's own One UI registry, added to the X910 sensor tree
+        # (s9p-light-registry.py).  Without them the DSP starts no light
+        # driver and automatic brightness has nothing to read.
+        persist_sensors = args.firmware_dir / "persist-sensors.tar"
+        if persist_sensors.is_file():
+            tree = PurePosixPath("/usr/share/qcom/sm8550/Samsung/gts9uwifi")
+            base = tmp / "sns_reg_config"
+            debugfs(args.image, [f"dump {tree}/sensors/registry/sns_reg_config {base}"],
+                    write=False)
+            if not base.is_file():
+                sys.exit("the image has no sensor registry cache to extend")
+            light = tmp / "s9p-light"
+            subprocess.run([sys.executable, "-I",
+                            str(args.repo / "scripts/gts9p/s9p-light-registry.py"),
+                            str(persist_sensors),
+                            str(args.firmware_dir / "vendor-etc-sensors.tar"),
+                            str(base), str(light)], check=True)
+            for src in sorted(light.rglob("*")):
+                if src.is_file():
+                    writes.append((src, tree / src.relative_to(light).as_posix(), 0o644))
+        else:
+            print("no persist-sensors.tar: the light sensor stays without a driver",
+                  file=sys.stderr)
+
         for src, _, _ in writes:
             if not src.is_file():
                 sys.exit(f"missing input {src}")

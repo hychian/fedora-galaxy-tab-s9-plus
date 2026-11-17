@@ -1789,3 +1789,40 @@ the chip keeps either, is not in the reference trees; on One UI these
 figures are kept by Samsung's battery service rather than read from the
 gauge, as far as known. The Battery page's existing Health and Charge
 cycles rows stay hidden while the driver reports nothing.
+
+## 2026-11-17: ambient light sensor and automatic brightness
+
+Cause of "no light samples": the S9+ runs the X910's HexagonFS sensor tree
+(`/usr/share/qcom/sm8550/Samsung/gts9uwifi/sensors`). Motion parts match
+(LSM6DSO, AK991x); the light sensor does not (X910 Sensortek STK31610, S9+
+Capella VEML3328), so the DSP started no physical light driver.
+`tools/gts9p/ssc-probe.py` (a raw QRTR/QMI-400 SSC client with hand-encoded
+protobuf, validated on the accelerometer: 53 samples in 2 s) showed
+`ambient_light` with no SUID and `auto_brightness` (SUID
+0x2b64ee57bea84411/0x4f91fe8e66f4cd22, as on the X910) silent, also after
+One UI's factory messages 615 [2,1,0] / [3,1] and 611 (both answered with
+715). The S9+'s own One UI `vendor/etc/sensors/config` has
+`{kailua_,}veml3328_*.json` where the X910 has `stk31610`.
+
+Fix: this unit's One UI registry, copied from `persist` mounted read-only
+(`ro,noload`, unmounted at once) to the private
+`device-info/info/firmware/persist-sensors.tar` (`collect-device-info.sh`
+now collects it too). `scripts/gts9p/s9p-light-registry.py` takes its 19
+`veml3328_*` entries (factory calibration included) and the 3 VEML3328
+configs, and extends `sns_reg_config` with those configs at timestamp 0 so
+the DSP does not rebuild the registry. X910 entries stay (an update cannot
+delete them; their driver finds no chip). `patch-release-rootfs.py` adds
+the files when `persist-sensors.tar` is present. Test:
+`scripts/gts9p/test-s9p-light-registry.py` (3/3, synthetic inputs).
+
+Measured on the tablet (staged by hand first, root-only backup of the old
+tree in `/var/lib/gts9p-sensor-backup/`, sha256 96a725bf...a413; restarting
+sensorspd alone did not reload the registry; owner-authorised reboot):
+`ambient_light` SUID 0x6e457699657dfab2/0x8454340c315e2db2 present,
+iio-sensor-proxy `HasAmbientLight` true. With the owner's laptop screen at
+the sensor driven by `brightnessctl`: raw stream ~3 Hz, 16-20 lux at 100 %,
+1-6 lux at 1 %, 7-11 lux at 50 %; SensorProxy `LightLevel` followed step
+for step. GNOME automatic brightness (`ambient-enabled` true): backlight
+628/2047 in the light, down to 20-67 in the dark within seconds, back to
+628 within half a second of the light returning; no oscillation observed.
+Accelerometer and magnetometer unaffected.
