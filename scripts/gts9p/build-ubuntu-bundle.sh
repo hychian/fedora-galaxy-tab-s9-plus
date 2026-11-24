@@ -204,13 +204,18 @@ python3 "$repo/scripts/make-repartition-zip.py" "$out/split-ufs-sm-x810-android$
 # because the full image never had them.
 rm -rf "$out/overlay"
 cp -a "$tmp/rootfs-overlay" "$out/overlay"
-rm -f "$out"/ubuntu-26.04-sm-x810-dev-update*.zip
+# Keep the six newest earlier updates next to the new one: when an update
+# breaks the boot, one of them is the way back from TWRP.  A rebuild of the
+# same commit replaces its own ZIP.
+update_zip=$out/ubuntu-26.04-sm-x810-dev-update-$(git -C "$repo" rev-parse --short HEAD).zip
+rm -f -- "$update_zip"
+ls -1t "$out"/ubuntu-26.04-sm-x810-dev-update-*.zip 2>/dev/null | tail -n +7 |
+	while IFS= read -r old; do rm -f -- "$old"; done
 enable=()
 while read -r spec; do enable+=(--enable-unit "$spec"); done \
 	< <(python3 -I "$repo/scripts/gts9p/patch-release-rootfs.py" --print-enable-units)
 [ "${#enable[@]}" -gt 0 ] || die "no units to enable in the update"
-python3 "$repo/scripts/make-twrp-zip.py" "$out/bundle" \
-	"$out/ubuntu-26.04-sm-x810-dev-update-$(git -C "$repo" rev-parse --short HEAD).zip" \
+python3 "$repo/scripts/make-twrp-zip.py" "$out/bundle" "$update_zip" \
 	--update-binary "$repo/configs/twrp/gts9p/ubuntu-update-binary" \
 	--rootfs-overlay "$out/overlay" \
 	"${enable[@]}" \

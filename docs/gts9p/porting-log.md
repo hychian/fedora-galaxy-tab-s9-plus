@@ -1918,3 +1918,19 @@ the bus. The leak was masking an ordering bug. The build script now
 reverses the patch if a tree carries it and does not apply it. DTS, HI847
 and the boot-log changes stay (each ran in the live tests: forced
 sync_state, HI847 unbound, s2idle cycles).
+
+### 49b8876 still boot-looped: back to a known-good kernel, tests made live
+
+Owner: same loop with 49b8876 (UFS patch out). Journal again ends each boot
+at the panel-recovery `suspend entry (s2idle)`, so UFS was not (or not the
+only) cause. Left in that build and new in the suspend path: the DTS change
+(videocc/QCE/bwmon disabled, so sync_state() at boot) and the HI847 sleep
+hook. Neither had been tested in that form (live: sync_state forced after
+boot; HI847 unbound, not suspended), so the next build cannot boot-loop
+and both are tested live instead: the DTS is back to the pre-change one
+(decompiled DTB identical), the HI847 hook is behind
+`hi847.sleep_power_off` (default off, writable at runtime), and the sec-log
+copy patch is withdrawn too (no Linux text survives in that region).
+`ubuntu.previous` on the tablet was the first bad build, not the good one,
+and the bundle script deleted every earlier update ZIP; it now keeps the six
+newest.

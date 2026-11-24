@@ -210,9 +210,12 @@ fi
 apply_unless 'previous_index, index' \
 	drivers/soc/qcom/samsung-gts9uwifi-sec-log.c \
 	keep-sec-log-previous-index-current.patch
-apply_unless 'gts9p_sec_log_previous' \
-	drivers/soc/qcom/samsung-gts9uwifi-sec-log.c \
-	sec-log-keep-previous-boot.patch
+# sec-log-keep-previous-boot.patch is not applied: XBL keeps its own index
+# into the ring and rewrites the region the kernel wrote, so no Linux text
+# survives a reset there (porting log 2026-11-23).  Reverse it if present.
+if grep -q 'gts9p_sec_log_previous' "$kernel_tree/drivers/soc/qcom/samsung-gts9uwifi-sec-log.c"; then
+	patch -R -d "$kernel_tree" -p1 < "$pat/sec-log-keep-previous-boot.patch"
+fi
 
 # ignore-console-null.patch is deliberately NOT applied by default.  The
 # postmarketOS v1.71 kernel that was physically validated came from the direct
