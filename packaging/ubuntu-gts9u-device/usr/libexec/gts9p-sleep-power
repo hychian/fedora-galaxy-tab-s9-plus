@@ -34,6 +34,17 @@ for provider in interconnect-1 24100000.interconnect 1700000.interconnect \
 	fi
 done
 
+# 3. ufs-qcom leaks a lane-clock reference on every runtime resume, so the
+#    UFS clocks and their XO-derived pad reference never turn off.  The
+#    switch releases the leaked references at the next resume and stops the
+#    leak (ufs-qcom-balance-lane-clocks.patch).  Tested live: a minute of
+#    UFS runtime cycles with the clocks really at 0, the pm_test cycle and
+#    a real s2idle.
+ufs=/sys/module/ufs_qcom/parameters/balance_lane_clocks
+if [ -w "$ufs" ]; then
+	printf Y > "$ufs" && note 'UFS lane clocks balanced'
+fi
+
 param=/sys/module/hi847/parameters/sleep_power_off
 if [ -w "$param" ]; then
 	printf Y > "$param" && note 'HI847 powers off for system sleep'

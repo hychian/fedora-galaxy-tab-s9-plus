@@ -1972,3 +1972,19 @@ so if that order were fatal the leak-free kernel would have reset on the
 first UFS runtime suspend, not at the first system suspend; and 49b8876
 reset without the patch. The theory is probably wrong; the switch tests it
 live.
+
+### d190d1b: the UFS switch tested live
+
+Booted fine. `lane_clock_leaks` was 10 at one minute after boot
+(`gcc_ufs_phy_ahb_clk` at 13). Switched on: "releasing 12 leaked lane clock
+references", leaks stayed 0, and with UFS runtime-suspended
+`gcc_ufs_phy_ahb_clk`, `gcc_ufs_phy_axi_clk` and `tcsr_ufs_pad_clkref_en`
+read 0 for the first time; a minute of runtime cycles, then the
+`pm_test=platform` cycle and a 60 s s2idle all passed. So the 1dfc63c reset
+was not the UFS order. `gts9p-sleep-power` now turns the switch on.
+
+CXSD still 0 with it on. Clocks still enabled at s2idle entry (trace
+replay): PCIe0 (Wi-Fi stays in D0, link up; `tcsr_pcie_0_clkref_en` is an
+XO child), USB (`gcc_usb30_prim_master_clk_src`,
+`gcc_usb3_prim_phy_aux_clk_src`, so gpll0), QUP wrap1 s7 / wrap2 s6 (debug
+console, BT UART), LPASS.
