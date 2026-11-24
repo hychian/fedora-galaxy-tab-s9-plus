@@ -2011,3 +2011,45 @@ copy for mainline-format lines: none), so the S9+ DTS now turns
 `sec-pmsg@880900000` (2 MiB, Samsung's Android pstore area, unreferenced)
 into a `ramoops` node: 1 MiB console, 256 KiB records. Kernel image
 unchanged (98c7c388).
+
+### PCIe D3cold: the root port is a "hot-plug slot"; CXSD still out of reach
+
+`ramoops` in `sec-pmsg` registered but kept nothing across a test panic or
+a clean reboot: the bootloader clears that region too (6c009c9's DTS change
+is useless; to be reverted). An on-screen log instead (VT3, console
+loglevel 8, `printk.console_suspend=N`) made the frozen case pass: timing.
+
+Probes (kprobes with `pahole` offsets; lockdown forbids dynamic debug, BTF
+args are unavailable):
+
+- `dw_pcie_suspend_noirq` never took the D3cold path:
+  `pci_host_common_d3cold_possible()` returned 0 at the root port (D0).
+  Wi-Fi does go to D3hot (`pci_set_low_power_state(..., 3)` = 0).
+- The root port is never prepared for sleep: `bridge_d3=0` because it is
+  `is_hotplug_bridge=1 is_pciehp=1`. SLTCAP reads `0x0006007f` (HotPlug+
+  Surprise+, PowerLimit 0 W): the controller's reset default, which the
+  1_9_0 init path never writes. `pci_bridge_d3_possible()` refuses native
+  hot-plug ports, so D3cold (and the XO-derived PCIe reference) can never
+  go on any SM8550 using this path.
+- Userspace config writes are blocked by lockdown (`setpci`), so
+  `scripts/diagnostics/pcie-nohp` (test module) sets the DBI RO write
+  enable, clears HPC|HPS (`0x0006001f`), restores it, and re-enumerates the
+  root port: `hotplug=0 pciehp=0 bridge_d3=1`, Wi-Fi back in 10 s.
+- After that, `pm_test=platform`, a real 60 s s2idle and a 60 s deep sleep
+  all take D3cold (`ret=1`, both devices D3hot, `Timeout waiting for L2
+  entry! LTSSM: 0x11/0x12`, non-fatal), the link retrains at resume
+  (`PCIe Gen.2 x1 link up`), ath11k reloads its firmware and Wi-Fi is
+  connected on return. No freeze, no reset.
+
+CXSD still 0, in s2idle and in deep sleep, even with every Linux holder
+removed in one test: PCIe in D3cold, USB and Bluetooth unbound, the debug
+console UART unbound and its orphaned `se` clock reference dropped
+(`scripts/diagnostics/console-clkdrop`; the console port keeps its clock
+for good otherwise), SPSS stopped (separately: the ADSP). At s2idle entry
+the APSS votes CX, MMCX and MXC 0 (kprobe on `rpmhpd_aggregate_corner`),
+no clock under `xo-board` is on (trace of 0/1 transitions), and the cluster
+enters its deepest state S1 each time. DDR low power is entered every
+sleep. So what still keeps CX up is outside Linux's votes (another DRV or
+an AOP/TZ condition). Next step to settle whether CXSD is reachable at all:
+One UI's `/sys/power/rpmh_stats/master_stats` (per-master sleep) in
+Android.
