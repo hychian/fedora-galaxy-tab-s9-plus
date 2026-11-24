@@ -1,20 +1,45 @@
 --- a/drivers/ufs/host/ufs-qcom.c
 +++ b/drivers/ufs/host/ufs-qcom.c
-@@ -356,6 +356,18 @@
+@@ -352,10 +352,43 @@
+ 	host->is_lane_clks_enabled = false;
+ }
+ 
++/*
++ * A runtime resume with the link in hibern8 enables the lane clocks twice,
++ * from ufs_qcom_setup_clocks(PRE_CHANGE) and again from ufs_qcom_resume(),
++ * while the runtime suspend before it disabled them once (the disable is
++ * guarded by is_lane_clks_enabled, the enable was not).  Every cycle leaked
++ * one reference on every UFS clock, so they and their XO-derived reference
++ * never turned off and the SoC could not reach CX collapse.
++ *
++ * Balancing is a runtime switch while it is tested on the SM-X810: off, the
++ * leak goes on as before but is counted; on, the next enable releases every
++ * counted reference and no new one is taken.
++ */
++static bool balance_lane_clocks;
++module_param(balance_lane_clocks, bool, 0644);
++MODULE_PARM_DESC(balance_lane_clocks,
++		 "Stop leaking lane clock references and release the leaked ones (default: off, under test)");
++static unsigned int lane_clock_leaks;
++module_param(lane_clock_leaks, uint, 0444);
++MODULE_PARM_DESC(lane_clock_leaks, "Lane clock references leaked so far");
++
+ static int ufs_qcom_enable_lane_clks(struct ufs_qcom_host *host)
  {
  	int err;
  
-+	/*
-+	 * Balance ufs_qcom_disable_lane_clks(), which does nothing while the
-+	 * clocks are off.  A runtime resume with the link in hibern8 enables
-+	 * them twice, from ufs_qcom_setup_clocks(PRE_CHANGE) and again from
-+	 * ufs_qcom_resume(), while the runtime suspend before it disabled
-+	 * them once: every cycle leaked one reference on every UFS clock,
-+	 * so the UFS clocks and their XO-derived reference never turned
-+	 * off and the SoC could not reach CX collapse in system suspend.
-+	 */
-+	if (host->is_lane_clks_enabled)
-+		return 0;
++	if (host->is_lane_clks_enabled) {
++		if (READ_ONCE(balance_lane_clocks)) {
++			if (lane_clock_leaks)
++				dev_info(host->hba->dev,
++					 "releasing %u leaked lane clock references\n",
++					 lane_clock_leaks);
++			for (; lane_clock_leaks; lane_clock_leaks--)
++				clk_bulk_disable_unprepare(host->num_clks, host->clks);
++			return 0;
++		}
++		lane_clock_leaks++;
++	}
 +
  	err = clk_bulk_prepare_enable(host->num_clks, host->clks);
  	if (err)

@@ -234,16 +234,17 @@ apply_unless 'Match Samsung SM8550 sequencing' \
 apply_unless 'static void qmp_ufs_tx_pull_down_ctrl' \
 	drivers/phy/qualcomm/phy-qcom-qmp-ufs.c \
 	qmp-ufs-reset-serdes-before-power-down-gts9u.patch
-# ufs-qcom-balance-lane-clocks.patch is deliberately NOT applied.  It stops
-# ufs-qcom leaking a lane-clock reference on every runtime resume, but that
-# leak is what keeps the UFS clocks on when phy_power_off() later touches PHY
-# registers in system suspend (qmp-ufs-reset-serdes-before-power-down): with
-# the clocks really off, the first suspend hard-reset the SoC on every boot
-# (build 1dfc63c, porting log 2026-11-23).  It needs a suspend order that
-# powers the PHY down before the clocks go, tested on its own.
+# ufs-qcom leaks a lane-clock reference on every runtime resume, which keeps
+# the UFS clocks (and XO) on for good.  The fix is a runtime switch,
+# ufs_qcom.balance_lane_clocks, default off: an unconditional fix shipped in
+# 1dfc63c together with other changes and that build reset at every first
+# suspend, so it is tested live before it becomes the default.
 if grep -q 'Balance ufs_qcom_disable_lane_clks' "$kernel_tree/drivers/ufs/host/ufs-qcom.c"; then
-	patch -R -d "$kernel_tree" -p1 < "$pat/ufs-qcom-balance-lane-clocks.patch"
+	echo 'This tree carries the withdrawn unconditional UFS patch; use a fresh tree.' >&2
+	exit 1
 fi
+apply_unless 'balance_lane_clocks' \
+	drivers/ufs/host/ufs-qcom.c ufs-qcom-balance-lane-clocks.patch
 bash "$repo/scripts/stage-ufs-resume-experiment.sh" "$kernel_tree"
 bash "$repo/scripts/stage-gpu-recovery-experiment.sh" "$kernel_tree"
 apply_unless 'Late-created SM-X910 DSP endpoints' \

@@ -1954,3 +1954,21 @@ sec-log copy, neither shipped now. What ships is the tested form:
 `gts9p-sleep-power`, which forces those four and sets the HI847 switch.
 Installed live first. The UFS lane-clock fix is unproven either way (build
 2 looped without it) and waits for a self-reverting trial boot.
+
+### Overnight on 10f0636, and the UFS fix as a switch
+
+Owner put it to sleep at 21:28 (71 %, s2idle, unplugged) and woke it at
+10:17 (~52 %): one unbroken 12.8 h sleep, DDR low power for 46195 s of it
+(886.9e9 ticks, the whole sleep), CXSD and AOSD 0. About 1.5 %/h, half the
+2.7-3.4 %/h before. No wakeups besides the owner's.
+
+The UFS lane-clock fix comes back default-off: `ufs_qcom.balance_lane_clocks`
+(0644) and `ufs_qcom.lane_clock_leaks` (0444, count). Off, the leak goes on
+as before but is counted; on, the next lane-clock enable releases every
+counted reference and no new one is taken. Second look at the 1dfc63c
+theory: the runtime path also disables the lane clocks in
+`ufs_qcom_suspend()` before `phy_power_off()` in `ufshcd_setup_clocks()`,
+so if that order were fatal the leak-free kernel would have reset on the
+first UFS runtime suspend, not at the first system suspend; and 49b8876
+reset without the patch. The theory is probably wrong; the switch tests it
+live.
