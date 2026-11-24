@@ -1,0 +1,13 @@
+[Unit]
+Description=Save Samsung's RAM log from before this boot (reset reason, last kernel messages)
+Documentation=file:///usr/share/doc/ubuntu-gts9u-device/README.md
+# After the RTC restore, so the file name carries the real time.
+After=local-fs.target sys-kernel-debug.mount ubuntu-gts9u-rtc-time.service
+RequiresMountsFor=/var/log
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/gts9p-save-boot-log
+
+[Install]
+WantedBy=multi-user.target

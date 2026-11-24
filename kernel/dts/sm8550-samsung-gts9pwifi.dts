@@ -1948,6 +1948,30 @@
 };
 
 /*
+ * Blocks this image ships no driver for (the modules are not installed).
+ * While enabled, fw_devlink waits for them forever: rpmhpd never runs its
+ * sync_state() (videocc) and the DDR/LLCC, gem and aggre NoCs never drop
+ * their boot-time INT_MAX floors (bwmon, QCE).  With every rail at its
+ * maximum vote and DDR at full bandwidth, the SoC never reached CX
+ * collapse or DDR self-refresh, awake or asleep (porting log 2026-11-23).
+ */
+&videocc {
+	status = "disabled";
+};
+
+&crypto {
+	status = "disabled";
+};
+
+&{/soc@0/pmu@24091000} {
+	status = "disabled";
+};
+
+&{/soc@0/pmu@240b6400} {
+	status = "disabled";
+};
+
+/*
  * ADSP (audio DSP) — step 1 of internal audio.  Uses Samsung's own signed
  * firmware (adsp.mdt + adsp_dtb.mdt + segments, extracted from apnhlos) because
  * the reference qcom/sm8550/adsp.mbn is Qualcomm-signed and rejected by Samsung

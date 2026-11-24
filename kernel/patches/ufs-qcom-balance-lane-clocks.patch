@@ -1,0 +1,21 @@
+--- a/drivers/ufs/host/ufs-qcom.c
++++ b/drivers/ufs/host/ufs-qcom.c
+@@ -356,6 +356,18 @@
+ {
+ 	int err;
+ 
++	/*
++	 * Balance ufs_qcom_disable_lane_clks(), which does nothing while the
++	 * clocks are off.  A runtime resume with the link in hibern8 enables
++	 * them twice, from ufs_qcom_setup_clocks(PRE_CHANGE) and again from
++	 * ufs_qcom_resume(), while the runtime suspend before it disabled
++	 * them once: every cycle leaked one reference on every UFS clock,
++	 * so the UFS clocks and their XO-derived reference never turned
++	 * off and the SoC could not reach CX collapse in system suspend.
++	 */
++	if (host->is_lane_clks_enabled)
++		return 0;
++
+ 	err = clk_bulk_prepare_enable(host->num_clks, host->clks);
+ 	if (err)
+ 		return err;

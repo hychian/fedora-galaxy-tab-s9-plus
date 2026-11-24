@@ -210,6 +210,9 @@ fi
 apply_unless 'previous_index, index' \
 	drivers/soc/qcom/samsung-gts9uwifi-sec-log.c \
 	keep-sec-log-previous-index-current.patch
+apply_unless 'gts9p_sec_log_previous' \
+	drivers/soc/qcom/samsung-gts9uwifi-sec-log.c \
+	sec-log-keep-previous-boot.patch
 
 # ignore-console-null.patch is deliberately NOT applied by default.  The
 # postmarketOS v1.71 kernel that was physically validated came from the direct
@@ -228,6 +231,8 @@ apply_unless 'Match Samsung SM8550 sequencing' \
 apply_unless 'static void qmp_ufs_tx_pull_down_ctrl' \
 	drivers/phy/qualcomm/phy-qcom-qmp-ufs.c \
 	qmp-ufs-reset-serdes-before-power-down-gts9u.patch
+apply_unless 'Balance ufs_qcom_disable_lane_clks' \
+	drivers/ufs/host/ufs-qcom.c ufs-qcom-balance-lane-clocks.patch
 bash "$repo/scripts/stage-ufs-resume-experiment.sh" "$kernel_tree"
 bash "$repo/scripts/stage-gpu-recovery-experiment.sh" "$kernel_tree"
 apply_unless 'Late-created SM-X910 DSP endpoints' \
@@ -334,6 +339,8 @@ if ! grep -q 'Samsung.s module must remain powered' \
 fi
 apply_unless 'Export the DT rotation and front/back location to libcamera' \
 	drivers/media/i2c/hi847.c hi847-libcamera-compliance.patch
+apply_unless 'Powered off by system suspend' \
+	drivers/media/i2c/hi847.c hi847-power-off-for-system-sleep.patch
 
 # The Goodix patch has two variants: a full one for a pristine tree and an
 # upgrade for a tree that already carries the partial Samsung decoder.

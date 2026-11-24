@@ -1,0 +1,69 @@
+--- a/drivers/media/i2c/hi847.c
++++ b/drivers/media/i2c/hi847.c
+@@ -2194,6 +2194,9 @@
+ 
+ 	/* To serialize asynchronus callbacks */
+ 	struct mutex mutex;
++
++	/* Powered off by system suspend, to be powered on at resume. */
++	bool sleep_powered_off;
+ };
+ 
+ static u64 to_pixel_rate(u32 f_index)
+@@ -3045,6 +3048,48 @@
+ 	return ret;
+ }
+ 
++/*
++ * The module stays powered while the system runs (see hi847_power_on()), but
++ * not through system sleep: its MCLK keeps the camera clock controller, and
++ * with it the MMCX and MXC rails, voted on, and its supply stays enabled.
++ * Power off only when no stream holds a runtime reference, and restore the
++ * same always-powered state at resume.
++ */
++static int hi847_system_suspend(struct device *dev)
++{
++	struct hi847 *hi847 = to_hi847(dev_get_drvdata(dev));
++
++	mutex_lock(&hi847->mutex);
++	if (pm_runtime_suspended(dev)) {
++		hi847_power_off(hi847);
++		hi847->sleep_powered_off = true;
++	}
++	mutex_unlock(&hi847->mutex);
++
++	return 0;
++}
++
++static int hi847_system_resume(struct device *dev)
++{
++	struct hi847 *hi847 = to_hi847(dev_get_drvdata(dev));
++	int ret = 0;
++
++	mutex_lock(&hi847->mutex);
++	if (hi847->sleep_powered_off) {
++		ret = hi847_power_on(hi847);
++		if (!ret)
++			hi847->sleep_powered_off = false;
++		else
++			dev_err(dev, "failed to power on after system sleep: %d\n", ret);
++	}
++	mutex_unlock(&hi847->mutex);
++
++	return ret;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(hi847_pm_ops, hi847_system_suspend,
++				hi847_system_resume);
++
+ #ifdef CONFIG_ACPI
+ static const struct acpi_device_id hi847_acpi_ids[] = {
+ 	{"HYV0847"},
+@@ -3063,6 +3108,7 @@
+ static struct i2c_driver hi847_i2c_driver = {
+ 	.driver = {
+ 		.name = "hi847",
++		.pm = pm_sleep_ptr(&hi847_pm_ops),
+ 		.acpi_match_table = ACPI_PTR(hi847_acpi_ids),
+ 		.of_match_table = hi847_of_match,
+ 	},

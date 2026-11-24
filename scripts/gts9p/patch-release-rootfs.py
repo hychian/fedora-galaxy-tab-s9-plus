@@ -66,6 +66,9 @@ OVERLAY_SCRIPTS = (
     "usr/libexec/ubuntu-gts9u-rtc-time",
     "usr/libexec/ubuntu-gts9u-extension-failure",
     "usr/bin/gts9u-fingerprint-check",
+    # Samsung's RAM log from before each boot: reset reason and the kernel
+    # messages a death in suspend logs after the disk is gone.
+    "usr/libexec/gts9p-save-boot-log",
 )
 # Non-executable device-package files the S9+ adds.
 OVERLAY_FILES = (
@@ -86,6 +89,7 @@ OVERLAY_FILES = (
     "usr/lib/systemd/system/ubuntu-gts9u-console-hold.service",
     "usr/lib/systemd/system/NetworkManager-wait-online.service.d/10-gts9u-timeout.conf",
     "usr/lib/systemd/user/org.gnome.Shell@.service.d/90-gts9u-extension-recovery.conf",
+    "usr/lib/systemd/system/gts9p-save-boot-log.service",
 )
 # Units the device package's postinst enables after v2.0.0, as (target, unit).
 # The clean image gets the .wants symlinks here; the update ZIP gets the same
@@ -93,6 +97,7 @@ OVERLAY_FILES = (
 OVERLAY_ENABLE = (
     ("multi-user.target", "ubuntu-gts9u-sleep-mode.service"),
     ("sysinit.target", "ubuntu-gts9u-console-hold.service"),
+    ("multi-user.target", "gts9p-save-boot-log.service"),
 )
 
 

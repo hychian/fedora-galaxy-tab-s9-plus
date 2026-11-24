@@ -1826,3 +1826,70 @@ for step. GNOME automatic brightness (`ambient-enabled` true): backlight
 628/2047 in the light, down to 20-67 in the dark within seconds, back to
 628 within half a second of the light returning; no oscillation observed.
 Accelerometer and magnetometer unaffected.
+
+## 2026-11-23: suspend battery drain and the shutdowns in sleep
+
+State found: `force-light-sleep` set on 2026-11-16 (the first recorded failed
+resume), so every sleep since has been s2idle. Light sleep does not avoid
+the deaths: boots -14 (2026-11-16 21:47) and -8 (2026-11-19 18:39) end at
+`PM: suspend entry (s2idle)` with nothing after it. UPower history: s2idle
+drains 2.7-3.4 %/h (07:42-10:41 36 -> 28 %), about 190 mA.
+
+Measured with mainline `qcom_stats` (built out of tree against the running
+kernel and loaded by hand; the image does not ship it) over RTC-woken s2idle
+cycles (`Timekeeping suspended for 118.565 seconds`, wakeup IRQ 21
+`pm8xxx_rtc_alarm`; note cpuidle `s2idle/time` stops with timekeeping and
+reads near zero, it is not the sleep length): APSS collapsed for the whole
+sleep, but AOSD, CXSD and DDR never counted, not once since boot.
+
+Causes found, in order:
+
+1. **`sync_state()` never ran.** rpmhpd waited on `aaf0000` (videocc), the
+   DDR/LLCC NoC (`interconnect-1`) on `24091000.pmu` (llcc bwmon) and
+   `1dfa000.crypto` (QCE), the gem NoC on `240b6400.pmu` (cpu bwmon), and
+   `1700000` on QCE. All are `=m` but not in the image, so they never
+   probe. Until then the NoCs hold INT_MAX floors (summary showed
+   2147483647 on L3, QUP, `llcc_mc`, `ebi`) and every RPMh rail its
+   maximum. Forcing it live (`printf 1 > .../state_synced`, interconnects
+   then rpmhpd) dropped `llcc_mc`/`ebi` to the real 4.08 GB/s and the next
+   s2idle **entered DDR low power for the whole 118.8 s** (2.28e9 ticks);
+   a later 47-minute sleep spent ~2860 s in it. Nothing broke. Fix: the
+   S9+ DTS disables those four nodes (videocc, QCE, both bwmons); only
+   `iris` references videocc and it is disabled. Compiled DTB differs
+   from the running one by exactly the four `status` lines, phandles
+   unchanged. `gcc`/`gpu_cc` still wait on the GMU, harmless with
+   `clk_ignore_unused`/`pd_ignore_unused`.
+2. **UFS clock reference leak.** `gcc_ufs_phy_ahb_clk`, the UFS
+   core/AXI/unipro/symbol clocks and `tcsr_ufs_pad_clkref_en` (an XO child)
+   had enable counts of 368, then 522, growing ~1 per 5 s. kprobes:
+   a runtime resume with the link in hibern8 enables the lane clocks from
+   `ufs_qcom_setup_clocks(on, PRE_CHANGE)` and again from
+   `ufs_qcom_resume()`; the runtime suspend disables them once
+   (`ufs_qcom_disable_lane_clks()` is guarded by `is_lane_clks_enabled`,
+   the enable was not). So the UFS clocks and their XO reference could
+   never turn off, which alone keeps the SoC out of CX collapse. Fix:
+   `ufs-qcom-balance-lane-clocks.patch` (upstream code, 7.2.9).
+3. **Rear HI847 powered forever.** The driver powers the module at probe
+   and only off at remove; its MCLK1 kept the camera clock controller
+   runtime-active, holding MMCX/MXC. Unbinding it released MXC (still no
+   CXSD, because of 2). Fix: `hi847-power-off-for-system-sleep.patch`
+   powers it off for system sleep when no stream holds it and back on at
+   resume; running behaviour is unchanged.
+
+Ruled out as the CXSD blocker (each tested alone, still no CXSD while 2
+leaked): Wi-Fi unbound (link stayed D0) and Bluetooth UART unbound.
+
+For the deaths: the kernel already mirrors its console into Samsung's
+`sec_log` RAM ring, but rewrote it from index 0 at every boot.
+`sec-log-keep-previous-boot.patch` copies the 2 MiB ring at probe to debugfs
+`gts9p_sec_log_previous`; `gts9p-save-boot-log.service` saves it to
+`/var/log/gts9p-boot-log/` (root-only, last 20 boots) and journals the
+bootloader's reset records. Tested against the live ring through
+`scripts/diagnostics/sec-log-snapshot`: the ring holds XBL records of past
+boots (`PM: Reset by PSHOLD`, `Reset Type: Hard Reset|Shutdown`,
+`PON by PWR key DEB`), so a new death adds a new record to compare.
+
+Side effects of the tests, not faults: unbinding/rebinding Bluetooth left
+it RAW until `ubuntu-gts9u-bluetooth-address.service` ran again; sleeps
+entered through `/sys/power/state` skip GNOME's lock; after an RTC wake
+the tablet suspends itself again when idle.

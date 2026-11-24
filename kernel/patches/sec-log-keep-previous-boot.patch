@@ -1,0 +1,42 @@
+--- a/drivers/soc/qcom/samsung-gts9uwifi-sec-log.c
++++ b/drivers/soc/qcom/samsung-gts9uwifi-sec-log.c
+@@ -9,6 +9,8 @@
+  */
+ 
+ #include <linux/console.h>
++#include <linux/debugfs.h>
++#include <linux/vmalloc.h>
+ #include <linux/io.h>
+ #include <linux/module.h>
+ #include <linux/of.h>
+@@ -33,6 +35,14 @@
+ 
+ static struct gts9uwifi_sec_log *sec_log;
+ 
++/*
++ * What the ring held before this boot rewrote it from index 0: the previous
++ * Linux boot's console (if the reset kept RAM) and the bootloader's log of
++ * this boot, which names the reset and power-on reasons.  Saved once at
++ * probe, read by userspace from debugfs, never written back.
++ */
++static struct debugfs_blob_wrapper sec_log_previous;
++
+ static void notrace gts9uwifi_sec_log_write(struct console *console,
+ 					     const char *text,
+ 					     unsigned int count)
+@@ -99,6 +109,15 @@
+ 	log->header = memory;
+ 	log->data_size = reserved->size - sizeof(*log->header);
+ 
++	/* Keep the previous contents before this boot overwrites them. */
++	sec_log_previous.data = vmalloc(reserved->size);
++	if (sec_log_previous.data) {
++		memcpy(sec_log_previous.data, memory, reserved->size);
++		sec_log_previous.size = reserved->size;
++		debugfs_create_blob("gts9p_sec_log_previous", 0400, NULL,
++				    &sec_log_previous);
++	}
++
+ 	if (READ_ONCE(log->header->magic) != SEC_LOG_MAGIC) {
+ 		WRITE_ONCE(log->header->boot_count, 0);
+ 		WRITE_ONCE(log->header->magic, SEC_LOG_MAGIC);

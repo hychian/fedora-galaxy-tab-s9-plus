@@ -1,0 +1,51 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+# Keep what Samsung's RAM log held before this boot.
+#
+# The kernel mirrors its console (warnings and errors, loglevel 4) into the
+# 2 MiB sec_log ring that Samsung's bootloader also writes, and that survives
+# a reset that keeps RAM.  Each boot rewrites the ring from the start, so the
+# kernel saves a copy at probe (debugfs gts9p_sec_log_previous,
+# sec-log-keep-previous-boot.patch) and this saves that copy to disk.
+#
+# The copy holds the bootloader's log of *this* boot, which names the reset
+# and power-on reasons (why the last boot ended), and, after a warm reset,
+# the tail of the last Linux boot: the messages a death in suspend writes
+# after the disk is gone (porting log 2026-11-23).  Nothing in it is
+# per-user; it can still name hardware serials, so it stays root-only.
+#
+#   /var/log/gts9p-boot-log/<time>-<boot id>.bin   the raw ring
+#   /var/log/gts9p-boot-log/<time>-<boot id>.txt   its printable lines
+set -u
+
+SOURCE=${GTS9P_BOOT_LOG_SOURCE:-/sys/kernel/debug/gts9p_sec_log_previous}
+DIR=${GTS9P_BOOT_LOG_DIR:-/var/log/gts9p-boot-log}
+KEEP=${GTS9P_BOOT_LOG_KEEP:-20}
+
+note() { logger -t gts9p-boot-log "$1" 2>/dev/null || true; }
+
+[ -r "$SOURCE" ] || exit 0          # an older kernel: nothing preserved
+umask 077
+mkdir -p "$DIR" || exit 0
+boot=$(tr -d '-' < /proc/sys/kernel/random/boot_id 2>/dev/null || echo unknown)
+name=$DIR/$(date +%Y%m%d-%H%M%S)-$boot
+cat "$SOURCE" > "$name.bin" 2>/dev/null || { rm -f "$name.bin"; exit 0; }
+# Bootloader records are "{ <usec> }[ XBL ] ..." with no newline between them.
+tr -c '\11\12\15\40-\176' '\n' < "$name.bin" | sed 's/{ \([0-9]\)/\n{ \1/g' |
+	grep -a -v '^[[:space:]]*$' > "$name.txt"
+
+# The bootloader's verdict on the last boot, into the journal for this one.
+grep -a -E 'PM: (Reset by|Reset Type|PON by)|BootReason|Wdog bark|Wdog bite' \
+	"$name.txt" 2>/dev/null | sed 's/^{ [0-9]* }//' | sort | uniq -c | while IFS= read -r line; do
+	note "previous reset: $line"
+done
+# Linux errors from the previous boot that never reached the disk.
+grep -a -c -E 'ufshcd|ufs_device_wlun|qcom-qmp-ufs|I/O error|EXT4-fs (error|warning)|blk_update_request' "$name.txt" 2>/dev/null |
+	while read -r n; do [ "$n" -gt 0 ] && note "$n storage-related kernel lines kept in $name.txt"; done
+
+# Keep the newest $KEEP boots.
+ls -1t "$DIR"/*.bin 2>/dev/null | tail -n +$((KEEP + 1)) | while IFS= read -r old; do
+	rm -f -- "$old" "${old%.bin}.txt"
+done
+exit 0
