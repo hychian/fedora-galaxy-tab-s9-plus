@@ -1893,3 +1893,28 @@ Side effects of the tests, not faults: unbinding/rebinding Bluetooth left
 it RAW until `ubuntu-gts9u-bluetooth-address.service` ran again; sleeps
 entered through `/sys/power/state` skip GNOME's lock; after an RTC wake
 the tablet suspends itself again when idle.
+
+### Update 1dfc63c boot-looped; UFS lane-clock patch withdrawn
+
+Owner: the boot screen appeared, then the tablet reset, several times; TWRP
+reachable. The journal on `linuxroot` (mounted `ro,noload` in TWRP, files
+pulled and read on the PC) ends all four crashed boots at the first
+`PM: suspend entry (s2idle)`: three at `ubuntu-gts9u-panel-coldboot-recover`'s
+`pm_test=platform` cycle, one at a real suspend. The new
+`gts9p-save-boot-log` did run on each boot and saved the rings to
+`/var/log/gts9p-boot-log/`: they hold no Linux text (XBL keeps its own index
+and rewrites that region, so the kernel's console mirror does not survive
+there), but the XBL record of each reset is `PM: Reset Type: Hard Reset`,
+`ResetReason don't define case 0x0`, ABL `BootReason: 0`: a reset below
+Linux, not a panic or a reboot.
+
+Cause, from the code: in system suspend (`spm_lvl` 5, link off)
+`ufs_qcom_suspend()` disables the lane clocks, then `ufshcd_suspend()` ->
+`ufshcd_setup_clocks(false)` -> `ufs_qcom_setup_clocks(PRE_CHANGE)` ->
+`phy_power_off()`, where `qmp-ufs-reset-serdes-before-power-down-gts9u.patch`
+read-modify-writes `RX_INTERFACE_MODE`. With the leak, the leaked references
+kept those clocks on; balanced, they were really off and the access hung
+the bus. The leak was masking an ordering bug. The build script now
+reverses the patch if a tree carries it and does not apply it. DTS, HI847
+and the boot-log changes stay (each ran in the live tests: forced
+sync_state, HI847 unbound, s2idle cycles).
