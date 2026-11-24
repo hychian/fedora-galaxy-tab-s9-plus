@@ -1,0 +1,41 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+# Let the S9+ reach low-power states that its boot-time defaults forbid.
+#
+# 1. sync_state().  rpmhpd and three NoCs wait for consumers the image ships
+#    no driver for (videocc, both bwmons, QCE), so they never leave the
+#    boot-time maximum: every RPMh rail at its top vote and DDR/LLCC at
+#    INT_MAX bandwidth, and the SoC never enters DDR self-refresh, awake or
+#    asleep.  Forcing sync_state() once boot has settled, as upstream's
+#    fw_devlink.sync_state=timeout would, drops them to what drivers asked
+#    for.  Measured: DDR low power for whole sleeps afterwards.  Doing the
+#    same at boot (disabling those nodes in the DTS) reset the tablet at its
+#    first suspend, so this runs late, from a timer, exactly as tested.
+# 2. The rear HI847 keeps its module powered; hi847.sleep_power_off powers
+#    it off for system sleep and back on at resume.
+#
+# Both were tested live on the boot-time pm_test=platform cycle and a real
+# s2idle before shipping (porting log 2026-11-23).  Disable with
+#   sudo systemctl disable --now gts9p-sleep-power.timer
+set -u
+
+note() { logger -t gts9p-sleep-power "$1" 2>/dev/null || true; }
+
+for provider in interconnect-1 24100000.interconnect 1700000.interconnect \
+		17a00000.rsc:power-controller; do
+	f=/sys/bus/platform/devices/$provider/state_synced
+	[ -w "$f" ] || continue
+	[ "$(cat "$f" 2>/dev/null)" = 1 ] && continue
+	if printf 1 > "$f" 2>/dev/null; then
+		note "forced sync_state() on $provider"
+	else
+		note "could not force sync_state() on $provider"
+	fi
+done
+
+param=/sys/module/hi847/parameters/sleep_power_off
+if [ -w "$param" ]; then
+	printf Y > "$param" && note 'HI847 powers off for system sleep'
+fi
+exit 0

@@ -1,0 +1,12 @@
+[Unit]
+Description=Release boot-time power votes once boot has settled
+Documentation=file:///usr/share/doc/ubuntu-gts9u-device/README.md
+
+[Timer]
+# After every driver has probed and after the boot-time panel recovery
+# cycle (~23 s), as in the tests; never at boot itself.
+OnBootSec=60
+AccuracySec=5
+
+[Install]
+WantedBy=timers.target

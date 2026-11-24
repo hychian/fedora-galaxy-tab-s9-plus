@@ -1934,3 +1934,23 @@ copy patch is withdrawn too (no Linux text survives in that region).
 `ubuntu.previous` on the tablet was the first bad build, not the good one,
 and the bundle script deleted every earlier update ZIP; it now keeps the six
 newest.
+
+### 3225342 boots; both suspects tested live
+
+3225342 booted (the installer's "needs manual repair" was my leftover
+`ro,noload` mount of `linuxroot` in TWRP, not damage: e2fsck -n "clean").
+Tested live, each on the boot-time `pm_test=platform` cycle and a real
+RTC-woken 60 s s2idle, with idle/sleep inhibited:
+
+- `hi847.sleep_power_off=Y`: both pass; a clk trace shows MCLK1 disabled at
+  suspend and enabled at resume.
+- `sync_state()` forced on interconnect-1, 24100000, 1700000 and rpmhpd 7
+  minutes after boot (with the HI847 hook still on): both pass; `ebi`
+  4.08 GB/s instead of INT_MAX.
+
+So build 2's resets came from sync_state() at boot (the DTS form) or the
+sec-log copy, neither shipped now. What ships is the tested form:
+`gts9p-sleep-power.timer` (60 s after boot, after the panel cycle) runs
+`gts9p-sleep-power`, which forces those four and sets the HI847 switch.
+Installed live first. The UFS lane-clock fix is unproven either way (build
+2 looped without it) and waits for a self-reverting trial boot.

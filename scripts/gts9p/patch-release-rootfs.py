@@ -69,6 +69,9 @@ OVERLAY_SCRIPTS = (
     # Samsung's RAM log from before each boot: reset reason and the kernel
     # messages a death in suspend logs after the disk is gone.
     "usr/libexec/gts9p-save-boot-log",
+    # Releases the boot-time power votes and powers the rear HI847 off in
+    # sleep, from a timer once boot has settled (porting log 2026-11-23).
+    "usr/libexec/gts9p-sleep-power",
 )
 # Non-executable device-package files the S9+ adds.
 OVERLAY_FILES = (
@@ -90,6 +93,8 @@ OVERLAY_FILES = (
     "usr/lib/systemd/system/NetworkManager-wait-online.service.d/10-gts9u-timeout.conf",
     "usr/lib/systemd/user/org.gnome.Shell@.service.d/90-gts9u-extension-recovery.conf",
     "usr/lib/systemd/system/gts9p-save-boot-log.service",
+    "usr/lib/systemd/system/gts9p-sleep-power.service",
+    "usr/lib/systemd/system/gts9p-sleep-power.timer",
 )
 # Units the device package's postinst enables after v2.0.0, as (target, unit).
 # The clean image gets the .wants symlinks here; the update ZIP gets the same
@@ -98,6 +103,7 @@ OVERLAY_ENABLE = (
     ("multi-user.target", "ubuntu-gts9u-sleep-mode.service"),
     ("sysinit.target", "ubuntu-gts9u-console-hold.service"),
     ("multi-user.target", "gts9p-save-boot-log.service"),
+    ("timers.target", "gts9p-sleep-power.timer"),
 )
 
 

@@ -1,0 +1,7 @@
+[Unit]
+Description=Release boot-time power votes and power the rear camera off in sleep
+Documentation=file:///usr/share/doc/ubuntu-gts9u-device/README.md
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/gts9p-sleep-power
