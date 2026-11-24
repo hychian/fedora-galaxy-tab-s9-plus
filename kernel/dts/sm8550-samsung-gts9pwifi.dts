@@ -163,8 +163,19 @@
 			no-map;
 		};
 
-		sec_pmsg_mem: sec-pmsg@880900000 {
+		/*
+		 * Samsung's pstore region for Android's pmsg, used here as Linux
+		 * ramoops: the kernel console and a panic's full log survive a
+		 * reset, which the sec_log ring does not (XBL rewrites it).  For
+		 * resets and hangs in suspend (porting log 2026-11-24).
+		 */
+		sec_pmsg_mem: ramoops@880900000 {
+			compatible = "ramoops";
 			reg = <0x8 0x80900000 0x0 0x200000>;
+			console-size = <0x100000>;
+			record-size = <0x40000>;
+			pmsg-size = <0x0>;
+			ecc-size = <0x0>;
 			no-map;
 		};
 

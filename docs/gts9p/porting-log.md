@@ -1988,3 +1988,26 @@ replay): PCIe0 (Wi-Fi stays in D0, link up; `tcsr_pcie_0_clkref_en` is an
 XO child), USB (`gcc_usb30_prim_master_clk_src`,
 `gcc_usb3_prim_phy_aux_clk_src`, so gpll0), QUP wrap1 s7 / wrap2 s6 (debug
 console, BT UART), LPASS.
+
+## 2026-11-24: PCIe (Wi-Fi) and CXSD, first steps
+
+With the UFS switch on, CXSD still 0; at s2idle entry PCIe0 (Wi-Fi in D0,
+link up, `tcsr_pcie_0_clkref_en` an XO child), USB clocks
+(`gcc_usb30_prim_master_clk_src`, `gcc_usb3_prim_phy_aux_clk_src` on gpll0)
+and two QUP serial engines stay on. Owner chose to work on PCIe first, then
+deep sleep, resets accepted.
+
+- Wi-Fi unbound and removed from the bus, then a real 60 s s2idle: the SoC
+  reset (log stops at the sleep).
+- Also powered off (`pci-pwrctrl-pwrseq` unbound), Bluetooth and USB
+  unbound: reset again; the root port still read 2.5 GT/s.
+- Wi-Fi removed, `pm_test=platform` (no sleep): the screen came back, then
+  the system froze; owner forced a restart. So the fault is in the
+  suspend/resume path with the endpoint gone, not in sleep itself. The
+  panel recovery cycle only unbinds (device stays on the bus) and is fine.
+
+No Linux text survives these resets in Samsung's ring (searched every saved
+copy for mainline-format lines: none), so the S9+ DTS now turns
+`sec-pmsg@880900000` (2 MiB, Samsung's Android pstore area, unreferenced)
+into a `ramoops` node: 1 MiB console, 256 KiB records. Kernel image
+unchanged (98c7c388).
