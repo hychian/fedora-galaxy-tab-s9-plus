@@ -10,7 +10,7 @@ Last updated 2026-11-25, image `e483020` (kernel 7.2.9).
 | Area | State |
 |---|---|
 | Light sleep (s2idle) | ✅ Used for every sleep. Enters and resumes from the power button, the idle timeout and the power menu |
-| Deep sleep (`deep`) | 🟡 Works when tested, but not used: the tablet was switched to light sleep after a failed resume on 2026-11-16 |
+| Deep sleep (`deep`) | ❌ Hung on the 4th deep sleep of the 2026-11-25 stress test; not used since 2026-11-16 |
 | SoC low-power states | ✅ APSS, DDR self-refresh, AOSS sleep and CX collapse for the whole sleep |
 | Battery drain in sleep | 🟡 ~1.7 %/h (~165 mA) overnight. Better than before (2.7–3.4 %/h), still far worse than Android |
 | Waking | ✅ Power button and RTC alarms. Bluetooth and Wi-Fi come back after resume |
@@ -138,6 +138,19 @@ The test runs 100 interleaved cycles:
 Before each cycle a synced marker is written to `/var/lib/gts9p-stress.log`,
 so a reset shows the cycle and mode that died. The script is not in the repo.
 
+**Run 1 (interleaved):** stopped at cycle 7. Cycles 1–6 passed: three light
+sleeps, two deep sleeps and one platform cycle, each with no errors. Cycle 7,
+a deep sleep, never resumed. The tablet did not reboot by itself; it looked
+off until the owner forced a restart. That is the owner's symptom, on the 4th
+deep sleep of the run.
+
+The journal of that boot ends at 13:38:15, but the synced marker file shows
+cycles until 13:41:33. journald had not flushed the last three minutes. So a
+journal that "stops at suspend entry" does not show where a reset happened;
+it may have happened several sleeps later. Run 2 runs `journalctl --sync`
+before each cycle.
+
+**Run 2 (light sleep only):** 48 light sleeps of 30 s and 12 platform cycles.
 Result: _pending_.
 
 If it passes, the resets are either fixed or rarer than this test can show,
