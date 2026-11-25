@@ -68,6 +68,19 @@ if [ -w "$uart" ]; then
 	printf Y > "$uart" && note 'GENI UARTs power off for system sleep'
 fi
 
+# 6. Docked S Pen charging is held on all night (only Android hears the
+#    pen's battery level over BLE): ~30 mA measured.  The touchscreen keeps
+#    scanning, and its IRQ fires into its suspended I2C controller.  Both
+#    switches stop that for system sleep only.  Tested live on 8be297b: a
+#    20 s s2idle, charging and touch back, the owner checked touch and the
+#    S Pen afterwards (porting log 2026-11-25).
+for sw in samsung_wacom_w90xx/parameters/sleep_charge_off \
+	  stm_fts1ba90a/parameters/sleep_power_off; do
+	if [ -w "/sys/module/$sw" ]; then
+		printf Y > "/sys/module/$sw" && note "${sw%%/*} sleep switch on"
+	fi
+done
+
 param=/sys/module/hi847/parameters/sleep_power_off
 if [ -w "$param" ]; then
 	printf Y > "$param" && note 'HI847 powers off for system sleep'

@@ -2273,3 +2273,28 @@ default off) is kept for the I2C error bursts, not for power. Both were
 tested as renamed modules on the running kernel; they need the post-flash
 live test before the sleep-power timer turns them on. That leaves most of
 the ~165 mA overnight figure unexplained.
+
+### 8be297b: light sleep only, deep sleep behind a Developer switch
+
+Stress test, two runs (marker synced to disk before every cycle):
+
+- **Run 1**, interleaved s2idle/deep/`pm_test=platform`: cycle 7, the 4th
+  deep sleep, never resumed. It did not reboot by itself; it looked off until
+  a forced restart. The journal of that boot ended 3 minutes before the
+  marker did, because journald had not flushed. So a journal that "ends at
+  suspend entry" does not say which sleep died.
+- **Run 2**, light sleep only: 60 of 60 (48 real 30 s sleeps, 12 platform
+  cycles). Three warnings: the S Pen charge work talking to a suspended I2C
+  controller (fixed in 5f96387, freezable workqueue) and one `-EBUSY` from
+  the dw9808 focus motor's resume.
+
+Since the SoC reaches CX collapse in s2idle, deep sleep saves nothing here.
+`ubuntu-gts9u-sleep-mode` therefore selects s2idle on every S9+ boot and
+deep sleep only when `/var/lib/ubuntu-gts9u/allow-deep-sleep` exists. Galaxy
+Companion's new Developer → Sleep switch creates and removes that file.
+
+On 8be297b: `light sleep selected` at boot. `sleep_charge_off` and
+`sleep_power_off` were turned on live and tested with a 20 s s2idle: touch
+re-read its chip id and charging restarted, with no errors. The owner then
+checked touch, the S Pen (hover and drawing) and the Developer page. The
+sleep-power timer now turns both switches on (installed live).
