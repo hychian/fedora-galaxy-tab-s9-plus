@@ -212,6 +212,7 @@ struct samsung_wacom {
 	bool pen_irq_disabled;
 	u8 garage_direction;
 	u8 charge_stage;
+	bool charge_paused;
 	int charge_status;
 	unsigned int out_of_range;
 };
@@ -1080,6 +1081,55 @@ static int samsung_wacom_probe(struct i2c_client *client)
 	return 0;
 }
 
+/*
+ * Docked charging is started and then held with KEEP_ON indefinitely: under
+ * Android the pen's own battery level arrives over BLE and decides when to
+ * stop, and nothing here has that link.  Measured awake with the screen on,
+ * KEEP_OFF lowered the battery current by ~30 mA in three of three rounds,
+ * and the coil keeps that up through the whole of a system sleep.
+ *
+ * So, when asked, charge only while the system is awake: KEEP_OFF on the way
+ * into suspend and the full start sequence again on the way out.
+ */
+static bool sleep_charge_off;
+module_param(sleep_charge_off, bool, 0644);
+MODULE_PARM_DESC(sleep_charge_off,
+		 "Stop docked S Pen charging during system sleep (default: off)");
+
+static int samsung_wacom_suspend(struct device *dev)
+{
+	struct samsung_wacom *wacom = dev_get_drvdata(dev);
+	int ret;
+
+	if (!READ_ONCE(sleep_charge_off) || !READ_ONCE(wacom->docked))
+		return 0;
+
+	cancel_delayed_work_sync(&wacom->charge_work);
+	wacom->charge_paused = true;
+	wacom->charge_stage = 0;
+
+	ret = samsung_wacom_send_command(wacom, WACOM_CMD_BLE_CHARGE_KEEP_OFF);
+	if (ret)
+		dev_warn(dev, "could not pause S Pen charging: %d\n", ret);
+
+	return 0;
+}
+
+static int samsung_wacom_resume(struct device *dev)
+{
+	struct samsung_wacom *wacom = dev_get_drvdata(dev);
+
+	if (wacom->charge_paused) {
+		wacom->charge_paused = false;
+		mod_delayed_work(system_wq, &wacom->charge_work, 0);
+	}
+
+	return 0;
+}
+
+static DEFINE_SIMPLE_DEV_PM_OPS(samsung_wacom_pm_ops,
+				samsung_wacom_suspend, samsung_wacom_resume);
+
 static const struct of_device_id samsung_wacom_of_match[] = {
 	{ .compatible = "samsung,gts9u-wacom-w90xx" },
 	{ }
@@ -1090,6 +1140,7 @@ static struct i2c_driver samsung_wacom_driver = {
 	.driver = {
 		.name = "samsung-wacom-w90xx",
 		.of_match_table = samsung_wacom_of_match,
+		.pm = pm_sleep_ptr(&samsung_wacom_pm_ops),
 	},
 	.probe = samsung_wacom_probe,
 };
