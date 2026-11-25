@@ -2199,3 +2199,47 @@ console getty running: off 0 s AOSD/CXSD; on, after a `pm_test=platform`
 cycle, 61/61, 60/60 and 61/61 s, no warnings, Bluetooth powered and
 scanning, getty active. The sleep-power timer now turns it on too
 (installed live on the tablet as well).
+
+### Overnight: CXSD all night, still ~1.7 %/h
+
+Overnight on 62107b1 (30 % at 21:30, 13 % at 07:45): CXSD accumulated
+36 860 s of a ~36 900 s sleep, so the SoC side is done, yet the battery
+still fell ~1.7 %/h (~165 mA of a 9800 mAh pack). What remains is off-SoC.
+
+The driver exposes whole percent only and `current_avg` is a short window
+that says nothing about sleep. A test module read the sm5714 gauge's raw
+SOC instead (register 0x00 through the 0x8c/0x8d SRAM window, I2C bus 7,
+address 0x71), which counts in 1/256 % (~0.38 mAh). That module is a
+diagnostic and is not in the image.
+
+15-minute s2idle, CXSD the full time in every run, raw SOC drop and the
+implied current:
+
+| run | drop | ~mA |
+|---|---|---|
+| baseline | 162 | 246 |
+| touchscreen unbound | 88 | 134 |
+| Wacom unbound | 62 | 94 |
+| both unbound | 75 | 114 |
+| baseline again | 150 | 228 |
+
+So touch and Wacom each hold ~100 mA in sleep; the runs are too noisy to
+say whether that adds. Rails still on at `machine_suspend` besides theirs:
+speaker_vdd (four cs35l45), l10b (VA micbias), the WCN6855 PMU rails with
+Bluetooth on, and l1b/l16b (always-on, no consumer).
+
+`stm_fts1ba90a.sleep_power_off` (default off, uncommitted) releases all
+contacts, disables the IRQ and both supplies in system suspend, and
+powers back up from a work item on resume. Tested as a renamed module:
+the regulator trace shows l12b and l14b disabled in `dpm_suspend` and
+re-enabled on resume, the controller re-reads its chip id, and no
+`error turning SE resources` bursts. But the 15-minute run read ~322 mA,
+taken at ~10 % SOC, where the gauge's estimate is least trustworthy.
+Needs repeating at a higher charge, against a baseline taken the same
+hour.
+
+Samsung's driver (Note 10 source, `wacom_select_survey_mode`) does not
+leave the digitiser scanning with the screen off: it sends
+`COM_SURVEY_TARGET_GARAGEONLY` (0x3b) and leaves with `COM_SURVEYEXIT`
+(0x2d). Whether the folio lid report still arrives in that mode is
+untested.
