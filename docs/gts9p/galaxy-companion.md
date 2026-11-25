@@ -32,7 +32,7 @@ Left out: `keyboard-cover` (the S9+ pogo controller is disabled) and
 
 ## What changed in Galaxy Companion
 
-Five commits on the `gts9p` branch:
+Changes on the `gts9p` branch include:
 
 1. **Charge limit:** the thresholds are written only when they change. The
    service runs every minute, and identical writes made sm5714 re-evaluate
@@ -55,6 +55,11 @@ Five commits on the `gts9p` branch:
    - "Try the S Pen": a drawing box that shows live pressure, tilt and
      button state.
 5. **The S9+ profile**, with tests and documentation.
+6. **Deep sleep switch** (Developer → Sleep, profile feature `sleep-mode`,
+   S9+ only): the S9+ uses light sleep. The switch lets deep sleep be used
+   for debugging. The root helper `galaxy-companion-sleep-mode set
+   light|deep` creates or removes `/var/lib/ubuntu-gts9u/allow-deep-sleep`
+   and switches `/sys/power/mem_sleep` at once. See [sleep.md](sleep.md).
 
 Port side: `sm5440_direct` gains the read-only `active` parameter (Y while
 PPS direct charging runs). The Battery page uses it to show "Fast charging"

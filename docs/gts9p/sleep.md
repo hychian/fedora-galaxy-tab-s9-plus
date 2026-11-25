@@ -10,7 +10,7 @@ Last updated 2026-11-25, image `e483020` (kernel 7.2.9).
 | Area | State |
 |---|---|
 | Light sleep (s2idle) | ✅ Used for every sleep. Enters and resumes from the power button, the idle timeout and the power menu |
-| Deep sleep (`deep`) | ❌ Hung on the 4th deep sleep of the 2026-11-25 stress test; not used since 2026-11-16 |
+| Deep sleep (`deep`) | ❌ Off. It hung on the 4th deep sleep of the 2026-11-25 stress test. A Developer setting allows it for debugging |
 | SoC low-power states | ✅ APSS, DDR self-refresh, AOSS sleep and CX collapse for the whole sleep |
 | Battery drain in sleep | 🟡 ~1.7 %/h (~165 mA) overnight. Better than before (2.7–3.4 %/h), still far worse than Android |
 | Waking | ✅ Power button and RTC alarms. Bluetooth and Wi-Fi come back after resume |
@@ -19,11 +19,23 @@ Last updated 2026-11-25, image `e483020` (kernel 7.2.9).
 
 ## Sleep mode
 
-`/sys/power/mem_sleep` reads `[s2idle] deep`. The file
-`/var/lib/ubuntu-gts9u/force-light-sleep` (created 2026-11-16) makes
-`ubuntu-gts9u-sleep-mode` select s2idle. The same service also switches to
-s2idle by itself after a failed resume. To try deep sleep again, delete the
-file and reboot.
+The S9+ always uses light sleep. It reaches CX collapse there, so deep sleep
+would save no battery, and deep sleep hung on the 4th try of the stress test
+below.
+
+`ubuntu-gts9u-sleep-mode` makes the choice at boot. On `samsung,gts9pwifi` it
+selects s2idle and ignores the X910's failed-resume evidence (the suspend
+marker and `force-light-sleep`). It selects deep sleep only when
+`/var/lib/ubuntu-gts9u/allow-deep-sleep` exists.
+
+For debugging, Galaxy Companion → Developer → Sleep → **Deep sleep** creates
+or removes that file and switches `/sys/power/mem_sleep` at once. The same by
+hand:
+
+```sh
+sudo touch /var/lib/ubuntu-gts9u/allow-deep-sleep   # deep sleep
+sudo rm /var/lib/ubuntu-gts9u/allow-deep-sleep      # light sleep (default)
+```
 
 ## What makes the SoC sleep
 
@@ -163,6 +175,6 @@ and the question is put off until more sleeps have been logged.
 - [ ] Overnight drain with both switches on, compared with ~1.7 %/h
 - [ ] Find the unexplained ~120 mA: speaker amps, panel rails, always-on LDOs
 - [ ] Wacom survey mode (`0x3b`): no measurable saving awake; untested in sleep
-- [ ] Decide between light and deep sleep from the stress test
+- [x] Light sleep only; deep sleep behind a Developer setting
 - [ ] A crash record that survives a reset (none found so far)
 - [ ] Remove the useless `gts9p-save-boot-log` service

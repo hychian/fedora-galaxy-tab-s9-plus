@@ -31,6 +31,7 @@ reset() {  # $1 = the mem_sleep line, $2 = the PMIC counter now
 	mkdir -p "$W/state" "$W/bin"
 	printf '%s\n' "$1" > "$W/mem_sleep"
 	printf '%s\n' "$2" > "$W/counter"
+	printf 'samsung,gts9uwifi\0qcom,sm8550\0' > "$W/compatible"
 	printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/log"\n' "$W" > "$W/bin/logger"
 	chmod +x "$W/bin/logger"
 	: > "$W/log"
@@ -43,6 +44,7 @@ run() {
 	GTS9U_SLEEP_STATE="$W/state" \
 	GTS9U_SLEEP_MEM_SLEEP="$W/mem_sleep" \
 	GTS9U_SLEEP_COUNTER="$W/counter" \
+	GTS9U_SLEEP_COMPATIBLE="$W/compatible" \
 		dash "$SCRIPT" 2>&1
 }
 
@@ -135,6 +137,56 @@ run > /dev/null
 [ "$(cat "$W/mem_sleep")" = '[s2idle] deep' ] \
 	&& ok 'an already selected state is left untouched' \
 	|| bad "mem_sleep is $(cat "$W/mem_sleep")"
+
+s9p() { printf 'samsung,gts9pwifi\0qcom,sm8550\0' > "$W/compatible"; }
+
+echo
+echo '== 11. the S9+ uses light sleep with no evidence and no choice =='
+reset 's2idle [deep]' 500000
+s9p
+run > /dev/null
+[ "$(cat "$W/mem_sleep")" = 's2idle' ] && ok 'light sleep is selected' \
+	|| bad "mem_sleep is $(cat "$W/mem_sleep")"
+chosen && bad 'a choice file was written for a default' || ok 'no force-light-sleep file is written'
+
+echo
+echo '== 12. the S9+ ignores a suspend marker =='
+reset 's2idle [deep]' 1487000
+s9p
+marker 1486800 61
+run > /dev/null
+[ -e "$W/state/suspend-in-progress" ] && bad 'the marker was left behind' || ok 'the marker is consumed'
+chosen && bad 'the marker convicted the tablet' || ok 'nothing is remembered from it'
+[ "$(cat "$W/mem_sleep")" = 's2idle' ] && ok 'light sleep still' || bad "mem_sleep is $(cat "$W/mem_sleep")"
+
+echo
+echo '== 13. the S9+ uses deep sleep only when Developer settings allow it =='
+reset '[s2idle] deep' 500000
+s9p
+: > "$W/state/allow-deep-sleep"
+: > "$W/state/force-light-sleep"   # left over from before; the S9+ ignores it
+run > /dev/null
+[ "$(cat "$W/mem_sleep")" = 'deep' ] && ok 'deep sleep is selected' \
+	|| bad "mem_sleep is $(cat "$W/mem_sleep")"
+grep -q 'Developer settings' "$W/log" && ok 'and it says who asked' || bad 'no explanation logged'
+
+echo
+echo '== 14. an X910 ignores allow-deep-sleep =='
+reset 's2idle [deep]' 500000
+: > "$W/state/allow-deep-sleep"
+: > "$W/state/force-light-sleep"
+run > /dev/null
+[ "$(cat "$W/mem_sleep")" = 's2idle' ] && ok 'its own force-light-sleep still decides' \
+	|| bad "mem_sleep is $(cat "$W/mem_sleep")"
+
+echo
+echo '== 15. the S9+ with a kernel that has no deep sleep =='
+reset '[s2idle]' 500000
+s9p
+: > "$W/state/allow-deep-sleep"
+run > /dev/null
+[ "$(cat "$W/mem_sleep")" = '[s2idle]' ] && ok 'nothing is written' || bad "mem_sleep is $(cat "$W/mem_sleep")"
+grep -q 'no deep sleep' "$W/log" && ok 'and it says why' || bad 'no explanation logged'
 
 echo
 if [ "$failures" -eq 0 ]; then echo 'ALL CORRECT'; else echo "$failures FAILURES"; fi

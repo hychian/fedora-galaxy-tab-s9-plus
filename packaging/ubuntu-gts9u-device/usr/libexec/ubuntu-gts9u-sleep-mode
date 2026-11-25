@@ -35,6 +35,15 @@
 #
 #   sudo rm /var/lib/ubuntu-gts9u/force-light-sleep     # deep sleep again
 #   sudo touch /var/lib/ubuntu-gts9u/force-light-sleep  # light sleep always
+#
+# The Galaxy Tab S9+ (samsung,gts9pwifi) is different: it always uses light
+# sleep.  There the SoC reaches CX collapse in s2idle, so deep sleep saves no
+# battery, and deep sleep failed to wake on the 4th try of a stress test
+# (docs/gts9p/sleep.md).  Deep sleep is used only when allow-deep-sleep
+# exists, which Galaxy Companion's Developer settings create for debugging:
+#
+#   sudo touch /var/lib/ubuntu-gts9u/allow-deep-sleep   # S9+: deep sleep
+#   sudo rm /var/lib/ubuntu-gts9u/allow-deep-sleep      # S9+: light sleep
 set -u
 
 STATE=${GTS9U_SLEEP_STATE:-/var/lib/ubuntu-gts9u}
@@ -42,6 +51,8 @@ CHOICE=$STATE/force-light-sleep
 MARKER=$STATE/suspend-in-progress
 MEM_SLEEP=${GTS9U_SLEEP_MEM_SLEEP:-/sys/power/mem_sleep}
 COUNTER=${GTS9U_SLEEP_COUNTER:-/sys/class/rtc/rtc0/since_epoch}
+COMPATIBLE=${GTS9U_SLEEP_COMPATIBLE:-/sys/firmware/devicetree/base/compatible}
+DEEP_CHOICE=$STATE/allow-deep-sleep
 
 # A suspend that began with at least this much charge did not end because the
 # battery ran out, as long as it was cut short within this many seconds.
@@ -59,6 +70,22 @@ select_s2idle() {
 	esac
 	printf 's2idle\n' > "$MEM_SLEEP" 2>/dev/null || return 1
 	return 0
+}
+
+select_deep() {
+	[ -w "$MEM_SLEEP" ] || return 1
+	case " $(cat "$MEM_SLEEP" 2>/dev/null) " in
+		*' [deep] '*) return 0 ;;
+		*deep*) ;;
+		*) note 'this kernel offers no deep sleep state'; return 1 ;;
+	esac
+	printf 'deep\n' > "$MEM_SLEEP" 2>/dev/null || return 1
+	return 0
+}
+
+is_gts9p() {
+	[ -r "$COMPATIBLE" ] || return 1
+	tr '\0' '\n' < "$COMPATIBLE" | grep -qx 'samsung,gts9pwifi'
 }
 
 is_number() {
@@ -92,6 +119,24 @@ failed_resume() {
 	note "the last suspend began at $capacity% charge and ended in a restart $((now - began)) s later, not in a resume"
 	return 0
 }
+
+if is_gts9p; then
+	# The marker means nothing here: light sleep is not a verdict on this
+	# tablet but its normal state.
+	rm -f -- "$MARKER" 2>/dev/null
+	if [ -e "$DEEP_CHOICE" ]; then
+		if select_deep; then
+			note 'deep sleep selected: allowed in Galaxy Companion Developer settings'
+		else
+			note 'deep sleep is allowed but could not be selected'
+		fi
+	elif select_s2idle; then
+		note 'light sleep selected'
+	else
+		note 'could not select light sleep'
+	fi
+	exit 0
+fi
 
 if [ -e "$CHOICE" ]; then
 	rm -f -- "$MARKER" 2>/dev/null
