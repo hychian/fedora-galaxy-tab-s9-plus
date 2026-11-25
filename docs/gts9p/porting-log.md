@@ -2190,3 +2190,12 @@ not for a wakeup-capable port or a console under `no_console_suspend`) it
 calls `pm_runtime_force_suspend()`, and `pm_runtime_force_resume()` before
 `uart_resume_port()`. The sleep-power timer now turns both LPASS switches
 on; the UART switch stays off until tested live on that kernel.
+
+### 62107b1: the UART switch tested live, then on by default
+
+62107b1 booted once, no reset. The timer turned both LPASS switches on.
+`qcom_geni_serial.release_in_sleep`, 60 s s2idle, Bluetooth on and the
+console getty running: off 0 s AOSD/CXSD; on, after a `pm_test=platform`
+cycle, 61/61, 60/60 and 61/61 s, no warnings, Bluetooth powered and
+scanning, getty active. The sleep-power timer now turns it on too
+(installed live on the tablet as well).

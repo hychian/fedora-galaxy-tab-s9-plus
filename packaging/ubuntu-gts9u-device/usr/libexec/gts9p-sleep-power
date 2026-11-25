@@ -56,6 +56,18 @@ for p in pinctrl_sm8550_lpass_lpi snd_soc_lpass_va_macro; do
 	[ -w "$f" ] && printf Y > "$f" && note "$p releases LPASS votes in sleep"
 done
 
+# 5. An open GENI UART (console getty, Bluetooth HCI) keeps its SE clock,
+#    and through it the XO vote, for the whole sleep; with the LPASS
+#    switches above this was the last thing between s2idle and CX collapse.
+#    qcom_geni_serial.release_in_sleep forces those ports off for sleep
+#    (geni-serial-release-in-sleep.patch).  Tested live: the pm_test cycle
+#    and three 60 s s2idle cycles at full AOSD/CXSD residency, Bluetooth
+#    and the console getty working afterwards.
+uart=/sys/module/qcom_geni_serial/parameters/release_in_sleep
+if [ -w "$uart" ]; then
+	printf Y > "$uart" && note 'GENI UARTs power off for system sleep'
+fi
+
 param=/sys/module/hi847/parameters/sleep_power_off
 if [ -w "$param" ]; then
 	printf Y > "$param" && note 'HI847 powers off for system sleep'
