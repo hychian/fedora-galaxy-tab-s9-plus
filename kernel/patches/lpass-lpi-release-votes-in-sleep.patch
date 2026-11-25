@@ -1,0 +1,47 @@
+--- a/drivers/pinctrl/qcom/pinctrl-sm8550-lpass-lpi.c
++++ b/drivers/pinctrl/qcom/pinctrl-sm8550-lpass-lpi.c
+@@ -212,7 +212,44 @@
+ };
+ MODULE_DEVICE_TABLE(of, lpi_pinctrl_of_match);
+ 
++/*
++ * The controller holds the ADSP votes LPASS_HW_MACRO and LPASS_HW_DCODEC as
++ * PM clocks and releases them only on runtime suspend, so if it is still
++ * active (or has runtime PM disabled) when the system suspends, both votes
++ * stay for the whole sleep and the SoC never reaches CX collapse.  Upstream
++ * fix: pm_runtime_force_suspend/resume as system sleep callbacks
++ * ("pinctrl: qcom: sm8650-lpass-lpi: Force runtime suspend on system sleep",
++ * linux-arm-msm 2026-11-12).  A runtime switch while it is tested on the
++ * Galaxy Tab S9+.
++ */
++static bool release_votes_in_sleep;
++module_param(release_votes_in_sleep, bool, 0644);
++MODULE_PARM_DESC(release_votes_in_sleep,
++		 "Force runtime suspend for system sleep (default: off, under test)");
++static bool lpi_forced;
++
++static int lpi_pinctrl_system_suspend(struct device *dev)
++{
++	int ret;
++
++	if (!READ_ONCE(release_votes_in_sleep))
++		return 0;
++	ret = pm_runtime_force_suspend(dev);
++	if (!ret)
++		lpi_forced = true;
++	return ret;
++}
++
++static int lpi_pinctrl_system_resume(struct device *dev)
++{
++	if (!lpi_forced)
++		return 0;
++	lpi_forced = false;
++	return pm_runtime_force_resume(dev);
++}
++
+ static const struct dev_pm_ops lpi_pinctrl_pm_ops = {
++	SYSTEM_SLEEP_PM_OPS(lpi_pinctrl_system_suspend, lpi_pinctrl_system_resume)
+ 	RUNTIME_PM_OPS(pm_clk_suspend, pm_clk_resume, NULL)
+ };
+ 

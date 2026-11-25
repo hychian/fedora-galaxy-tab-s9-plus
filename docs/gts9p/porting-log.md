@@ -2083,3 +2083,29 @@ deep-sleep UFS fix ("QMP stop-and-reset through `phy_reset()`, only from
 the `UFS_SYSTEM_PM` suspend path", boot 2c802a54), but no such code is in
 this repo or any branch; and the X910 UFS experiments in the tree are
 `samsung,gts9uwifi`-only. Lead for the deep-sleep deaths.
+
+### 792ea6c: the modem runs; CXSD still 0 with every processor up
+
+Modem under Ubuntu: on the fixed kernel the firmware boots ("remote
+processor modem is now up"), then the watchdog fired (`DOG detects stalled
+initialization`): `rmtfs -s` had exited before the remoteproc existed, and
+without `-s` it needs `/dev/qcom_rmtfs_mem1` (`CONFIG_QCOM_RMTFS_MEM=m`, not
+shipped; built out of tree and loaded). Then the modem stays up and sleeps
+(count 43 and rising), `tqftpserv` serving its config requests. With SPSS,
+ADSP, modem and CDSP all running and sleeping as in One UI, PCIe in D3cold,
+and USB, Bluetooth and the console off: CXSD still 0; DDR uses the same LPM
+(0xd4) as One UI.
+
+Other SM8550 projects (ROCKNIX PR 3636, retroforge-linux os-build issue 46,
+same SoC in handhelds) list the CXSD holders they fixed: the PCIe root port
+in D0 (theirs: `pcie_port_pm=force` + a PCIe0 GDSC change, "without it, a
+suspend that takes the PCIe link down resets the SoC on wake"), the QCE
+node holding interconnect sync_state, the UFS lane-clock leak (upstream
+f07317a8d57f, same as ours), a stale GPU RPMh vote (upstream d9108bfdb746;
+already in this tree) and the LPASS LPI pin controller holding
+`LPASS_HW_MACRO`/`LPASS_HW_DCODEC` through system sleep (posted fix,
+pm_runtime_force_suspend/resume as system sleep callbacks; their result:
+collapse in 15 of 15 suspends). Those two LPASS clocks are on at s2idle
+entry here too, and the pin controller reads runtime PM disabled
+("unsupported"). `lpass-lpi-release-votes-in-sleep.patch` adds the fix
+behind `pinctrl_sm8550_lpass_lpi.release_votes_in_sleep` (default off).
