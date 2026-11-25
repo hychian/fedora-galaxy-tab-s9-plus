@@ -413,7 +413,7 @@ static void samsung_wacom_charge_work(struct work_struct *work)
 		if (ret) {
 			dev_warn(&wacom->client->dev,
 				 "could not start S Pen charging: %d\n", ret);
-			mod_delayed_work(system_wq, &wacom->charge_work,
+			mod_delayed_work(system_freezable_wq, &wacom->charge_work,
 					 msecs_to_jiffies(WACOM_CHARGE_START_DELAY_MS));
 			return;
 		}
@@ -422,7 +422,7 @@ static void samsung_wacom_charge_work(struct work_struct *work)
 		WRITE_ONCE(wacom->charge_status, POWER_SUPPLY_STATUS_CHARGING);
 		samsung_wacom_notify_garage(wacom);
 		dev_info(&wacom->client->dev, "S Pen charging started\n");
-		mod_delayed_work(system_wq, &wacom->charge_work,
+		mod_delayed_work(system_freezable_wq, &wacom->charge_work,
 				 msecs_to_jiffies(WACOM_CHARGE_START_DELAY_MS));
 		return;
 	}
@@ -433,7 +433,7 @@ static void samsung_wacom_charge_work(struct work_struct *work)
 		if (ret) {
 			dev_warn(&wacom->client->dev,
 				 "could not keep S Pen charging: %d\n", ret);
-			mod_delayed_work(system_wq, &wacom->charge_work,
+			mod_delayed_work(system_freezable_wq, &wacom->charge_work,
 					 msecs_to_jiffies(WACOM_CHARGE_START_DELAY_MS));
 			return;
 		}
@@ -444,7 +444,7 @@ static void samsung_wacom_charge_work(struct work_struct *work)
 	if (ret)
 		dev_warn(&wacom->client->dev,
 			 "could not query S Pen orientation/charge: %d\n", ret);
-	mod_delayed_work(system_wq, &wacom->charge_work,
+	mod_delayed_work(system_freezable_wq, &wacom->charge_work,
 			 msecs_to_jiffies(WACOM_CHARGE_STATUS_PERIOD_MS));
 }
 
@@ -533,7 +533,7 @@ static irqreturn_t samsung_wacom_pdct_irq(int irq, void *dev_id)
 	dev_info(&wacom->client->dev, "S Pen %s\n",
 		 docked ? "docked" : "undocked");
 
-	mod_delayed_work(system_wq, &wacom->charge_work, 0);
+	mod_delayed_work(system_freezable_wq, &wacom->charge_work, 0);
 
 	return IRQ_HANDLED;
 }
@@ -610,14 +610,14 @@ static ssize_t pen_ble_reset_store(struct device *dev,
 	cancel_delayed_work_sync(&wacom->charge_work);
 	ret = samsung_wacom_send_command(wacom, WACOM_CMD_BLE_PAIR_RESET);
 	if (ret) {
-		mod_delayed_work(system_wq, &wacom->charge_work, 0);
+		mod_delayed_work(system_freezable_wq, &wacom->charge_work, 0);
 		return ret;
 	}
 
 	wacom->charge_stage = 1;
 	WRITE_ONCE(wacom->charge_status, POWER_SUPPLY_STATUS_CHARGING);
 	samsung_wacom_notify_garage(wacom);
-	mod_delayed_work(system_wq, &wacom->charge_work,
+	mod_delayed_work(system_freezable_wq, &wacom->charge_work,
 			 msecs_to_jiffies(WACOM_CHARGE_START_DELAY_MS));
 	dev_info(dev, "S Pen BLE pairing reset requested\n");
 
@@ -952,6 +952,12 @@ static int samsung_wacom_probe(struct i2c_client *client)
 	wacom->charge_status = POWER_SUPPLY_STATUS_UNKNOWN;
 	mutex_init(&wacom->command_lock);
 	mutex_init(&wacom->option_lock);
+	/*
+	 * The charge work talks to the controller every 30 s.  It is queued on
+	 * the freezable workqueue so it cannot run between the I2C controller's
+	 * suspend and resume: on system_wq it did, once in 60 sleeps, and hit
+	 * the I2C core's "transfer while suspended" warning.
+	 */
 	INIT_DELAYED_WORK(&wacom->charge_work, samsung_wacom_charge_work);
 	spin_lock_init(&wacom->lock);
 	timer_setup(&wacom->prox_timer, samsung_wacom_prox_timeout, 0);
@@ -1070,7 +1076,7 @@ static int samsung_wacom_probe(struct i2c_client *client)
 
 	samsung_wacom_set_max_rate(wacom);
 	if (wacom->docked)
-		mod_delayed_work(system_wq, &wacom->charge_work, 0);
+		mod_delayed_work(system_freezable_wq, &wacom->charge_work, 0);
 
 	dev_info(dev,
 		 "Wacom EMR digitiser: %u x %u, pressure %u, tilt +/-%u/%u, module %u, docked=%u\n",
@@ -1121,7 +1127,7 @@ static int samsung_wacom_resume(struct device *dev)
 
 	if (wacom->charge_paused) {
 		wacom->charge_paused = false;
-		mod_delayed_work(system_wq, &wacom->charge_work, 0);
+		mod_delayed_work(system_freezable_wq, &wacom->charge_work, 0);
 	}
 
 	return 0;
