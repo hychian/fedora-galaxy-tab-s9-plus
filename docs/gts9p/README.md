@@ -18,6 +18,7 @@ project. A build selects the board, and the Ultra build must stay unchanged.
 | [touchscreen.md](touchscreen.md) | FTS1BA90A protocol recovered from the stock module, and the new driver |
 | [wifi.md](wifi.md) | **Wi-Fi reference**: what ships, the 5 GHz front-end fix in the BDF, how to redo it, test tools and safety rules, what was ruled out, capturing stock Android |
 | [galaxy-companion.md](galaxy-companion.md) | Galaxy Companion's S9+ profile, Battery and S Pen pages, and the Dualboot APK |
+| [sleep.md](sleep.md) | **Sleep status**: light/deep sleep, what makes the SoC sleep, battery drain and its known causes, the resets in sleep, what is missing |
 | [porting-log.md](porting-log.md) | Chronological engineering record for this board |
 
 Scripts specific to this board live in `scripts/gts9p/`.

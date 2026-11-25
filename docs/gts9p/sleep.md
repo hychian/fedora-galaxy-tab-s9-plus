@@ -1,0 +1,155 @@
+# Sleep status (SM-X810)
+
+The state of suspend on the Galaxy Tab S9+ Wi-Fi. This page is a summary;
+the measurements behind it are in [porting-log.md](porting-log.md).
+
+Last updated 2026-11-25, image `e483020` (kernel 7.2.9).
+
+## At a glance
+
+| Area | State |
+|---|---|
+| Light sleep (s2idle) | ✅ Used for every sleep. Enters and resumes from the power button, the idle timeout and the power menu |
+| Deep sleep (`deep`) | 🟡 Works when tested, but not used: the tablet was switched to light sleep after a failed resume on 2026-11-16 |
+| SoC low-power states | ✅ APSS, DDR self-refresh, AOSS sleep and CX collapse for the whole sleep |
+| Battery drain in sleep | 🟡 ~1.7 %/h (~165 mA) overnight. Better than before (2.7–3.4 %/h), still far worse than Android |
+| Waking | ✅ Power button and RTC alarms. Bluetooth and Wi-Fi come back after resume |
+| Random resets in sleep | ❓ Seen up to 2026-11-24; none since the UART fix, but too few sleeps to call it fixed |
+| Measuring sleep drain | ❌ The battery gauge cannot measure it; only whole nights give a usable number |
+
+## Sleep mode
+
+`/sys/power/mem_sleep` reads `[s2idle] deep`. The file
+`/var/lib/ubuntu-gts9u/force-light-sleep` (created 2026-11-16) makes
+`ubuntu-gts9u-sleep-mode` select s2idle. The same service also switches to
+s2idle by itself after a failed resume. To try deep sleep again, delete the
+file and reboot.
+
+## What makes the SoC sleep
+
+The kernel's boot-time defaults keep the SoC out of its low-power states.
+`gts9p-sleep-power.timer` runs `gts9p-sleep-power` 60 s after boot, after the
+panel recovery cycle, and turns on these fixes. Each one was tested live
+before it became a default:
+
+| # | Fix | What it releases |
+|---|---|---|
+| 1 | Forced `sync_state()` on rpmhpd and three NoCs | Rails and DDR bandwidth at boot maximum, so no DDR self-refresh |
+| 2 | `hi847.sleep_power_off` | The rear camera module and its MCLK, which hold MMCX/MXC |
+| 3 | `ufs_qcom.balance_lane_clocks` | A leaked UFS lane-clock reference that kept the UFS clocks and XO on |
+| 4 | `pinctrl_sm8550_lpass_lpi.release_votes_in_sleep`, `snd_soc_lpass_va_macro.release_votes_in_sleep` | ADSP votes `LPASS_HW_MACRO`/`LPASS_HW_DCODEC` |
+| 5 | `qcom_geni_serial.release_in_sleep` | Open UARTs (console getty, Bluetooth) that kept their SE clock and the XO vote |
+
+With all five on, the overnight sleep of 2026-11-24/25 spent 36 860 s of
+about 36 900 s in CX collapse. Without 4 and 5, CXSD stayed at 0.
+
+Not needed for CX collapse (tested): PCIe D3cold, the CDSP and the modem.
+One UI runs both of those; Ubuntu runs only SPSS and the ADSP.
+
+To disable every fix at once:
+`sudo systemctl disable --now gts9p-sleep-power.timer`
+
+## Battery drain
+
+| When | Drain | Notes |
+|---|---|---|
+| Before 2026-11-23 | 2.7–3.4 %/h | No DDR self-refresh, no CX collapse |
+| Night of 2026-11-23 | ~1.5 %/h | sync_state fixed; DDR self-refresh, still no CX collapse |
+| Night of 2026-11-24 | ~1.7 %/h (30 % → 13 % over 10 h 15 min) | CX collapse the whole night |
+
+CX collapse did not improve the overnight figure, so the remaining drain is
+outside the SoC. One UI on the same tablet drains much less.
+
+### Known parts of the remaining drain
+
+Measured with the tablet awake and the screen on, by switching each part off
+and on in three rounds (battery `current_now`, mean of 40 samples):
+
+| Part | Cost | Fix |
+|---|---|---|
+| S Pen dock charging | ~30 mA | `samsung_wacom_w90xx.sleep_charge_off` (default off) |
+| Bluetooth | ~10 mA | none needed; close to the noise |
+| Touchscreen | ~5 mA | `stm_fts1ba90a.sleep_power_off` (default off) |
+| Wacom digitiser (except charging) | not measurable | — |
+
+The driver starts charging a docked S Pen and holds charging on forever,
+because only Android hears the pen's battery level over BLE.
+`sleep_charge_off` pauses charging during system sleep and restarts it on
+resume.
+
+`stm_fts1ba90a.sleep_power_off` powers the touch controller off during sleep.
+Its saving is small, but it also stops the `error turning SE resources` bursts:
+the touch IRQ firing into its suspended I2C controller.
+
+Both switches are in the kernel but off. They were tested live as renamed
+modules; they still need a live test on the flashed kernel before
+`gts9p-sleep-power` turns them on.
+
+### Unexplained
+
+About 120 mA is not accounted for. Parts still powered at `machine_suspend`:
+
+- `speaker_vdd`: the four cs35l45 amplifiers, which are only runtime-hibernated
+- l13b: the Wacom supply and the panel VCI
+- l10b: VA micbias
+- the WCN6855 power rails while Bluetooth is on
+- l1b and l16b: always on, with no consumer
+
+None of these can be measured awake, so each needs an overnight A/B.
+
+## Reliability: resets in sleep
+
+**Symptom:** sometimes the tablet is off when woken after a sleep. The journal
+of that boot stops at `PM: suspend entry (...)` with nothing after it. The
+bootloader records `PM: Reset Type: Hard Reset`: a reset below Linux, not a
+panic or a reboot.
+
+**Seen:**
+
+- deep sleep: twice on 2026-11-15
+- light sleep: 2026-11-16 and 2026-11-19
+- the withdrawn build 1dfc63c: four boots, three in the panel recovery cycle
+  and one in a real suspend
+- the boot-time `pm_test=platform` panel recovery cycle: once more on
+  2026-11-24 at 17:58
+
+**Since the UART fix** (2026-11-24 evening): no reset in about 25 sleeps. That
+includes a 10-hour night, many 15-minute sleeps and every boot's panel cycle.
+
+**No crash data survives a reset.** The bootloader rewrites Samsung's log ring
+on every boot, a `ramoops` region in `sec-pmsg` is cleared too, and the reset
+info region reads empty.
+
+**The X910's fix does not carry over.** The X910 had a deep-sleep UFS PHY
+resume failure: the kernel stayed up and logged calibration timeouts. Its
+validated fix (QMP stop-and-reset through `phy_reset()` from the system-PM
+suspend path) is not in this repo. The related PCS-reset experiment only
+applies to `samsung,gts9uwifi`. The S9+ symptom also differs: no log, an
+immediate hard reset.
+
+### Stress test (2026-11-25, running)
+
+The test runs 100 interleaved cycles:
+
+- 40 light sleeps of 30 s
+- 40 deep sleeps of 30 s
+- 20 `pm_test=platform` cycles
+
+Before each cycle a synced marker is written to `/var/lib/gts9p-stress.log`,
+so a reset shows the cycle and mode that died. The script is not in the repo.
+
+Result: _pending_.
+
+If it passes, the resets are either fixed or rarer than this test can show,
+and the question is put off until more sleeps have been logged.
+
+## Missing / to do
+
+- [ ] Live-test `sleep_charge_off` and `sleep_power_off` on the flashed kernel,
+      then turn them on in `gts9p-sleep-power`
+- [ ] Overnight drain with both switches on, compared with ~1.7 %/h
+- [ ] Find the unexplained ~120 mA: speaker amps, panel rails, always-on LDOs
+- [ ] Wacom survey mode (`0x3b`): no measurable saving awake; untested in sleep
+- [ ] Decide between light and deep sleep from the stress test
+- [ ] A crash record that survives a reset (none found so far)
+- [ ] Remove the useless `gts9p-save-boot-log` service
