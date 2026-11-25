@@ -24,6 +24,7 @@
 #include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/regulator/consumer.h>
+#include <linux/workqueue.h>
 
 #define FTS_CMD_READ_ONE_EVENT		0x60
 #define FTS_CMD_READ_ALL_EVENT		0x61
@@ -87,6 +88,10 @@ struct fts_ts {
 	u16 fod_x, fod_y;
 	u64 fod_sequence;
 	unsigned long fod_slots;
+
+	/* system sleep, see fts_suspend() */
+	struct work_struct resume_work;
+	bool powered_off;
 };
 
 static int fts_read(struct fts_ts *ts, u8 cmd, u8 *buf, size_t len)
@@ -382,8 +387,104 @@ static void fts_power_off(void *data)
 {
 	struct fts_ts *ts = data;
 
-	regulator_bulk_disable(ARRAY_SIZE(ts->supplies), ts->supplies);
+	cancel_work_sync(&ts->resume_work);
+	if (!ts->powered_off)
+		regulator_bulk_disable(ARRAY_SIZE(ts->supplies), ts->supplies);
 }
+
+/*
+ * The controller keeps scanning through system sleep unless it is powered
+ * down, and its IRQ then fires into a suspended I2C controller ("error
+ * turning SE resources" from geni_i2c).  With sleep_power_off both supplies
+ * are switched off for system sleep and the controller is reset and
+ * restarted at resume, as at probe.  The restart runs from a work item so a
+ * slow controller does not hold up resume.  Under test; default off.
+ */
+static bool sleep_power_off;
+module_param(sleep_power_off, bool, 0644);
+MODULE_PARM_DESC(sleep_power_off,
+		 "Power the controller off for system sleep (default: off, under test)");
+
+static int fts_power_on(struct fts_ts *ts)
+{
+	int ret;
+
+	/* io (vdd) before analog (avdd), as Samsung's power sequence does. */
+	ret = regulator_enable(ts->supplies[0].consumer);
+	if (ret)
+		return ret;
+	ret = regulator_enable(ts->supplies[1].consumer);
+	if (ret) {
+		regulator_disable(ts->supplies[0].consumer);
+		return ret;
+	}
+	msleep(20);
+	return 0;
+}
+
+static void fts_resume_work(struct work_struct *work)
+{
+	struct fts_ts *ts = container_of(work, struct fts_ts, resume_work);
+	struct device *dev = &ts->client->dev;
+	int ret;
+
+	if (!ts->powered_off)
+		return;
+	ret = fts_power_on(ts);
+	if (ret) {
+		dev_err(dev, "cannot power on after sleep: %d\n", ret);
+		return;
+	}
+	ts->powered_off = false;
+	ret = fts_start(ts);
+	if (ret)
+		dev_err(dev, "controller did not come back after sleep: %d\n", ret);
+	enable_irq(ts->client->irq);
+}
+
+static int fts_suspend(struct device *dev)
+{
+	struct fts_ts *ts = dev_get_drvdata(dev);
+	int i;
+
+	flush_work(&ts->resume_work);
+	if (!READ_ONCE(sleep_power_off) || ts->powered_off)
+		return 0;
+
+	disable_irq(ts->client->irq);
+
+	/* Contacts in progress end here; the controller forgets them. */
+	for (i = 0; i < FTS_MAX_FINGERS; i++) {
+		input_mt_slot(ts->input, i);
+		input_mt_report_slot_inactive(ts->input);
+	}
+	input_mt_sync_frame(ts->input);
+	input_sync(ts->input);
+	mutex_lock(&ts->fod_lock);
+	if (ts->fod_slots) {
+		ts->fod_slots = 0;
+		ts->fod_state = FTS_FOD_RELEASED;
+		ts->fod_sequence++;
+	}
+	mutex_unlock(&ts->fod_lock);
+
+	/* analog before io, the reverse of power-on */
+	regulator_disable(ts->supplies[1].consumer);
+	regulator_disable(ts->supplies[0].consumer);
+	ts->powered_off = true;
+	return 0;
+}
+
+static int fts_resume(struct device *dev)
+{
+	struct fts_ts *ts = dev_get_drvdata(dev);
+
+	if (ts->powered_off)
+		schedule_work(&ts->resume_work);
+	return 0;
+}
+
+static DEFINE_SIMPLE_DEV_PM_OPS(fts_pm_ops, fts_suspend, fts_resume);
 
 static int fts_probe(struct i2c_client *client)
 {
@@ -396,6 +497,7 @@ static int fts_probe(struct i2c_client *client)
 		return -ENOMEM;
 	ts->client = client;
 	mutex_init(&ts->fod_lock);
+	INIT_WORK(&ts->resume_work, fts_resume_work);
 	i2c_set_clientdata(client, ts);
 
 	for (i = 0; i < ARRAY_SIZE(fts_supplies); i++)
@@ -404,19 +506,12 @@ static int fts_probe(struct i2c_client *client)
 	if (ret)
 		return ret;
 
-	/* io (vdd) before analog (avdd), as Samsung's power sequence does. */
-	ret = regulator_enable(ts->supplies[0].consumer);
+	ret = fts_power_on(ts);
 	if (ret)
 		return ret;
-	ret = regulator_enable(ts->supplies[1].consumer);
-	if (ret) {
-		regulator_disable(ts->supplies[0].consumer);
-		return ret;
-	}
 	ret = devm_add_action_or_reset(dev, fts_power_off, ts);
 	if (ret)
 		return ret;
-	msleep(20);
 
 	ts->input = devm_input_allocate_device(dev);
 	if (!ts->input)
@@ -458,6 +553,7 @@ static struct i2c_driver fts_driver = {
 		.name = "stm-fts1ba90a",
 		.of_match_table = fts_of_match,
 		.dev_groups = fts_groups,
+		.pm = pm_sleep_ptr(&fts_pm_ops),
 	},
 	.probe = fts_probe,
 };
