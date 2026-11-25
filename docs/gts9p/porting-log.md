@@ -2125,3 +2125,68 @@ holder is `va_macro` (6d44000), which enables both at probe and drops them
 only at remove. `lpass-va-macro-release-votes-in-sleep.patch` drops them
 for system sleep behind `snd_soc_lpass_va_macro.release_votes_in_sleep`
 (default off).
+
+### 7073898: CX collapse reached; the blockers were open GENI UARTs
+
+7073898 booted without a reset. Both LPASS switches on: LPASS_HW_MACRO and
+LPASS_HW_DCODEC now traced dropping to 0 for the sleep and coming back at
+resume; `pm_test=platform` and s2idle pass, audio intact. CXSD and AOSD
+still 0, also with D3cold, all four remoteprocs (ADSP, CDSP, MSS, SPSS)
+running and sleeping the whole time, and the charger unplugged.
+
+The `rpmh:rpmh_send_msg` tracepoint shows what the APSS DRV asks for in
+sleep: the flush writes only BCM (interconnect) sleep/wake pairs. Every
+other resource keeps its last active vote, because rpmh skips cache entries
+whose sleep and wake values match. `xo.lvl` (0x300c0) was never written
+across the sleep, so the `bi_tcxo` vote (clk-rpmh votes on prepare, sleep
+set included) stayed on. Clock prepare/unprepare kprobes (tracefs,
+`n=+0(+0(+0(%x0))):string dev=+0(+16(%x0)):string con=+0(+24(%x0)):string`)
+replayed against a `clk_summary` snapshot leave three `bi_tcxo` children
+prepared at the sleep flush:
+
+- `gcc_qupv3_wrap2_s6_clk`: `898000.serial`, the Bluetooth HCI UART;
+- `gcc_qupv3_wrap1_s7_clk`: `a9c000.serial`, the console (open by getty);
+- `disp_cc_mdss_ahb_clk`: the DSI PHY `ae95000.phy`, which manages it with
+  `pm_clk_add()`, and `pm_clk_acquire()` prepares a clock for good.
+
+Why the UARTs stay on: `uart_suspend_port()` powers an open port off with
+`pm(OFF)`, which in qcom_geni_serial is `pm_runtime_put_sync()`. During
+system sleep that cannot suspend, because `device_prepare()` holds a runtime
+PM reference on every device. A closed port was runtime suspended already,
+so only open ports leak, and in normal use both are open.
+
+Test modules (`scripts/diagnostics/geni-uart-sleep`: a dummy device
+registered last, whose `suspend_late` force-suspends both UARTs after their
+own `.suspend` has suspended the console and whose `resume_early`
+force-resumes them; `scripts/diagnostics/dsi-phy-pmclk`: drops the PHY's
+pm_clk entry). 60 s RTC-woken s2idle, two cycles each:
+
+| set | AOSD | CXSD |
+| --- | --- | --- |
+| both modules | 60 s, 60 s | 60 s, 60 s |
+| DSI PHY only | 0, 0 | 0, 0 |
+| UARTs only | 60 s, 60 s | 60 s, 60 s |
+| neither | 0, 0 | 0, 0 |
+| UARTs, VA switch off | 0 | 0 |
+| UARTs, both LPASS switches off | 0 | 0 |
+| UARTs, LPI switch off | 0 | 0 |
+
+So the DSI PHY's prepared clock does not matter, and CX collapse needs the
+UART fix and both LPASS switches. After a clean reboot (no CDSP, no modem,
+no D3cold, only what the image runs): LPASS switches alone 0 s; LPASS
+switches + UARTs 58 s and 60 s of 60; adding D3cold 60 s and 60 s. Neither
+D3cold nor the extra remoteprocs are needed. Bluetooth works after the
+forced suspend (powered, a scan finds 13 devices), and the console getty
+stays active.
+
+Unrelated, older: `geni_i2c a90000.i2c: error turning SE resources:-13` in
+bursts during sleeps (2920 in the previous boot), the touchscreen IRQ
+(`fts1ba9`) firing while its I2C controller is suspended.
+
+`geni-serial-release-in-sleep.patch` does the same in the driver behind
+`qcom_geni_serial.release_in_sleep` (default off): after
+`uart_suspend_port()` really powered the port down (`uport->suspended`, so
+not for a wakeup-capable port or a console under `no_console_suspend`) it
+calls `pm_runtime_force_suspend()`, and `pm_runtime_force_resume()` before
+`uart_resume_port()`. The sleep-power timer now turns both LPASS switches
+on; the UART switch stays off until tested live on that kernel.

@@ -45,6 +45,17 @@ if [ -w "$ufs" ]; then
 	printf Y > "$ufs" && note 'UFS lane clocks balanced'
 fi
 
+# 4. The LPASS LPI pin controller and the VA macro hold the ADSP votes
+#    LPASS_HW_MACRO and LPASS_HW_DCODEC for the whole sleep; with both
+#    switches on they drop to 0 in suspend (traced) and the SoC can reach
+#    AOSS sleep and CX collapse once nothing else holds XO.  Tested live:
+#    the pm_test cycle, a dozen 60 s s2idle cycles and audio afterwards
+#    (porting log 2026-11-24).
+for p in pinctrl_sm8550_lpass_lpi snd_soc_lpass_va_macro; do
+	f=/sys/module/$p/parameters/release_votes_in_sleep
+	[ -w "$f" ] && printf Y > "$f" && note "$p releases LPASS votes in sleep"
+done
+
 param=/sys/module/hi847/parameters/sleep_power_off
 if [ -w "$param" ]; then
 	printf Y > "$param" && note 'HI847 powers off for system sleep'

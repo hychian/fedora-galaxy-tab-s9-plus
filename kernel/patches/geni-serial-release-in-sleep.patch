@@ -1,0 +1,78 @@
+--- a/drivers/tty/serial/qcom_geni_serial.c
++++ b/drivers/tty/serial/qcom_geni_serial.c
+@@ -128,6 +128,7 @@
+ struct qcom_geni_serial_port {
+ 	struct uart_port uport;
+ 	struct geni_se se;
++	bool forced_off;
+ 	const char *name;
+ 	u32 tx_fifo_depth;
+ 	u32 tx_fifo_width;
+@@ -1978,11 +1979,26 @@
+ 	return ret;
+ }
+ 
++/*
++ * An open port (the console's getty, a Bluetooth HCI) is powered off for
++ * system sleep by uart_suspend_port() -> pm(OFF) -> pm_runtime_put_sync(),
++ * which cannot suspend anything while device_prepare() holds a runtime PM
++ * reference.  The SE clock then stays prepared through the whole sleep and,
++ * through bi_tcxo, keeps the APSS XO vote on, so the SoC never reaches
++ * AOSS sleep or CX collapse.  The switch forces the runtime suspend that
++ * pm(OFF) asked for.  Under test on the Galaxy Tab S9+; default off.
++ */
++static bool release_in_sleep;
++module_param(release_in_sleep, bool, 0644);
++MODULE_PARM_DESC(release_in_sleep,
++		 "Force suspended ports off for system sleep (default: off, under test)");
++
+ static int qcom_geni_serial_suspend(struct device *dev)
+ {
+ 	struct qcom_geni_serial_port *port = dev_get_drvdata(dev);
+ 	struct uart_port *uport = &port->uport;
+ 	struct qcom_geni_private_data *private_data = uport->private_data;
++	int ret;
+ 
+ 	/*
+ 	 * This is done so we can hit the lowest possible state in suspend
+@@ -1992,7 +2008,26 @@
+ 		geni_icc_set_tag(&port->se, QCOM_ICC_TAG_ACTIVE_ONLY);
+ 		geni_icc_set_bw(&port->se);
+ 	}
+-	return uart_suspend_port(private_data->drv, uport);
++	ret = uart_suspend_port(private_data->drv, uport);
++	if (ret)
++		return ret;
++
++	/*
++	 * uport->suspended is set only when uart_suspend_port() really powered
++	 * the port down: not for a wakeup-capable port or a console kept
++	 * running by no_console_suspend.
++	 */
++	port->forced_off = false;
++	if (READ_ONCE(release_in_sleep) && uport->suspended &&
++	    (console_suspend_enabled || !uart_console(uport)) &&
++	    !pm_runtime_status_suspended(dev)) {
++		ret = pm_runtime_force_suspend(dev);
++		if (ret)
++			dev_warn(dev, "could not power off for sleep: %d\n", ret);
++		else
++			port->forced_off = true;
++	}
++	return 0;
+ }
+ 
+ static int qcom_geni_serial_resume(struct device *dev)
+@@ -2002,6 +2037,12 @@
+ 	struct uart_port *uport = &port->uport;
+ 	struct qcom_geni_private_data *private_data = uport->private_data;
+ 
++	if (port->forced_off) {
++		port->forced_off = false;
++		ret = pm_runtime_force_resume(dev);
++		if (ret)
++			dev_warn(dev, "could not power on after sleep: %d\n", ret);
++	}
+ 	ret = uart_resume_port(private_data->drv, uport);
+ 	if (uart_console(uport)) {
+ 		geni_icc_set_tag(&port->se, QCOM_ICC_TAG_ALWAYS);
