@@ -2243,3 +2243,33 @@ leave the digitiser scanning with the screen off: it sends
 `COM_SURVEY_TARGET_GARAGEONLY` (0x3b) and leaves with `COM_SURVEYEXIT`
 (0x2d). Whether the folio lid report still arrives in that mode is
 untested.
+
+### The gauge cannot measure sleep; awake A/B instead
+
+Repeating the matrix at 60 % (right after a charge) read 15338 at the
+start and end of every one of five 15-minute sleeps: the sm5714 held its
+estimate flat for ~78 minutes after the charger went away, sleeping or
+awake. Its SOC is a model, and over a quarter hour it tells nothing; the
+"~100 mA each" for touch and Wacom above, and the ~322 mA for the touch
+switch, are that model and not the hardware.
+
+Measured instead awake, screen on, mean of 40 `current_now` samples per
+state, three alternating rounds (mA drawn from the battery):
+
+| state | 1 | 2 | 3 |
+|---|---|---|---|
+| baseline | 708 | 700 | 706 |
+| S Pen dock charging off (0xed) | 665 | 671 | 677 |
+| Wacom survey, garage only (0x3b) | 712 | 715 | 714 |
+| touchscreen unbound | 696 | 700 | 697 |
+| Wacom unbound | 722 | 696 | 711 |
+| Bluetooth on / rfkill blocked | 696/693 | 719/704 | 713/702 |
+
+Only the pen charging is clearly above the noise: ~30 mA, and the driver
+keeps it on all night since nothing here hears the pen's battery level
+over BLE. `samsung_wacom_w90xx.sleep_charge_off` (c95de37, default off)
+pauses it for system sleep; `stm_fts1ba90a.sleep_power_off` (aa4289d,
+default off) is kept for the I2C error bursts, not for power. Both were
+tested as renamed modules on the running kernel; they need the post-flash
+live test before the sleep-power timer turns them on. That leaves most of
+the ~165 mA overnight figure unexplained.
