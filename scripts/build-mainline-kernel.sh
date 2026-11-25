@@ -249,6 +249,8 @@ bash "$repo/scripts/stage-ufs-resume-experiment.sh" "$kernel_tree"
 bash "$repo/scripts/stage-gpu-recovery-experiment.sh" "$kernel_tree"
 apply_unless 'Late-created SM-X910 DSP endpoints' \
 	drivers/mailbox/qcom-ipcc.c ipcc-reserve-gts9u-runtime-channels.patch
+apply_unless 'enables its CDSP and modem the same way' \
+	drivers/mailbox/qcom-ipcc.c ipcc-reserve-gts9p-runtime-channels.patch
 apply_unless 'Mask IPCC DSP traffic during SM-X910 system suspend' \
 	drivers/mailbox/qcom-ipcc.c ipcc-mask-summary-during-suspend-gts9u.patch
 apply_unless 'Users may open the misc device as soon as it is registered' \
@@ -257,6 +259,8 @@ apply_unless 'qcom,early-tx-intent' \
 	drivers/rpmsg/qcom_glink_native.c qcom-glink-early-tx-intent.patch
 apply_unless 'qcom,early-glink' \
 	drivers/remoteproc/qcom_common.c qcom-early-glink-prepare.patch
+apply_unless 'glink_subdev_check_edge' \
+	drivers/remoteproc/qcom_common.c qcom-glink-subdev-no-err-ptr-edge.patch
 apply_unless 'qcom,no-auto-boot' \
 	drivers/remoteproc/qcom_q6v5_pas.c qcom-pas-opt-out-auto-boot.patch
 apply_unless 'qcom,handover-delay-ms' \

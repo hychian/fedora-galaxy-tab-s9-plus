@@ -1,0 +1,19 @@
+--- a/drivers/mailbox/qcom-ipcc.c
++++ b/drivers/mailbox/qcom-ipcc.c
+@@ -239,8 +239,14 @@
+ 		}
+ 	}
+ 
+-	/* Late-created SM-X910 DSP endpoints are absent from the initial DT. */
+-	if (of_machine_is_compatible("samsung,gts9uwifi"))
++	/*
++	 * Late-created SM-X910 DSP endpoints are absent from the initial DT.
++	 * The Galaxy Tab S9+ enables its CDSP and modem the same way, at
++	 * runtime: without spare channels the modem's GLINK edge cannot get
++	 * its mailbox (-EBUSY).
++	 */
++	if (of_machine_is_compatible("samsung,gts9uwifi") ||
++	    of_machine_is_compatible("samsung,gts9pwifi"))
+ 		ipcc->num_chans = max(ipcc->num_chans, 48);
+ 
+ 	/* If no clients are found, skip registering as a mbox controller */

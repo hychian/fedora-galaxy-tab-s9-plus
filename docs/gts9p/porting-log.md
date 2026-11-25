@@ -2053,3 +2053,33 @@ sleep. So what still keeps CX up is outside Linux's votes (another DRV or
 an AOP/TZ condition). Next step to settle whether CXSD is reachable at all:
 One UI's `/sys/power/rpmh_stats/master_stats` (per-master sleep) in
 Android.
+
+### One UI reaches CXSD; it runs the CDSP and the modem
+
+One UI (root via Magisk, adb), 1048 s screen-off unplugged, downstream
+`qcom_sleep_stats` in debugfs: **CXSD +737 s (3305 entries), AOSD +722 s,
+DDR +742 s**. Remote processors running: SPSS, ADSP, **CDSP, MSS (modem)**,
+even with `ro.radio.noril=yes`; CDSP and modem sleep the whole time. Ubuntu
+runs only SPSS and the ADSP.
+
+- CDSP under Ubuntu: `gts9u_cdsp` (X910 module, machine check changed to
+  `samsung,gts9pwifi`; same regions 0x9c900000/32 MiB, 0x9e900000/512 KiB)
+  boots `qcom/sm8550/cdsp.mdt` and the CDSP then sleeps continuously.
+  CXSD still 0 with it, with D3cold, and with every Linux holder removed.
+- Modem: firmware from the `modem` partition (vfat, mounted read-only and
+  unmounted again), EFS (`modemst1/2`, `fsg`, `fsc`) as read-only `dd`
+  copies served by an unpacked `rmtfs -s -o <dir>` (the packaged service
+  would use the real partitions; nothing installed). `scripts/diagnostics`
+  test module enables `remoteproc@4080000`; the firmware loads, then
+  `glink-edge: failed to acquire IPC channel` (-EBUSY): IPCC sizes its
+  channel table from the nodes enabled at boot, and the X910's 48-channel
+  reserve is `samsung,gts9uwifi` only. The cleanup then oopsed in
+  `qcom_glink_smem_unregister()` (an ERR_PTR left in `glink->edge`).
+  Fixes: `ipcc-reserve-gts9p-runtime-channels.patch`,
+  `qcom-glink-subdev-no-err-ptr-edge.patch`. The ramoops DTS is reverted.
+
+Also found: the X910 notes (`docs/npu-status.md`) describe a validated
+deep-sleep UFS fix ("QMP stop-and-reset through `phy_reset()`, only from
+the `UFS_SYSTEM_PM` suspend path", boot 2c802a54), but no such code is in
+this repo or any branch; and the X910 UFS experiments in the tree are
+`samsung,gts9uwifi`-only. Lead for the deep-sleep deaths.
