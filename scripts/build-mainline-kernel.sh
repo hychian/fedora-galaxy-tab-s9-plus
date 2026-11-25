@@ -263,6 +263,8 @@ apply_unless 'glink_subdev_check_edge' \
 	drivers/remoteproc/qcom_common.c qcom-glink-subdev-no-err-ptr-edge.patch
 apply_unless 'release_votes_in_sleep' \
 	drivers/pinctrl/qcom/pinctrl-sm8550-lpass-lpi.c lpass-lpi-release-votes-in-sleep.patch
+apply_unless 'release_votes_in_sleep' \
+	sound/soc/codecs/lpass-va-macro.c lpass-va-macro-release-votes-in-sleep.patch
 apply_unless 'qcom,no-auto-boot' \
 	drivers/remoteproc/qcom_q6v5_pas.c qcom-pas-opt-out-auto-boot.patch
 apply_unless 'qcom,handover-delay-ms' \

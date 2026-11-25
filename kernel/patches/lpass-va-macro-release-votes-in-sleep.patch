@@ -1,0 +1,67 @@
+--- a/sound/soc/codecs/lpass-va-macro.c
++++ b/sound/soc/codecs/lpass-va-macro.c
+@@ -228,6 +228,7 @@
+ 	u8 dmic_2_3_clk_div;
+ 	u8 dmic_4_5_clk_div;
+ 	u8 dmic_6_7_clk_div;
++	bool votes_released;
+ };
+ 
+ #define to_va_macro(_hw) container_of(_hw, struct va_macro, hw)
+@@ -1755,7 +1756,56 @@
+ }
+ 
+ 
++/*
++ * The VA macro enables its "macro" and "dcodec" clocks (the ADSP votes
++ * LPASS_HW_MACRO and LPASS_HW_DCODEC) at probe and drops them only at
++ * remove, so they are held through system sleep and keep the SoC out of CX
++ * collapse.  For system sleep, force the runtime suspend (mclk, npl) and
++ * drop both votes; take them back first at resume.  A runtime switch while
++ * it is tested on the Galaxy Tab S9+.
++ */
++static bool release_votes_in_sleep;
++module_param(release_votes_in_sleep, bool, 0644);
++MODULE_PARM_DESC(release_votes_in_sleep,
++		 "Drop the LPASS macro/dcodec votes for system sleep (default: off, under test)");
++
++static int va_macro_system_suspend(struct device *dev)
++{
++	struct va_macro *va = dev_get_drvdata(dev);
++	int ret;
++
++	if (!READ_ONCE(release_votes_in_sleep))
++		return 0;
++	ret = pm_runtime_force_suspend(dev);
++	if (ret)
++		return ret;
++	clk_disable_unprepare(va->dcodec);
++	clk_disable_unprepare(va->macro);
++	va->votes_released = true;
++	return 0;
++}
++
++static int va_macro_system_resume(struct device *dev)
++{
++	struct va_macro *va = dev_get_drvdata(dev);
++	int ret;
++
++	if (!va->votes_released)
++		return 0;
++	ret = clk_prepare_enable(va->macro);
++	if (ret)
++		return ret;
++	ret = clk_prepare_enable(va->dcodec);
++	if (ret) {
++		clk_disable_unprepare(va->macro);
++		return ret;
++	}
++	va->votes_released = false;
++	return pm_runtime_force_resume(dev);
++}
++
+ static const struct dev_pm_ops va_macro_pm_ops = {
++	SYSTEM_SLEEP_PM_OPS(va_macro_system_suspend, va_macro_system_resume)
+ 	RUNTIME_PM_OPS(va_macro_runtime_suspend, va_macro_runtime_resume, NULL)
+ };
+ 

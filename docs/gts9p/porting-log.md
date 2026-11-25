@@ -2109,3 +2109,19 @@ collapse in 15 of 15 suspends). Those two LPASS clocks are on at s2idle
 entry here too, and the pin controller reads runtime PM disabled
 ("unsupported"). `lpass-lpi-release-votes-in-sleep.patch` adds the fix
 behind `pinctrl_sm8550_lpass_lpi.release_votes_in_sleep` (default off).
+
+### a6bfab6: LPI switch works; the VA macro holds the same votes from probe
+
+First boot of a6bfab6 reset once at the boot-time panel `pm_test` cycle,
+then booted. Its only change from 792ea6c is the LPI patch, which returns at
+once while its switch is off; not yet explained (watch for repeats: the
+1dfc63c/49b8876 loops died at the same point, older journals show none).
+
+`release_votes_in_sleep=Y` on the LPI pin controller: `pm_test=platform`
+and a 60 s s2idle pass, audio still present (3 cards), and the controller
+reads runtime "active" afterwards where it read "unsupported" before (its
+runtime PM was left disabled). LPASS_HW_MACRO/DCODEC stay at 2: the other
+holder is `va_macro` (6d44000), which enables both at probe and drops them
+only at remove. `lpass-va-macro-release-votes-in-sleep.patch` drops them
+for system sleep behind `snd_soc_lpass_va_macro.release_votes_in_sleep`
+(default off).
