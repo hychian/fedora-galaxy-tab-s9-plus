@@ -14,7 +14,7 @@ Last updated 2026-11-25, image `e483020` (kernel 7.2.9).
 | SoC low-power states | ✅ APSS, DDR self-refresh, AOSS sleep and CX collapse for the whole sleep |
 | Battery drain in sleep | 🟡 ~1.7 %/h (~165 mA) overnight. Better than before (2.7–3.4 %/h), still far worse than Android |
 | Waking | ✅ Power button and RTC alarms. Bluetooth and Wi-Fi come back after resume |
-| Random resets in sleep | ❓ Seen up to 2026-11-24; none since the UART fix, but too few sleeps to call it fixed |
+| Random resets in sleep | ✅ Light sleep: 60 of 60 in the stress test, no reset since the UART fix. ❌ Deep sleep hung on the 4th try |
 | Measuring sleep drain | ❌ The battery gauge cannot measure it; only whole nights give a usable number |
 
 ## Sleep mode
@@ -139,7 +139,7 @@ suspend path) is not in this repo. The related PCS-reset experiment only
 applies to `samsung,gts9uwifi`. The S9+ symptom also differs: no log, an
 immediate hard reset.
 
-### Stress test (2026-11-25, running)
+### Stress test (2026-11-25)
 
 The test runs 100 interleaved cycles:
 
@@ -163,7 +163,20 @@ it may have happened several sleeps later. Run 2 runs `journalctl --sync`
 before each cycle.
 
 **Run 2 (light sleep only):** 48 light sleeps of 30 s and 12 platform cycles.
-Result: _pending_.
+**All 60 passed**, 14:00–14:38, with no hang and no reset. Three cycles
+logged a warning, none of them fatal:
+
+- An `I2C cancel timed out` and the I2C core's "transfer while suspended"
+  `WARNING` on a8c000 (the Wacom bus). The S Pen charge work had run on
+  `system_wq`, which is not frozen for suspend. It now runs on the freezable
+  workqueue (tested live).
+- `dw9808-vcm 2-000c: PM: failed to resume async: error -16` once: the
+  camera focus motor's `pm_runtime_force_resume`. Not chased yet.
+
+So light sleep is reliable enough to use. Deep sleep is not, and it is off
+(see [Sleep mode](#sleep-mode)). The earlier resets in light sleep
+(2026-11-16, 2026-11-19) predate the UART and CX-collapse work; any new one
+goes back to the top of the list.
 
 If it passes, the resets are either fixed or rarer than this test can show,
 and the question is put off until more sleeps have been logged.
@@ -177,4 +190,6 @@ and the question is put off until more sleeps have been logged.
 - [ ] Wacom survey mode (`0x3b`): no measurable saving awake; untested in sleep
 - [x] Light sleep only; deep sleep behind a Developer setting
 - [ ] A crash record that survives a reset (none found so far)
+- [ ] The dw9808 focus motor's occasional `-EBUSY` on resume
+- [ ] Deep sleep's hang (put off: it saves no battery here)
 - [ ] Remove the useless `gts9p-save-boot-log` service
