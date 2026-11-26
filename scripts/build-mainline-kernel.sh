@@ -245,6 +245,8 @@ if grep -q 'Balance ufs_qcom_disable_lane_clks' "$kernel_tree/drivers/ufs/host/u
 fi
 apply_unless 'balance_lane_clocks' \
 	drivers/ufs/host/ufs-qcom.c ufs-qcom-balance-lane-clocks.patch
+apply_unless 'rpmh_regulator_sleep_auto' \
+	drivers/regulator/qcom-rpmh-regulator.c rpmh-regulator-sleep-auto.patch
 bash "$repo/scripts/stage-ufs-resume-experiment.sh" "$kernel_tree"
 bash "$repo/scripts/stage-gpu-recovery-experiment.sh" "$kernel_tree"
 apply_unless 'Late-created SM-X910 DSP endpoints' \

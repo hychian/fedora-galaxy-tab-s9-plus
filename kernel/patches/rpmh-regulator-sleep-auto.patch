@@ -1,0 +1,150 @@
+--- a/drivers/regulator/qcom-rpmh-regulator.c
++++ b/drivers/regulator/qcom-rpmh-regulator.c
+@@ -7,6 +7,9 @@
+ #include <linux/err.h>
+ #include <linux/kernel.h>
+ #include <linux/module.h>
++#include <linux/moduleparam.h>
++#include <linux/mutex.h>
++#include <linux/list.h>
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <linux/slab.h>
+@@ -166,8 +169,23 @@
+ 	bool				bypassed;
+ 	int				voltage_selector;
+ 	unsigned int			mode;
++	bool				is_smps;
++	struct list_head		smps_node;
+ };
+ 
++/*
++ * Mainline sends every vote in the active-only set, and RPMh keeps an
++ * active-only value through system sleep, so an SMPS that device tree puts in
++ * HPM (forced PWM) stays in PWM for the whole sleep, switching at no load.
++ * Qualcomm's downstream tree leaves those bucks in AUTO.  With sleep_auto set,
++ * every SMPS whose active mode is PWM also votes AUTO in the sleep set; the
++ * wake set keeps PWM, so nothing changes while the system is awake.  Writable
++ * at runtime; default off.
++ */
++static bool rpmh_regulator_sleep_auto;
++static LIST_HEAD(rpmh_regulator_smps_list);
++static DEFINE_MUTEX(rpmh_regulator_smps_lock);
++
+ /**
+  * struct rpmh_vreg_init_data - initialization data for an RPMh regulator
+  * @name:			Name for the regulator which also corresponds
+@@ -297,6 +315,70 @@
+ 	return rpmh_regulator_set_enable_state(rdev, false);
+ }
+ 
++static int rpmh_regulator_vrm_send_sleep_mode(struct rpmh_vreg *vreg)
++{
++	struct tcs_cmd cmd = {
++		.addr = vreg->addr + RPMH_REGULATOR_REG_VRM_MODE,
++	};
++	int pmic_mode;
++
++	if (!vreg->is_smps || vreg->mode > REGULATOR_MODE_STANDBY ||
++	    vreg->mode == REGULATOR_MODE_INVALID)
++		return 0;
++
++	pmic_mode = vreg->hw_data->pmic_mode_map[vreg->mode];
++	if (pmic_mode < 0)
++		return 0;
++
++	/* Off, or not PWM: the sleep vote equals the active one again. */
++	if (READ_ONCE(rpmh_regulator_sleep_auto) &&
++	    vreg->mode == REGULATOR_MODE_FAST)
++		cmd.data = vreg->hw_data->pmic_mode_map[REGULATOR_MODE_NORMAL];
++	else
++		cmd.data = pmic_mode;
++
++	return rpmh_write(vreg->dev, RPMH_SLEEP_STATE, &cmd, 1);
++}
++
++static int rpmh_regulator_sleep_auto_set(const char *val,
++					 const struct kernel_param *kp)
++{
++	struct rpmh_vreg *vreg;
++	int ret;
++
++	mutex_lock(&rpmh_regulator_smps_lock);
++	ret = param_set_bool(val, kp);
++	if (!ret)
++		list_for_each_entry(vreg, &rpmh_regulator_smps_list, smps_node) {
++			int err = rpmh_regulator_vrm_send_sleep_mode(vreg);
++
++			if (err)
++				dev_warn(vreg->dev, "%s: sleep mode vote failed: %d\n",
++					 vreg->rdesc.name, err);
++		}
++	mutex_unlock(&rpmh_regulator_smps_lock);
++
++	return ret;
++}
++
++static const struct kernel_param_ops rpmh_regulator_sleep_auto_ops = {
++	.set = rpmh_regulator_sleep_auto_set,
++	.get = param_get_bool,
++};
++module_param_cb(sleep_auto, &rpmh_regulator_sleep_auto_ops,
++		&rpmh_regulator_sleep_auto, 0644);
++MODULE_PARM_DESC(sleep_auto,
++		 "Vote AUTO in the sleep set for SMPS regulators in PWM (default: off)");
++
++static void rpmh_regulator_smps_forget(void *data)
++{
++	struct rpmh_vreg *vreg = data;
++
++	mutex_lock(&rpmh_regulator_smps_lock);
++	list_del(&vreg->smps_node);
++	mutex_unlock(&rpmh_regulator_smps_lock);
++}
++
+ static int rpmh_regulator_vrm_set_mode_bypass(struct rpmh_vreg *vreg,
+ 					unsigned int mode, bool bypassed)
+ {
+@@ -330,8 +412,14 @@
+ 		return 0;
+ 
+ 	ret = rpmh_regulator_vrm_set_mode_bypass(vreg, mode, vreg->bypassed);
+-	if (!ret)
++	if (!ret) {
+ 		vreg->mode = mode;
++		if (vreg->is_smps) {
++			mutex_lock(&rpmh_regulator_smps_lock);
++			ret = rpmh_regulator_vrm_send_sleep_mode(vreg);
++			mutex_unlock(&rpmh_regulator_smps_lock);
++		}
++	}
+ 
+ 	return ret;
+ }
+@@ -491,6 +579,10 @@
+ 	vreg->rdesc.name = rpmh_data->name;
+ 	vreg->rdesc.supply_name = rpmh_data->supply_name;
+ 	vreg->hw_data = rpmh_data->hw_data;
++	vreg->is_smps = rpmh_data->vreg_hw_type == SMPS &&
++			rpmh_data->hw_data->regulator_type == VRM &&
++			rpmh_data->hw_data->pmic_mode_map;
++	INIT_LIST_HEAD(&vreg->smps_node);
+ 
+ 	vreg->enabled = -EINVAL;
+ 	vreg->voltage_selector = -ENOTRECOVERABLE;
+@@ -534,6 +626,15 @@
+ 		return ret;
+ 	}
+ 
++	if (vreg->is_smps) {
++		mutex_lock(&rpmh_regulator_smps_lock);
++		list_add_tail(&vreg->smps_node, &rpmh_regulator_smps_list);
++		mutex_unlock(&rpmh_regulator_smps_lock);
++		ret = devm_add_action_or_reset(dev, rpmh_regulator_smps_forget, vreg);
++		if (ret)
++			return ret;
++	}
++
+ 	dev_dbg(dev, "%pOFn regulator registered for RPMh resource %s @ 0x%05X\n",
+ 		node, rpmh_resource_name, vreg->addr);
+ 
