@@ -2298,3 +2298,25 @@ On 8be297b: `light sleep selected` at boot. `sleep_charge_off` and
 re-read its chip id and charging restarted, with no errors. The owner then
 checked touch, the S Pen (hover and drawing) and the Developer page. The
 sleep-power timer now turns both switches on (installed live).
+
+### SMPS forced PWM in sleep: no saving; drain now ~0.9 %/h
+
+All four SMPS that device tree puts in HPM (e4, g2, g4, g6) stay in PWM
+through sleep, because mainline votes modes in the active-only set. The
+diagnostic module `gts9p_vrmmode` voted AUTO for them in the sleep set only.
+The test ran four 90-minute s2idle sleeps in turn, A (as shipped) and B (sleep
+set AUTO), measured from the gauge's raw SOC (1/256 %, ≈0.383 mAh):
+
+| Phase | SOC units | Drain | CXSD |
+|---|---|---|---|
+| A1 | −325 | ~82 mA | 5400 / 5407 s |
+| B1 | −338 | ~86 mA | 5400 / 5407 s |
+| A2 | −350 | ~89 mA | 5400 / 5407 s |
+| B2 | −400 | ~101 mA | 5400 / 5407 s |
+
+B is no better; the drift upward over the evening is in both. The switch stays
+in the kernel, off (`qcom_rpmh_regulator.sleep_auto`, e1ea617).
+
+The useful number is A: ~85 mA, about 0.9 %/h, half the 1.7 %/h of the night
+before. That night ran without `sleep_charge_off` and `sleep_power_off`. Every
+sleep resumed; no hang in 6 h.

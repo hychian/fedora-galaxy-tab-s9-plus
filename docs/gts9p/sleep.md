@@ -3,7 +3,7 @@
 The state of suspend on the Galaxy Tab S9+ Wi-Fi. This page is a summary;
 the measurements behind it are in [porting-log.md](porting-log.md).
 
-Last updated 2026-11-25, image `e483020` (kernel 7.2.9).
+Last updated 2026-11-25, image `8be297b` (kernel 7.2.9).
 
 ## At a glance
 
@@ -12,7 +12,7 @@ Last updated 2026-11-25, image `e483020` (kernel 7.2.9).
 | Light sleep (s2idle) | ✅ Used for every sleep. Enters and resumes from the power button, the idle timeout and the power menu |
 | Deep sleep (`deep`) | ❌ Off. It hung on the 4th deep sleep of the 2026-11-25 stress test. A Developer setting allows it for debugging |
 | SoC low-power states | ✅ APSS, DDR self-refresh, AOSS sleep and CX collapse for the whole sleep |
-| Battery drain in sleep | 🟡 ~1.7 %/h (~165 mA) overnight. Better than before (2.7–3.4 %/h), still far worse than Android |
+| Battery drain in sleep | 🟡 ~0.9 %/h (~90 mA) with S Pen charging and touch off in sleep; was ~1.7 %/h (~165 mA). Still worse than Android |
 | Waking | ✅ Power button and RTC alarms. Bluetooth and Wi-Fi come back after resume |
 | Random resets in sleep | ✅ Light sleep: 60 of 60 in the stress test, no reset since the UART fix. ❌ Deep sleep hung on the 4th try |
 | Measuring sleep drain | ❌ The battery gauge cannot measure it; only whole nights give a usable number |
@@ -68,9 +68,14 @@ To disable every fix at once:
 | Before 2026-11-23 | 2.7–3.4 %/h | No DDR self-refresh, no CX collapse |
 | Night of 2026-11-23 | ~1.5 %/h | sync_state fixed; DDR self-refresh, still no CX collapse |
 | Night of 2026-11-24 | ~1.7 %/h (30 % → 13 % over 10 h 15 min) | CX collapse the whole night |
+| 2026-11-25 evening, 6 h | ~0.9 %/h (82–89 mA) | `8be297b`: S Pen charging and touch off in sleep |
 
 CX collapse did not improve the overnight figure, so the remaining drain is
 outside the SoC. One UI on the same tablet drains much less.
+
+The 2026-11-25 figure comes from four 90-minute sleeps, each measured from the
+gauge's raw SOC (1/256 %) at the start and end. Every one spent 5400 s of
+5407 s in CX collapse.
 
 ### Known parts of the remaining drain
 
@@ -93,13 +98,13 @@ resume.
 Its saving is small, but it also stops the `error turning SE resources` bursts:
 the touch IRQ firing into its suspended I2C controller.
 
-Both switches are in the kernel but off. They were tested live as renamed
-modules; they still need a live test on the flashed kernel before
-`gts9p-sleep-power` turns them on.
+Both switches were tested live on the flashed kernel, and `gts9p-sleep-power`
+turns them on since `8be297b`. Together they halved the sleep drain.
 
 ### Unexplained
 
-About 120 mA is not accounted for. Parts still powered at `machine_suspend`:
+Most of the ~90 mA left is not accounted for. Parts still powered at
+`machine_suspend`:
 
 - `speaker_vdd`: the four cs35l45 amplifiers, which are only runtime-hibernated
 - l13b: the Wacom supply and the panel VCI
@@ -107,7 +112,18 @@ About 120 mA is not accounted for. Parts still powered at `machine_suspend`:
 - the WCN6855 power rails while Bluetooth is on
 - l1b and l16b: always on, with no consumer
 
-None of these can be measured awake, so each needs an overnight A/B.
+None of these can be measured awake, so each needs a long A/B.
+
+**Ruled out: SMPS forced PWM.** Device tree puts every SMPS in HPM, and the
+vote lasts through sleep, so four bucks (e4, g2, g4, g6) switch in PWM at no
+load. Voting AUTO in the sleep set saved nothing in two rounds of 90 minutes:
+
+| Round | As shipped | SMPS AUTO in sleep |
+|---|---|---|
+| 1 | 82 mA | 86 mA |
+| 2 | 89 mA | 101 mA |
+
+The kernel keeps the switch (`qcom_rpmh_regulator.sleep_auto`, default off).
 
 ## Reliability: resets in sleep
 
@@ -183,10 +199,12 @@ and the question is put off until more sleeps have been logged.
 
 ## Missing / to do
 
-- [ ] Live-test `sleep_charge_off` and `sleep_power_off` on the flashed kernel,
+- [x] Live-test `sleep_charge_off` and `sleep_power_off` on the flashed kernel,
       then turn them on in `gts9p-sleep-power`
-- [ ] Overnight drain with both switches on, compared with ~1.7 %/h
-- [ ] Find the unexplained ~120 mA: speaker amps, panel rails, always-on LDOs
+- [x] Drain with both switches on: ~0.9 %/h over 6 h (was ~1.7 %/h)
+- [ ] A whole night with both switches on
+- [x] SMPS forced PWM in sleep: ruled out
+- [ ] Find the rest of the drain: speaker amps, panel rails, always-on LDOs
 - [ ] Wacom survey mode (`0x3b`): no measurable saving awake; untested in sleep
 - [x] Light sleep only; deep sleep behind a Developer setting
 - [ ] A crash record that survives a reset (none found so far)
