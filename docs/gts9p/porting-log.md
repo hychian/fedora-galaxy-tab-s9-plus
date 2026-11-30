@@ -2320,3 +2320,23 @@ in the kernel, off (`qcom_rpmh_regulator.sleep_auto`, e1ea617).
 The useful number is A: ~85 mA, about 0.9 %/h, half the 1.7 %/h of the night
 before. That night ran without `sleep_charge_off` and `sleep_power_off`. Every
 sleep resumed; no hang in 6 h.
+
+### Radios in sleep: no saving; the gauge disagrees between nights
+
+Overnight 2026-11-29/30, a fresh boot, six 75-minute s2idle sleeps in turn:
+A (as shipped, Wi-Fi associated, Bluetooth on) and R (Wi-Fi and Bluetooth
+soft-blocked). Every sleep resumed by RTC only, with 4500 of 4507 s in CXSD.
+
+| Pair | A | R |
+|---|---|---|
+| 1 | ~168 mA | ~133 mA |
+| 2 | ~122 mA | ~122 mA |
+| 3 | ~129 mA | ~149 mA |
+
+No difference between A and R, so the radios are not the remaining drain.
+
+The level is not the evening's ~85 mA, though: raw SOC 40.0 % → 29.3 % in
+7 h 33 min, ~1.4 %/h, at the same settings. Nothing woke the SoC more, so
+either something outside the SoC differs from boot to boot, or the gauge's SOC
+slope changes with charge level (40 % here, 47 % that evening). One number per
+whole night, from charge to charge, is needed before chasing it.
