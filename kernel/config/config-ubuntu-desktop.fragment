@@ -29,16 +29,19 @@ CONFIG_SQUASHFS_ZSTD=y
 CONFIG_OVERLAY_FS=y
 CONFIG_FUSE_FS=y
 
-# --- AppArmor ----------------------------------------------------------------
-# Ubuntu confines snaps and much of the desktop with AppArmor, and userspace
-# ships profiles that silently do nothing without it.  lockdown stays in the
-# list: this port pairs a signed kernel with signed ath12k modules and depends
-# on it.
+# --- SELinux -----------------------------------------------------------------
+# Fedora confines its services with SELinux (phase 5 of docs/fedora-plan.md);
+# Ubuntu's AppArmor stays built but is no longer in the active list.  lockdown
+# stays in the list: this port pairs a signed kernel with signed modules and
+# depends on it.
 CONFIG_SECURITY_APPARMOR=y
 CONFIG_SECURITY_APPARMOR_HASH=y
 CONFIG_SECURITY_APPARMOR_HASH_DEFAULT=y
-CONFIG_DEFAULT_SECURITY_APPARMOR=y
-CONFIG_LSM="landlock,lockdown,yama,loadpin,safesetid,apparmor,bpf"
+CONFIG_SECURITY_SELINUX=y
+CONFIG_SECURITY_SELINUX_BOOTPARAM=y
+CONFIG_SECURITY_SELINUX_DEVELOP=y
+CONFIG_DEFAULT_SECURITY_SELINUX=y
+CONFIG_LSM="landlock,lockdown,yama,loadpin,safesetid,selinux,bpf"
 
 # --- binfmt_misc -------------------------------------------------------------
 # Without this, systemd-binfmt.service and proc-sys-fs-binfmt_misc.mount both
