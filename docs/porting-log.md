@@ -2397,3 +2397,35 @@ Performance mode appeared: Fedora ships `tuned-ppd`, not
 power-profiles-daemon. Whether Power Saver still turns CPU boost off is not
 checked. Still waiting for phase 3: sensors (auto-rotate), cameras,
 fingerprint, adbd.
+
+## 2026-12-01: Fedora phase 2, the device and kernel RPMs
+
+`gts9p-device` (noarch) packs the device trees as `stage-device-tree.sh`
+stages them: the Debian build's modes, the systemd presets (moved from
+`rootfs/mkosi.extra`) and dnf's exclusions as a dnf5 drop-in
+(`/usr/share/dnf5/libdnf.conf.d/80-gts9p.conf`, checked on the tablet to merge
+with `dnf.conf`). None of its 236 files is owned by a Fedora package.
+ModemManager is disabled by the preset (Wi-Fi-only tablet).
+
+`gts9p-kernel` packs a kernel build's modules unmodified (no strip) and the
+boot set in `/usr/lib/modules/KVER/android`, built by
+`scripts/gts9p/build-boot-set.sh` with init_boot from Fedora's busybox RPM
+(busybox-1.38.0-1.fc45, giving the same init_boot as phase 1). Its
+`%posttrans` runs `gts9p-kernel-install`: only on an SM-X810 outside a chroot or
+container; checks SHA256SUMS, partition sizes and headers; saves every
+partition it will change to `/var/lib/gts9p-kernel/previous` before the first
+write; writes with fsync and reads back from storage, restoring on mismatch;
+updates `/var/lib/gts9u-boot-sets/ubuntu`. Never vbmeta or Android's set.
+
+The image is now built from both (`ff0368b`), and the ZIP's boot set is
+extracted from the kernel package inside it. Build: `fedora-45-sm-x810-ff0368b.zip`
+(`b370b4a5…`), rootfs `f1662fdd…`; boot set identical to the tablet's
+(`aafdc153…`, `ac0be069…`, `8bed35c9…`, `dcec1ada…`).
+
+Installed on the tablet with the owner's authorization. The first
+`gts9p-kernel` (677) refused before writing: `dtbo.img has the wrong magic`;
+the port's dtbo has a zero header on purpose (appended-DTB route). Fixed in
+`3e649b1`; `dnf upgrade` to 679 printed `boot partitions already hold
+7.2.9-dirty`, the four partitions and the saved set kept their hashes, and
+`rpm -V` is clean for both packages. A kernel that changes the boot set has
+not been installed this way yet.

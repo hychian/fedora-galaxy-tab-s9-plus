@@ -68,12 +68,14 @@ Each phase ends with something the owner checks on the tablet.
 where packages are built (open questions below). Set up the build host:
 mkosi with a Fedora tools tree, plus mock under qemu-user for aarch64 RPMs.
 
-**1. First Fedora boot.** A plain Fedora GNOME image with our kernel, modules
+**1. First Fedora boot.** *Done 2026-12-01; see the porting log.* A plain Fedora GNOME image with our kernel, modules
 and firmware, the device files copied in unpackaged, and a dracut
 initramfs. Done when it boots to GDM with the panel cold-boot cycle, touch,
 Wi-Fi and SSH. SELinux permissive.
 
-**2. Packaging.** `gts9p-device` and `gts9p-kernel` RPMs. The kernel RPM
+**2. Packaging.** *Done 2026-12-01: both installed on the tablet; the image is
+built from them. Updates are copied over and installed with dnf until the
+tablet can reach the local repository.* `gts9p-device` and `gts9p-kernel` RPMs. The kernel RPM
 writes `boot`/`init_boot`/`vendor_boot`, reads them back and keeps the
 previous set, with the same checks as today's installer. A local dnf
 repository on the build host.
