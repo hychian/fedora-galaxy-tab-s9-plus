@@ -80,7 +80,7 @@ writes `boot`/`init_boot`/`vendor_boot`, reads them back and keeps the
 previous set, with the same checks as today's installer. A local dnf
 repository on the build host.
 
-**3. Patched userspace,** most important first:
+**3. Patched userspace,** most important first. *In progress 2026-12-02: sensors, fingerprint (reader found; enrolment untested), cameras built; extensions loading; gnome-settings-daemon, Mutter and adbd deferred (see the porting log).*
 1. the sensor stack (rotation, light sensor)
 2. fprintd and libfprint (fingerprint login)
 3. the camera stack: libcamera, pipewire, v4l2-relayd

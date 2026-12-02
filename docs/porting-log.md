@@ -2429,3 +2429,53 @@ the port's dtbo has a zero header on purpose (appended-DTB route). Fixed in
 7.2.9-dirty`, the four partitions and the saved set kept their hashes, and
 `rpm -V` is clean for both packages. A kernel that changes the boot set has
 not been installed this way yet.
+
+## 2026-12-02: Fedora phase 3, patched userspace (owner away)
+
+All RPMs build in `scripts/build-rpms.sh` (rootless podman, Fedora 45 arm64),
+which now offers the local repository to later builds. Fedora's rpmbuild
+applies patches at fuzz 0; six Ubuntu-port patches needed fuzz or
+`git apply --recount` and were regenerated to the same resulting trees.
+
+**Sensors** (`libssc` 0.4.4, `hexagonrpc` 0.4.0, `iio-sensor-proxy` 1:3.9
+with SSC). The DSP sensor registry tree (`usr/share/qcom/sm8550/Samsung/
+gts9uwifi`) was missing from the phase 1 firmware tree;
+`scripts/gts9p/extract-firmware-tree.sh` now makes the tree from the last
+S9+ Ubuntu image (firmware byte-identical to phase 1, plus 29 MB of
+registry). Started live two hours into a boot, SSC did not appear (`SSC QMI
+Service not found`, as the X910 log records for late starts). After a
+reboot: SSC service 400 at boot, `SSC ready after attempt 1`,
+`HasAccelerometer=true` (orientation `normal`), udev mount matrix applied.
+The proxy also reports `HasAmbientLight=true` at 104–105 lux, which Ubuntu
+never had; whether it follows real light is for the owner to check.
+Rotation direction not yet checked by the owner.
+
+**Fingerprint** (`gts9p-qtee-static`, `libfprint` 1:1.94.100 with EL721,
+`fprintd` 1:1.94.5, `gts9p-fingerprint`). The core patch was ported to
+1.94.100's `drivers_info` build table; `%check` runs the driver's ten offline
+tests (all pass). After a reboot: provisioning from the tablet's partitions,
+`SPSS applications ready`, `Secure cache verified; fingerprint service
+ready`, and `fprintd` lists the reader. Enrolment and unlock need the owner.
+
+**Extensions.** All six port extensions were `OUT OF DATE` on GNOME 51.
+The device ones declare 51 now. The fingerprint overlay needed three GNOME 51
+changes (ShellUserVerifier moved to `gdm/userVerifier.js` and lost
+`answerQuery`; `KeyboardManager.maybeHandleEvent` and
+`Clutter.get_default_backend()` removed) and `gts9p-presented-bridge`
+(Gts9uPresented for Mutter 51); it now loads in the GDM greeter without
+errors. Galaxy Companion's own extensions are phase 4 (`spen-dock` uses the
+removed `vertical` property).
+
+**Cameras** (`libcamera` at the Ubuntu port's commit 62d4bfc with its seven
+patches, the PipeWire 1.6.12 libcamera plugin, `v4l2-relayd` 0.1.2): built,
+see below for the test.
+
+**Deferred:** the gnome-settings-daemon ambient-brightness patches (one needs
+porting to 51.1) and the Mutter CRTC plane patch (external display layout
+changes; needs porting and the longest build) until they are shown to be
+needed on Fedora; `adbd`, whose Debian build needs Android libraries Fedora
+does not package (libbase, libcutils, liblog, BoringSSL); fastfetch (Fedora's
+is fine).
+
+The tablet was kept awake with a temporary `systemd-inhibit` unit
+(`claude-keep-awake`, at most 8 h) while the owner was away.
