@@ -1,0 +1,27 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Galaxy Companion as committed in the external/galaxy-companion submodule
+# (its own repository), with the Debian package build's modes: git keeps
+# only the x bit.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+out=${1:?OUTDIR}
+gc=$repo/external/galaxy-companion
+[ -z "$(git -C "$gc" status --porcelain -- packaging/galaxy-companion)" ] ||
+	{ echo "galaxy-companion: uncommitted changes in the submodule" >&2; exit 1; }
+mkdir -p "$out/src"
+git -C "$gc" archive HEAD packaging/galaxy-companion/usr | tar -x -C "$out/src"
+tree=$out/src/packaging/galaxy-companion
+find "$tree" -type d -exec chmod 0755 {} +
+find "$tree" -type f -exec chmod 0644 {} +
+chmod 0755 "$tree/usr/bin/galaxy-companion" "$tree/usr/bin/gts9u-update"
+find "$tree/usr/libexec" -type f -exec chmod 0755 {} +
+tar -C "$tree" --owner=0 --group=0 --numeric-owner --sort=name -cf "$out/galaxy-companion.tar" usr
+rm -rf "$out/src"
+# 1:1.0.1 in the Debian control file: Epoch 1, Version 1.0.1.
+v=$(git -C "$gc" show HEAD:packaging/galaxy-companion/DEBIAN/control | sed -n 's/^Version: *//p')
+{
+	printf 'gc_epoch %s\n' "${v%%:*}"
+	printf 'gc_version %s\n' "${v#*:}"
+	printf 'gc_release %s.git%s\n' "$(git -C "$gc" rev-list --count HEAD)" "$(git -C "$gc" rev-parse --short HEAD)"
+} > "$out/defines"

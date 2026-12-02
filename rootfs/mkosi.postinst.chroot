@@ -15,7 +15,7 @@ dnf5 --dump-main-config | grep -q '^excludepkgs = .*kernel-core' ||
 	{ echo "dnf does not exclude Fedora's kernel" >&2; exit 1; }
 
 # dnf skips names it cannot find; the port's own packages must all be here.
-rpm -q openssh-server busybox qrtr pd-mapper gts9p-kernel gts9p-device gdm gnome-shell bluez-deprecated python3-markdown-it-py >/dev/null
+rpm -q openssh-server busybox qrtr pd-mapper gts9p-kernel gts9p-device galaxy-companion gdm gnome-shell bluez-deprecated python3-markdown-it-py >/dev/null
 
 # gts9p-kernel ships the modules with their depmod output, and its boot set.
 [ -f "/usr/lib/modules/$kver/modules.dep" ] && [ -f "/usr/lib/modules/$kver/android/SHA256SUMS" ]

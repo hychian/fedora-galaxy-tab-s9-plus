@@ -4,7 +4,7 @@
 # Build the Fedora installation for the Galaxy Tab S9+ Wi-Fi (SM-X810):
 # root filesystem, boot set and the TWRP install ZIP: Fedora Workstation with
 # this port's RPMs (scripts/build-rpms.sh: gts9p-kernel, gts9p-device,
-# pd-mapper), Galaxy Companion and the tablet's firmware copied in.  The boot
+# pd-mapper, galaxy-companion) and the tablet's firmware copied in.  The boot
 # set comes from the gts9p-kernel the image installed.
 #
 # Runs as an ordinary user: mkosi runs as root inside a user namespace, and
@@ -37,23 +37,11 @@ ls "$rpms"/gts9p-kernel-*.rpm "$rpms"/gts9p-device-*.rpm >/dev/null 2>&1 ||
 	die "no gts9p-kernel or gts9p-device in $rpms: run scripts/build-rpms.sh"
 [ "$(sha256sum < "$vbmeta" | cut -d' ' -f1)" = \
   "$(awk '$2=="vbmeta.img"{print $1}' "$port/flash/SHA256SUMS")" ] || die "flash/vbmeta.img hash"
-companion=$repo/external/galaxy-companion
-[ -z "$(git -C "$companion" status --porcelain -- packaging/galaxy-companion/usr)" ] \
-	|| die "uncommitted Galaxy Companion changes: commit them first"
 
 case "$stage" in "$base"/build/*) rm -rf -- "$stage" ;; *) die "unsafe stage path $stage" ;; esac
 mkdir -p "$stage" "$out"
 
 # --- extra trees ------------------------------------------------------------
-# Galaxy Companion as committed in the submodule, with the package build's
-# modes (git keeps only the x bit).
-mkdir -p "$stage/companion-src"
-git -C "$companion" archive HEAD packaging/galaxy-companion/usr | tar -x -C "$stage/companion-src"
-ctree=$stage/companion-src/packaging/galaxy-companion
-find "$ctree" -type f -exec chmod 0644 {} +
-chmod 0755 "$ctree/usr/bin/galaxy-companion" "$ctree/usr/bin/gts9u-update"
-find "$ctree/usr/libexec" -type f -exec chmod 0755 {} +
-
 # --- root filesystem ----------------------------------------------------------
 # mkosi records every file as root's unless it runs as root (archive.py adds
 # --owner=root when it is not), so it runs as root inside a user namespace
@@ -68,7 +56,6 @@ unshare --map-users=auto --map-groups=auto --map-root-user --mount \
 	--output-directory "$out" --output rootfs \
 	--package-directory "$rpms" \
 	--extra-tree "$firmware_tree:/" \
-	--extra-tree "$ctree:/" \
 	build
 tarball=$(ls "$out"/rootfs.tar* | head -n 1)
 [ -f "$tarball" ] || die "mkosi produced no tarball"
