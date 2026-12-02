@@ -38,3 +38,10 @@ sed -i 's/^SELINUX=.*/SELINUX=disabled/' /etc/selinux/config
 # The init_boot ramdisk (boot/initramfs/init) mounts the root read-only and
 # leaves checking and remounting it to systemd, from this entry.
 echo 'LABEL=UBTS9U_UFS / ext4 defaults 1 1' > /etc/fstab
+
+# systemd-firstboot asks for anything the image leaves unset (the root
+# password here: root stays locked, GNOME Initial Setup makes the admin user)
+# on the text console before sysinit.target.  On the tablet that console is
+# not visible and has no keyboard, so the boot would wait forever on a black
+# screen.  GNOME Initial Setup asks for the timezone and user instead.
+ln -sf /dev/null /etc/systemd/system/systemd-firstboot.service
