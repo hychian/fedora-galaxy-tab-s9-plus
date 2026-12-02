@@ -56,6 +56,12 @@ tar -C "$repo/packaging/ubuntu-gts9u-device" -c \
 	--exclude=./DEBIAN --exclude=./etc/initramfs-tools --exclude=./usr/share/initramfs-tools . |
 	tar -C "$stage/device" -x
 tar -C "$repo/packaging/gts9p" -c --exclude=./etc/apt --exclude=./README.md . | tar -C "$stage/device" -x
+# git keeps most of these scripts 0644; the Debian build set the modes
+# (build-device-package.sh), so set them the same way here.
+find "$stage/device" -type d -exec chmod 0755 {} +
+find "$stage/device" -type f -exec chmod 0644 {} +
+find "$stage/device/usr/libexec" "$stage/device/usr/lib/systemd/system-sleep" -type f -exec chmod 0755 {} +
+find "$stage/device/usr/bin" -type f -name 'gts9u-*' -exec chmod 0755 {} +
 
 # Port files for Fedora itself: dnf's exclusions.
 grep '^excludepkgs=' "$repo/rootfs/mkosi.sandbox/etc/dnf/dnf.conf" > "$stage/excludes"

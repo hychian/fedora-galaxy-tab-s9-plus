@@ -45,3 +45,9 @@ echo 'LABEL=UBTS9U_UFS / ext4 defaults 1 1' > /etc/fstab
 # not visible and has no keyboard, so the boot would wait forever on a black
 # screen.  GNOME Initial Setup asks for the timezone and user instead.
 ln -sf /dev/null /etc/systemd/system/systemd-firstboot.service
+
+# Every port script must be executable: services fail with "Permission
+# denied" otherwise, as they did on the first phase 1 image.
+bad=$(find /usr/libexec /usr/bin /usr/lib/systemd/system-sleep -maxdepth 1 -type f \
+	\( -name '*gts9*' -o -name 'galaxy-companion*' \) ! -perm -u+x)
+[ -z "$bad" ] || { echo "port scripts not executable: $bad" >&2; exit 1; }
