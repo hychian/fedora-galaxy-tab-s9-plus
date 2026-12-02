@@ -3,8 +3,11 @@
 ## Project scope
 
 This repository builds Ubuntu 26.04 arm64 with GNOME 50 on Wayland for the
-Samsung Galaxy Tab S9 Ultra Wi-Fi (`SM-X910`, `gts9uwifi`). It is not Ubuntu
-Touch despite any parent-directory name.
+Samsung Galaxy Tab S9+ Wi-Fi (`SM-X810`, `gts9pwifi`). It started as the Tab
+S9 Ultra Wi-Fi (`SM-X910`, `gts9uwifi`) port and is now S9+-only; many names
+(`gts9u`, `ubuntu-gts9u-*`) still carry the Ultra's prefix. A move from Ubuntu
+and GNOME to Fedora and Hyprland is planned. It is not Ubuntu Touch despite any
+parent-directory name.
 
 Every build is 26.04: `UBUNTU_SUITE` defaults to `resolute` throughout, and
 24.04 (`noble`) is only for rebuilding a 1.x release, with
@@ -28,16 +31,15 @@ unrelated issue.
 Before changing code, read:
 
 1. `README.md`
-2. `docs/development-notes.md`
+2. `docs/development-notes.md` and `docs/README.md`
 3. `docs/hardware-status.md`
-4. `docs/ubuntu-userspace.md`
-5. `docs/boot-strategy.md`
-6. `docs/system-updates.md`
-7. the documentation for the affected component
-8. relevant recent and historical entries in `docs/porting-log.md`
+4. the documentation for the affected component
+5. relevant recent entries in `docs/porting-log.md`
 
-For the Galaxy Tab S9+ (`SM-X810`, `gts9pwifi`, branch `gts9p-port`), also
-read `docs/gts9p/development-notes.md` and `docs/gts9p/README.md` first.
+`docs/reference/` holds the Ultra port's documents. They still describe the
+shared SoC and userspace (`ubuntu-userspace.md`, `boot-strategy.md`,
+`system-updates.md`, `development-notes.md` and its `porting-log.md`), but the
+S9+ documents win where they disagree.
 
 Newer evidence supersedes older hypotheses. Check the current code before
 reusing a historical conclusion or diagnostic image.

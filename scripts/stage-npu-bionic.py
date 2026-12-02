@@ -3,7 +3,7 @@
 
 Requires the owner's extracted Bionic libraries and CDSP files. Does not install
 anything on the host or tablet. Real HTP execution passes with the experimental
-CDSP session and power owner. See docs/npu-status.md.
+CDSP session and power owner. See docs/reference/npu-status.md.
 """
 import argparse
 import hashlib

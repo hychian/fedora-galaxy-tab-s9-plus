@@ -1,9 +1,10 @@
 # Ubuntu on the Galaxy Tab S9+ Wi-Fi (SM-X810, `gts9pwifi`)
 
-This branch (`gts9p-port`) adapts the Tab S9 Ultra port to the Tab S9+.
-Both tablets use the same SM8550 SoC and nearly the same board, so the plan is
-to describe the S9+ as a second board in the same tree, not to fork the
-project. A build selects the board, and the Ultra build must stay unchanged.
+This port started from the Tab S9 Ultra (SM-X910) Ubuntu port. Both tablets
+use the same SM8550 SoC and nearly the same board. The repository is now
+S9+-only: the Ultra's board files were removed (they remain in git history),
+and its documents that still apply to the shared hardware are kept in
+[reference/](reference/README.md).
 
 | Document | Contents |
 |---|---|
@@ -20,6 +21,8 @@ project. A build selects the board, and the Ultra build must stay unchanged.
 | [galaxy-companion.md](galaxy-companion.md) | Galaxy Companion's S9+ profile, Battery and S Pen pages, and the Dualboot APK |
 | [sleep.md](sleep.md) | **Sleep status**: light/deep sleep, what makes the SoC sleep, battery drain and its known causes, the resets in sleep, what is missing |
 | [porting-log.md](porting-log.md) | Chronological engineering record for this board |
+| [Roadmap.md](Roadmap.md) | The owner's goals, in order of importance |
+| [reference/](reference/README.md) | The Ultra port's documents on the shared SoC, userspace and boot chain |
 
 Scripts specific to this board live in `scripts/gts9p/`.
 
@@ -32,14 +35,14 @@ Summary only; [hardware-status.md](hardware-status.md) has the detail.
 | Boot chain, dual boot beside One UI 7 | **works** (split ZIP, install ZIP, update ZIPs by sideload) |
 | Switching systems from the UI | **works** (Galaxy Companion's Dualboot page on Ubuntu, the Dualboot app on Android) |
 | Panel, brightness, GPU (freedreno), rotation | **work** |
-| USB-C DisplayPort out | **does not work**: plugging in a display freezes the tablet |
+| USB-C DisplayPort out | **works** (USB-C to HDMI adapter and a USB-C monitor) |
 | Touchscreen (new FTS1BA90A driver), S Pen (pressure, buttons, battery) | **work** |
 | Wi-Fi | **works** on 2.4 and 5 GHz, as well as on One UI (Samsung calibration, [wifi.md](wifi.md)) |
 | Bluetooth, A2DP | **work** |
 | Speakers, microphones | **work** (speakers capped, no Samsung tuning) |
 | Battery, charging, charge limit | **work**; PPS fast charging untested (no PPS adapter) |
 | Cameras (front, rear main, rear ultra-wide) | **live**; tuning and autofocus deferred |
-| Suspend/resume, power-button wake | **work** |
+| Suspend/resume, power-button wake | **work** in light sleep; deep sleep off ([sleep.md](sleep.md)) |
 | Fingerprint (under-display EL721) | **works**: enrolment and unlock |
 | Vibration, flashlight | **work** |
 | Galaxy Companion S9+ profile (Battery and S Pen pages, dual-boot switching) | dual-boot switching **works**; Battery and S Pen pages not yet reported individually |

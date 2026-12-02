@@ -1,5 +1,5 @@
 #!/bin/sh
-# bdf-test.sh NAME...  (root, runtime only; part of tools/gts9p/wifi, see docs/gts9p/wifi.md)
+# bdf-test.sh NAME...  (root, runtime only; part of tools/gts9p/wifi, see docs/wifi.md)
 # Env: FWSRC=dir with amss.bin/m3.bin/regdb.bin (default: installed set),
 #      KEEP=1 keep the candidate loaded, REBOOT_ON_CRASH=1,
 #      BSSID_PREFIX=aa:bb:cc:dd:ee  your AP's BSSIDs to report in scans (never commit it)

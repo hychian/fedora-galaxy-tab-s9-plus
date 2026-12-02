@@ -7,7 +7,7 @@
 #
 # Why not the tablet's own: its Android target firmware (WLAN.HSP.2.0.c11)
 # booted under ath11k but crashed into RDDM ~1.4 s after the interface came
-# up, every 15-70 s, also with a clean Gen2 link (docs/gts9p/porting-log.md).
+# up, every 15-70 s, also with a clean Gen2 link (docs/porting-log.md).
 # ath11k is developed against the WLAN.HSP.1.1 line shipped here.
 #
 # Usage: fetch-wcn6855-firmware.sh DEST_DIR
@@ -41,7 +41,7 @@ done
 # The newer "nfa765" usecase build, WLAN.HSP.1.1-04866.5 (linux-firmware
 # commit b56c03b6, 2026-03-25).  It accepts Samsung's front-end calibration
 # (bdwlang.elf) that 03125 crashes on, which is what makes 5 GHz work
-# (docs/gts9p/porting-log.md, 2026-11-15).  Same regdb and Notice as above.
+# (docs/porting-log.md, 2026-11-15).  Same regdb and Notice as above.
 nfa_commit=b56c03b621391558627e3aafe5a8dc32d3997680
 declare -A nfa_sha=(
 	[amss.bin]=8cb5e63877c7cfdc5002a7d28bc5d7f7d20368183e6f93b12c977bfd0351c7b7

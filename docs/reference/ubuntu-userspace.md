@@ -5,7 +5,7 @@ Last revised: 2026-08-19.
 This document defines **how the Ubuntu userspace is built** and which decisions
 belong to Ubuntu. The boot chain is in [`boot-strategy.md`](boot-strategy.md);
 what is inherited from the postmarketOS port is in
-[`hardware-status.md`](hardware-status.md).
+[`hardware-status.md`](../hardware-status.md).
 
 ## Guiding principle
 

@@ -12,7 +12,7 @@ profile; its state lives in `/var/lib/galaxy-companion-update/`
 (`/var/lib/tab-companion-update/` while Tab Companion was installed).
 
 The 2.0.0 combined ZIP contains the TWRP clean installer and a separate,
-non-destructive migration payload. Follow the [README upgrade guide](../README.md#updating-an-existing-installation):
+non-destructive migration payload. Follow the [README upgrade guide](../../README.md#updating-an-existing-installation):
 extract Galaxy Companion 1.0.0 and its transition package from the ZIP and
 install them on 1.3.0 before the Ubuntu upgrade. Older versions first install the published 1.3.0 bridge using
 `update-to-latest.py --bridge`. The original 1.3.0 application had a format-2

@@ -1,395 +1,153 @@
-# SM-X910 hardware status
+# SM-X810 (Galaxy Tab S9+ Wi-Fi) hardware status
 
-**2026-10-19 storage-resume recurrence:** the owner observed UFS read errors
-and a read-only root after cover sleep on Linux 7.2.9. Authorized TWRP journal
-recovery and free-block summary correction completed; a forced read-only fsck
-then returned zero. The owner confirmed boot and desktop unlock; verified SSH,
-GDM, read/write root and a file write/fsync/readback also passed. Deep suspend
-remains provisional; the precise
-resume failure and its kernel fix are still under investigation. See
-[recovery evidence](resume-recovery.md).
+State of the development build (`ubuntu-26.04-sm-x810-dev`, Ubuntu 26.04 /
+GNOME 50 / Linux 7.2.9, branch `gts9p-port`) as of **2026-11-15** (Wi-Fi
+confirmed with update `00b6910`; dual-boot switching, DisplayPort and the
+S Pen's pressure, buttons and battery reported by the owner the same day), on
+the owner's tablet (board-id 04, panel rev E, One UI 7 bootloader
+`X810XXS5CYG1`). It runs in dual boot beside One UI.
 
-**2.0.0 release validation, 2026-10-19:** Ubuntu 26.04 / GNOME 50 / Linux
-7.2.9 is the current release baseline. The accepted physical checks are recorded
-below and in the [Resolute follow-up](resolute-followup-20261018.md). The older
-Ubuntu 24.04 matrix remains historical evidence; it is not a claim that every
-peripheral and recovery path was retested on 26.04.
+Everything here was observed on this tablet or read in its own logs (see
+[porting-log.md](porting-log.md)). Where the X910 has a feature working but
+the S9+ has not been checked, it is listed as **untested**, not inherited.
+Every component of the X910's hardware matrix (removed from this repository
+when it became S9+-only; see git history) has a row here; the few that do not exist on the S9+ are listed at the end.
 
-**Experimental 26.04 branch, 2026-10-18:** the migration's initramfs dispatcher
-failure was repaired and Ubuntu 26.04.1 / GNOME 50.1 / Linux 7.2.9 completed
-multiple boots on the tablet. Device 2.91 also repairs lost local fingerprint
-NVM and GNOME 50 overlay compatibility; the owner confirmed lock-screen unlock
-and Galaxy Companion verification. This does not transfer the entire Noble
-hardware matrix to Resolute. See the
-[recovery record](recovery-26.04-bootloop-20261018.md) for evidence and limits.
+| Mark | Meaning                                                                                     |
+| ---- | ------------------------------------------------------------------------------------------- |
+| ✅    | **Working**: the owner used it, or the logs show it working                                 |
+| 🟡   | **Partial**: works, with a known limitation                                                 |
+| ❔    | **Untested**: the driver and configuration are in place, but nobody has tried it on the S9+ |
+| ❌    | **Not working**                                                                             |
+| ⏸    | **Not ported**: deliberately disabled until it is brought up                                |
 
-**Resolute follow-up, 2026-10-18:** the owner confirmed S Pen battery reporting,
-Switch Pro inputs in Eden, and OSK vibration in both an application and the lock
-screen, plus correct time before Wi-Fi after a full power-off. The owner
-also confirmed sound through both internal speakers and an
-HDMI capture device after refreshing stale desktop-portal realtime limits.
-Browser playback pauses when changing output and must be resumed. USB-C resume
-still needs checks. HDMI unplug/replug and return to speakers work with the
-packaged hotplug helper. A combined UCM
-profile temporarily regressed internal audio to Dummy Output; independent HDMI
-and HiFi profiles restored the speakers/microphone and survived reboot. See the
-[follow-up record](resolute-followup-20261018.md); the old ZIP is not regenerated.
+## Boot and system
 
-**2026-10-19 acceptance:** the signed Android Dualboot app opens on One UI 8 /
-Android 16 and successfully returns to the selected Ubuntu 26.04 installation.
-OSK haptics also work at initial GDM login and administrator authentication.
-The previous-system removal row displays about 89 GiB without deleting it.
-Short cover typing did not reproduce repeats; intermittent behavior remains
-provisional. GNOME 50 automatic-brightness hysteresis reduced 79 backlight
-changes / 36 reversals to one change / zero reversals in the same 90-second
-stable-light test. The owner confirmed adaptation to changed illumination and
-subsequent stabilization. Original manual/automatic settings were restored.
+| Component                                                | State | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| -------------------------------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mainline boot chain (ABL accepts kernel + gts9pwifi DTB) | ✅     | Android boot header v4, appended DTB, legacy-LZ4 `init_boot`, same as the X910. The X910 DTB stays byte-identical to its release                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Internal UFS, root on `linuxroot`                        | ✅     | Every LUN and partition label matches the PIT. Filesystem grows on first boot                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Dual boot beside One UI                                  | ✅     | Split ZIP (50/50) and install ZIP by sideload. TWRP and `twrp-boot-set.sh` remain the fallback for restoring Android's boot set                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Switching systems from the UI                            | ✅     | Confirmed by the owner. Galaxy Companion's Dualboot page / Quick Settings button on Ubuntu, and the Dualboot app (debug build with the S9+ profile) on Android ([galaxy-companion.md](galaxy-companion.md))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Update ZIPs (keep account and data)                      | ✅     | Overlay ZIPs sideloaded many times                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| microSD                                                  | ❔     |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| GNOME desktop, GDM, first-run wizard                     | ✅     | Account created with the S Pen and the on-screen keyboard                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Galaxy Companion (S9+ profile)                           | ✅<br> | Support duel-booting, battery stats, s pen stats, and everything else works well enough                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Reboot / power off                                       | ✅     |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Suspend (idle timeout, power button, power menu)         | 🟡    | Light sleep (s2idle) only, with CX collapse for the whole sleep. 60 of 60 light sleeps passed the 2026-11-25 stress test, and every long test sleep since has resumed. Deep sleep hung on its 4th try and is off; Galaxy Companion → Developer can allow it. Drain is roughly 0.6–1.4 %/h depending on the night, still above Android's. Details in [sleep.md](sleep.md) |
+| Quick Settings power-mode button                         | ✅     | Confirmed by the owner on `9126159`/`798afba`. Was missing when the session started before power-profiles-daemon, which waited behind the v2.0.0 oneshot SSC recovery (`After=multi-user.target`); the `Type=simple` unit is now overlaid                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Quick Settings auto-rotate button                        | ✅     | Present across the owner's boots since `9126159`. Its earlier disappearance was never captured; check live if it returns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Wake (power button, volume keys, S Pen)                  | 🟡    | One press every time, 2-3 s to a lit screen by any method. A press on an idle-blanked display wakes it instead of suspending. Taking the S Pen out also wakes the tablet. The rear camera's focus motor clicks on resume. It's a bit problematic again                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Double-tap to wake                                       | ⏸     | Will get to eventually. Needs the FTS1BA90A's low-power gesture mode (stock `enable_settings_aot`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Media playback with the screen off                       | ⏸     | Will get to eventually. Needs the power button to blank instead of suspend, plus a sleep inhibitor while audio plays                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| CPU frequency scaling                                    | ❔     | Same kernel configuration as the X910 (`qcom-cpufreq-hw` with built-in L3 interconnect, `schedutil`), not checked on the S9+. The RAM diagnostic logged `cpu7: Voltage update failed freq=3360000`, not yet compared with the X910                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Stability                                                | 🟡    | One unexplained hard hang when dark mode was chosen in the first-run wizard, and one unexplained reset during a Wi-Fi firmware experiment. Neither has recurred. Don't trust this with anything important.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Updating without TWRP                                    | ❌     |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Storage encryption (LUKS)                                | ⏸     | Planned for later, with the Fedora move. The kernel has dm-crypt and the UFS inline crypto engine (key slots in `/sys/block/sda/queue/crypto`). Needs an unlock prompt in the initramfs (unl0kr touch keyboard, or the keyboard cover) and installer support. No TPM-style automatic unlock on this hardware |
 
-Last updated: 2026-09-28, after the Ubuntu boot-set synchronization;
-fingerprint optical acceptance and speaker listening validation remain pending.
+## Display and graphics
 
-The local port version is set to 1.3.0 for the next build and in the owner's
-tablet release identity. This is local metadata; no 1.3.0 release image has
-been built or published by this change.
+| Component                                               | State | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Internal panel AMSA24VU05, 2800×1752                    | ✅     | Needs the X910's cold-boot `pm_test=platform` cycle (id `00 00 00` → `80 00 05`), now automatic                                                                                                                                                                                                                                                                                                                                        |
+| Boot logo / splash                                      | 🟡    | A few seconds of black after the Samsung logo while the panel recovers. Once, on the first boot, the logo only appeared after a Power press                                                                                                                                                                                                                                                                                            |
+| Brightness control                                      | ✅     | DCS 0x51                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Night Light                                             | ✅     | Confirmed by the owner on update `dd5c9b5` ("completely functional"), with the profile restored by the login helper on its own. The DSI panel has no EDID, so it had no colour profile and Mutter never wrote the CRTC's `GAMMA_LUT`; `gts9p-panel-color-profile` assigns colord's sRGB at login when none is set. The X910 panel probably needs the same (untested)                                                                   |
+| Auto-rotation (accelerometer)                           | ✅     | Works in gnome with a button to enable or disable it.                                                                                                                                                                                                                                                                                                                                                                                  |
+| Adreno 740 GPU, hardware rendering                      | ✅     | GNOME About shows the Adreno GPU (freedreno), and the tablet's own zap shader loads                                                                                                                                                                                                                                                                                                                                                    |
+| GTK 4 / libadwaita rendering                            | ✅     | Confirmed by the owner on update `798afba`: no glitches. Two Turnip corruptions of GTK's partial redraws (dashed separators; switch tracks broken into 16×16 blocks) fixed by `TU_DEBUG=flushall` for the S9+ session (`60-gts9p-turnip-flushall`); `sysmem` alone fixed only the first. See the porting log                                                                                                                           |
+| USB-C DisplayPort out                                   | ✅     | Confirmed by the owner on update `5014220` with a USB-C to HDMI adapter and a USB-C monitor. Before it, every AUX read timed out: the first DP detect at ~4 s fails `phy_init` (`gcc_usb3_prim_phy_aux_clk` stuck off before USB is up), msm_dp marked the PHY initialised anyway and the next `phy_exit` underflowed its init count, so the AUX init never ran again that boot. Fixed by `kernel/patches/msm-dp-check-phy-init.patch` |
+| Keyboard and trackpad mode for the tablet when connected | ❌     |                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
-Device 2.78 / overlay 23, libfprint gts9u52 and the matched
-fprintd/libpam-fprintd gts9u2 pair are installed. The owner reports faster
-fingerprint detection, immediate password unlock on Intro, and successful
-unlock with both saved fingers. The live `common-auth` profile runs
-`pam_fprintd` within `gdm-password`; the service-specific PAM fix bypasses
-that scan in the password worker while preserving the separate biometric path.
+## Input
 
-Device 2.61 / fingerprint overlay 19 and libfprint gts9u50 were physically
-tested; a second 240 fps video still showed the exit dip and rebound. Device
-2.62 / overlay 20 and libfprint gts9u51 were loaded and physically tested.
-Shell received the release hint after 1 ms, but a third 240 fps video still
-shows the entry dip and exit rebound. The visual regression remains open.
-Device 2.63 / overlay 21 used the native presentation gate in a real attempt
-(20 ms, no fallback), but the owner saw no further visual improvement. Device
-2.64 / overlay 22 is now installed and loaded; it keeps compensation until
-panel HBM has turned off, then fades it. The owner tried it and reports that
-the darkening still looks the same. The visual regression remains open, and
-the owner chose to stop further work on it.
+| Component                           | State | Notes                                                                                                                                                        |
+| ----------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Touchscreen (STM FTS1BA90A)         | ✅     | New driver from the stock module's protocol ([touchscreen.md](touchscreen.md)). Multi-touch, scrolling, pinch, correct orientation                           |
+| S Pen: writing (Wacom W90xx)        | ✅     | Pointer and drawing. **Pressure and the side button confirmed by the owner**                                                                                 |
+| S Pen: docking                      | ✅     | Dock detection in the logs; removing the pen wakes the tablet. Orientation not checked                                                                       |
+| S Pen: battery                      | ✅     | Confirmed by the owner                                                                                                                                       |
+| S Pen: BLE pairing                  | ✅     | Pairs without any problems                                                                                                                                   |
+| S Pen: air actions and pointer mode | ✅     | Galaxy Companion's `spen-remote` Works                                                                                                                       |
+| Power button                        | ✅     |                                                                                                                                                              |
+| Volume buttons                      | ✅     | Volume control, and they wake the tablet from suspend                                                                                                        |
+| USB mouse / keyboards (host mode)   | ✅     | Also when plugged in before boot (USB host helper after the panel cycle)                                                                                     |
+| USB plug-in                         | 🟡    | Devices drop and reconnect a few times when plugged in before they settle, seems to have mostly gone away                                                    |
+| Apple Magic Keyboard (USB)          | ❌     | Other keyboards work. `hid-apple` is not in the shipped module set.                                                                                          |
+| Keyboard cover (pogo)               | ⏸     | The S9+ has no keyboard booster, so the X910's STM32 driver needs adapting. The S9+ covers are EF-DX810/815/820/825                                          |
+| Cover / lid switch                  | ❔     | On the X910 the cover is reported by the Wacom digitizer (`SW_MACHINE_COVER`, `SW_LID`), not by a Hall sensor. Same driver here; not tried with an S9+ cover |
+| Fingerprint (under-display)         | ✅     | Egis EL721 through Samsung's secure app. Enrolment in GNOME Settings with an on-screen target and the panel brightening under the finger; unlocks the tablet |
+| Vibration                           | ✅     | Confirmed by the owner                                                                                                                                       |
 
-Ubuntu **boots** on the tablet. This matrix explicitly separates what is
-inherited from what has been checked, and no component reaches ✅ without a real
-observation.
+## Connectivity
 
-## Baseline
+| Component                                    | State | Notes                                                                                                                                                                                                                                                                                          |
+| -------------------------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Wi-Fi (QCA6490 / WCN6855, ath11k)            | ✅     | **Works on both bands**. linux-firmware HSP.1.1-04866.5 (nfa765) with Samsung's calibration and the reference 5 GHz front-end field ([wifi.md](wifi.md)). 5 GHz −35 dBm, link 960/1200 Mbit/s HE-MCS 9/11 2×2 80 MHz; 2.4 GHz TCP 88 down / 60 up. Open: latency with power save (see wifi.md) |
+| Wi-Fi identity (MAC address)                 | ❔     | Whether NetworkManager uses Samsung's EFS Wi-Fi address, as on the X910, has not been checked                                                                                                                                                                                                  |
+| Bluetooth (QCA6490, hci_qca)                 | ✅     | Toggle, scan and pairing. A2DP audio to a speaker plays                                                                                                                                                                                                                                        |
+| USB host, HID and storage                    | ✅     | Mouse and keyboards; see Input                                                                                                                                                                                                                                                                 |
+| USB gadget networking (tablet as USB device) | 🟡    | A configfs NCM gadget works under Ubuntu and carried SSH during the Wi-Fi tests, but only when started by hand (`tools/gts9p/wifi/usbnet.sh`). Ubuntu does not set it up                                                                                                                       |
+| adb debugging (USB and wireless)             | 🟡    | Works with galaxy companion, off by default but can be enabled in galaxy companion settings. allows connected to the tablet via adb just like on android. Has issues with starting again when rebooted                                                                                                                                     |
+| USB Ethernet (RTL8153)                       | ❔     | `r8152` and `ax88179` are in the kernel; no adapter tried                                                                                                                                                                                                                                      |
+| USB storage over UAS                         | ❔     |                                                                                                                                                                                                                                                                                                |
+| GPS                                          | ❌     | This DOES NOT WORK and probably will be a pain to add so its last priority                                                                                                                                                                                                                     |
 
-- Device: Samsung Galaxy Tab S9 Ultra Wi-Fi, SM-X910, `gts9uwifi`.
-- SoC: Qualcomm Snapdragon 8 Gen 2, SM8550/kalama; Adreno 740 GPU.
-- Kernel: Linux mainline 7.2-rc3, pinned at commit
-  `a13c140cc289c0b7b3770bce5b3ad42ab35074aa`.
-- Origin of the hardware support: postmarketOS v1.71 (kernel r114, device r44,
-  firmware r10).
-- Target userspace: Ubuntu 24.04 LTS arm64, systemd, GNOME on Wayland.
-- Root filesystem: ext4 on the internal UFS since v0.18 — in `linuxroot` when
-  the disk has been split, in `userdata` when it has not. Samsung's ABL loads
-  `boot` and `init_boot`, and the DTB/cmdline from `vendor_boot`, off that same
-  UFS. Up to v0.17 the root lived on an ext4 microSD.
+## Audio
 
-For the first milestone **the same 7.2-rc3 kernel and the same DTS already
-proven** are used. Updating the kernel is postponed until parity is reached:
-mixing a distribution change with a kernel jump would make any regression
-impossible to attribute.
+| Component                | State | Notes                                                                                                                                                                                                                                  |
+| ------------------------ | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Speakers (4× CS35L45)    | 🟡    | All four play, with correct left/right and volume control. Capped about 14 dB below full because speaker protection is not loaded. A burst of static on the first sound once, and loud music sometimes sounds thin (no Samsung tuning) |
+| Speaker DSP protection   | ❌     | Not loaded, as on the X910 (no validated per-amplifier calibration). Hence the volume cap                                                                                                                                              |
+| Microphones (DMIC)       | ✅     |                                                                                                                                                                                                                                        |
+| Bluetooth audio          | ✅     |                                                                                                                                                                                                                                        |
+| DisplayPort / HDMI audio | ❔     | Video works; audio over DP/HDMI not tried yet                                                                                                                                                                                          |
+| USB-C audio              | ✅     | Works well                                                                                                                                                                                                                             |
 
-## Evidence levels
+## Power
 
-Every row in the matrix carries one of these. "The driver probes" is not
-accepted as proof that something works.
+| Component                                     | State | Notes                                                                                                                                                                                                                                             |
+| --------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Battery percentage, status, current           | ✅     | SM5714 fuel gauge with the S9+'s own battery model                                                                                                                                                                                                |
+| Battery health and charge cycles              | ❌     | Not possible yet                                                                                                                                                                                                |
+| Charging (fixed USB-PD, 9 V 15 W)             | 🟡    | Charges at about +1.9 A. A short, infrequent blink of the desktop charging icon remains on the 15 W adapter (none on the laptop charger). Deferred, Only seems to charge at 8W                                                                    |
+| Charge limit (`charge_control_end_threshold`) | ✅     | Holds exactly at the limit (tested at 48 %: Not charging, 0 mA) and resumes when removed. Set from Galaxy Companion's Battery page (50-95 %), not yet tried there                                                                                 |
+| PPS "super fast" direct charging (SM5440)     | ❌     | Capped at 4400 mV, 5–90 %, about 2.2 A. Needs a PPS adapter. Off/on switch: `sm5440_direct.fast_charge`, on Galaxy Companion's Battery page; `sm5440_direct.active` reports a running session. Based on s9 ultra reports this likely doesnt work. |
+| Charge voltage safety                         | ✅     | 4400 mV (the S9+'s own), never the X910's 4440                                                                                                                                                                                                    |
+| Power modes (power-profiles-daemon)           | 🟡    | Balanced and Power Saver (placeholder driver; Power Saver turns CPU boost off). No Performance mode: power-profiles-daemon offers it only with a kernel platform profile, which this board does not have                                          |
+| Showing battery when shutdown                 | ❌     | When its plugged in and shut down, it boots up instead of showing battery information                                                                                                                                                             |
 
-| Level | Meaning |
-|---|---|
-| **measured** | Confirmed in logs or instrumentation of the Ubuntu system itself |
-| **observed** | Seen physically by the assistant (an OBS capture) or by the owner |
-| **confirmed** | The owner declares it working after a specific test |
-| **inherited** | Validated on postmarketOS v1.71, not yet on Ubuntu |
-| **assumed** | Neither tested nor validated on any distribution |
+## Sensors and other hardware
 
-## Matrix
+| Component                                | State | Notes                                                                                                                                                                                                                                                                                                                         |
+| ---------------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Accelerometer                            | ✅     | Through the ADSP sensor stack. Noise at rest ±0.02 m/s² (the Sensors page averages 0.5 s)                                                                                                                                                                                                                                     |
+| Gyroscope                                | ⏸     | Deferred by the owner. libssc has a gyroscope class but its `ssccli` and iio-sensor-proxy do not expose it; needs a package rebuild                                                                                                                                                                                           |
+| Compass                                  | ✅     | Owner: "works better" on `798afba`. Heading from the SSC rotation vector, averaged over 0.5 s; ±0.05° at rest, settles briefly after movement. On Galaxy Companion's Sensors page                                                                                                                                             |
+| Magnetometer                             | ✅     | X/Y/Z in µT through the SSC (about 100 µT at rest near the desk); on the Sensors page                                                                                                                                                                                                                                         |
+| Ambient light                            | ❌     | The S9+ SSC has the `auto_brightness` stream (CAPELLA VEML3328) and accepts the enable request, but delivers **no samples**, even with the sensor covered and uncovered (owner, 2026-11-15). libssc selects that stream only on the X910. Next: capture what One UI's sensor HAL sends at start-up (needs an Android session) |
+| Proximity                                | ❔     | Not known whether the S9+'s SSC firmware instantiates one (the X910's does not)                                                                                                                                                                                                                                               |
+| Front camera (HI1337, 0x21)              | 🟡    | Live picture in GNOME Camera and Firefox. Colours are faded and slightly blue, with noise and some edge distortion; the first open once showed a dark frozen frame                                                                                                                                                            |
+| Rear main camera (HI1337 + DW9808 focus) | 🟡    | Live and sharp once focused. The continuous AF keeps probing after it locks, so the image breathes and the focus motor clicks. Noise and some coloured pixels                                                                                                                                                                 |
+| Rear ultra-wide camera (HI847)           | 🟡    | Live; as the front, with more edge distortion                                                                                                                                                                                                                                                                                 |
+| Flashlight                               | ✅     | Confirmed by the owner ("works perfectly")                                                                                                                                                                                                                                                                                    |
+| NPU, Gunyah VMs                          | ❔     |                                                                                                                                                                                                                                                                                                                               |
+| Hardware safety (thermal throttling, water in port detection)                          | ❔     |                                                                                                                                                                                                                                                                                                                               |
 
-| Component | pmOS v1.71 | Ubuntu | Level | Notes |
-|---|---|---|---|---|
-| Android v4 boot + microSD root | ✅ | ✅ | confirmed | Boots from microSD with `root=LABEL=UBTS9U_ROOT`. Its own legacy-LZ4 initramfs inside `init_boot`. This is the chain up to v0.17 |
-| Boot with the root on the UFS | — | ✅ | confirmed | v0.18 writes the root into `userdata` and boots with `root=LABEL=UBTS9U_UFS`. Flashed by sideload and booted on the device on 2026-08-10. Only where the initramfs looks for the root changes; the rest of the chain is the same |
-| Dual boot beside Android | — | ✅ | confirmed | Since v1.0.0. `gts9u-split.zip` creates `linuxroot`, the installer goes there, and both systems' boot sets are saved while the ZIP runs. Tested in both directions against One UI and LineageOS |
-| Internal display 2960×1848@120 | ✅ | ✅ | measured | The cold-boot recovery is validated under Ubuntu: the journal records `panel id 00 00 00` → a `pm_test=platform` cycle → `80 00 04`. Package 2.72 shortens that cycle; a black interval before Plymouth remains ([measurements](boot-appearance-2026-09-27.md)) |
-| Adreno 740 GPU | ✅ | ✅ | measured | Freedreno/Turnip works in games. Chrome and ChatGPT now use hardware ANGLE/Vulkan; ChatGPT also selects native Wayland. Discord gradients and Sheets text are corrected, with improved responsiveness confirmed by the owner. See [graphics validation](chromium-vulkan-rendering.md). Other clients' sporadic GTK repaint artefacts remain a separate issue |
-| GNOME/Wayland desktop | ✅ | ✅ | confirmed | Native GDM3 and GNOME 46, without Alpine's greeter-account workaround |
-| Tab Companion | — | ✅ | confirmed | 1.0.0 adds the S Pen dock panel, the flashlight brightness slider, the Dualboot page and its quick-settings toggle. Validated on hardware |
-| Brightness / blanking | ✅ | ✅ | confirmed | Manual and GNOME automatic brightness work. Samsung's SSC `auto_brightness` stream supplies lux; room lighting tests verified dimming and brightening ([evidence](light-sensor-reference.md)). Resume reliability is tracked separately below |
-| Goodix GT9916 touch | ✅ | ✅ | confirmed | Samsung's 16-byte event layout |
-| Power and volume buttons | ✅ | ✅ | confirmed | |
-| Internal UFS | ✅ | ✅ | measured | Six LUNs, `sda`–`sdf`. Since v0.18 it also holds the root. Whole-tablet installs reuse `userdata` (`sda34`, 1,007,985,586,176 B) **exactly as it is, creating, deleting and resizing nothing**; split installs add `linuxroot` (entry 35) and only then is the table rewritten, by the split ZIP. On the first boot only the filesystem is resized, with `resize2fs` |
-| microSD | ✅ | ✅ | confirmed | Works normally as removable storage on the current UFS installation. Up to v0.17 it also held the `UBTS9U_ROOT` root; those images use a journal and `errors=remount-ro` to tolerate dirty shutdowns |
-| WCN7850 Wi-Fi / ath12k | ✅ | ✅ | confirmed | Connected to the network by the owner; SSH in use for development |
-| Tailscale / MagicDNS | — | ✅ | measured | Signed TUN module, `tailscale0`, split DNS and the HTTPS login page work on the installed Ubuntu system and survived an authorized normal reboot ([details](tailscale.md)) |
-| Wi-Fi identity / DHCP | — | ✅ | measured | NetworkManager uses the validated Samsung EFS Wi-Fi address as its default MAC; the installed connection uses DHCP with that MAC as client ID ([details](tailscale.md)) |
-| Bluetooth and A2DP | ✅ | ✅ | confirmed | The unit waits for `bluetoothd`, feeds `btmgmt` correctly and reapplies the native address; controller and A2DP validated |
-| 4× CS35L45 speakers and DMICs | ✅ | 🟡 | measured | Native PipeWire, no PulseAudio; requires late ADSP start and `protection-domain-mapper`. The owner initially heard an improvement with Device 2.56's right-channel routing but reported that it reverted after reboot, with some speakers still louder. Measured cause: `alsa-restore` restored a saved mono DAC source after UCM's one-time BootSequence. Device 2.57 reapplies the safe gains and stereo sources whenever Speaker is enabled; restoring stale ALSA state then reloading WirePlumber recovered both channels. An authorized 2.57 reboot also had the right controls, but shutdown had already saved the corrected state, and the journal showed the systemd unit started before a later ALSA restore. Device 2.58 additionally waits for that restore after the sound card appears. After its authorized reboot both right controls remained ASP_RX2, all digital gains were equal at 420 and the audio services were active. The saved state already held ASP_RX2, so the stale-state boot path was validated by a separate restore/reload reproduction rather than by that reboot. Balanced listening is still pending |
-| Speaker DSP protection | ❌ | ❌ | measured | Android runs individually calibrated Cirrus protection on four-channel/24-bit TDM. Ubuntu's matching firmware files load, but a controlled single-amplifier preload reported zero VSC/ISC, unset calibration status and incomplete mixer controls; it was turned back off without routing audio through the DSP. Do not enable protection or raise gain without validated per-amplifier calibration |
-| Battery | ✅ | ✅ | confirmed | SM5714: percentage, voltage, current and pack temperature |
-| USB-PD/PPS charging | ✅ | ✅ | measured | SM5714 TCPM + SM5440 2:1. **25.2–25.5 W** sustained for five minutes with the EP-T4510, die at 49.5 °C and pack at 36.4 °C. The ceiling was the current requested in the PPS contract, fixed at 3000 mA; swept on hardware, the optimum is 3400 (above that `ibus` rises and the power does not, only the die). Adjustable in `/sys/module/sm5440_direct/parameters/pps_op_curr_ma` |
-| Deep suspend | ✅ | ⚠️ | measured | A 2026-09-09 cycle failed UFS PHY calibration on resume and forced root read-only ([diagnosis](resume-recovery.md)). Folio tests on 2026-09-23 through 2026-09-27 on the installed `7.2.0-rc3-dirty #2` ended with a black screen and an unclean reboot; `s2idle` also failed. Reserved-RAM traces place the failing path at `0000:01:00.0` PCIe Wi-Fi → ath12k → `mhi_sync_power_up()`. A one-shot Wi-Fi isolation let the first attempt resume, then a separate second attempt failed after it was consumed. Package 2.65 isolates the endpoint on every sleep; the owner confirmed three consecutive successful cover/charger/Power repetitions, with three kernel suspend exits and Wi-Fi rebinds in the journal. Longer-term reliability and the underlying MHI/reset mechanism remain open ([log](porting-log.md)) |
-| Cover switch | ✅ | ✅ | confirmed | Closing the cover blanks the screen and opening it wakes the tablet. It is **not** a Hall sensor: the Wacom digitizer reports the cover in a `0x0d` notification packet, bit 7 of `0x0a`, and the driver publishes `SW_MACHINE_COVER` and `SW_LID` from it. logind gets a 5 s `HoldoffTimeoutSec` so the lock screen does not swallow the first event after a resume |
-| Accelerometer and auto-rotation | ✅ | ✅ | confirmed | SSC exposed to GNOME. `iio-sensor-proxy` no longer spins: libssc's synchronous wait blocks in `poll()` instead of iterating the context without blocking. 1 tick per 2 s against 199, and 48.9 °C against 94.7. The owner confirmed by rotating the tablet that rotation still works after the change |
-| LSM6DSO gyroscope | ✅ | ✅ | measured | The same SSC channel. The LSM6DSO hangs off **SPI** (`bus_type=3`, `bus_instance=1`) |
-| AK0991x compass | ✅ | ✅ | measured | **On the SSC's I²C, and working**: `bus_instance=2`, 0x0c, `dri_irq_num=89`, real rail `/pmic/client/sensor_vddio`. `monitor-sensor` gives a live heading (127–134°) once claimed. A trap when checking it: the interface is on the `/net/hadess/SensorProxy/Compass` object, not on `/net/hadess/SensorProxy`, and claiming sensors over SSH needs a temporary polkit rule because the session is not "active" |
-| CPU frequency scaling | ✅ | ✅ | measured | It had never probed: `qcom-cpufreq-hw` needs its interconnect paths, and `INTERCONNECT_QCOM_OSM_L3` was a module in a port that installs no module tree, so all eight cores ran at a fixed clock with no governor. Built in, `schedutil` takes over |
-| USB gadget / RNDIS | ✅ | ⏳ | inherited | |
-| USB host, HID and storage | ✅ | ✅ | confirmed | With and without external power |
-| USB-C DisplayPort | ✅ | ✅ | confirmed | Video output and GNOME Settings reconfiguration work with the tested HDMI monitor. Physically confirmed at 1080p and 1440p, 60/49.964 Hz, rotated and repositioned left, with confirmation on the tablet and normal touch/brightness. The final capture recorded six Apply calls, three persistent applications, zero userspace HOTPLUG uevents and zero atomic/page-flip/link/SMMU errors |
-| RTL8153 Ethernet | 🟡 | ⏳ | inherited | Enumerates and loads firmware; real link and traffic still missing |
-| UAS | ❓ | ❓ | assumed | Never tested: no drive with a UAS interface was available |
-| STK31610 ambient light | ❌ | ✅ | confirmed | One UI uses the SSC `auto_brightness` datatype. Selecting it in libssc produces live lux using the original firmware; GNOME dimming and brightening were verified with room lighting. The physical `ambient_light` endpoint was the wrong standalone stream ([evidence](light-sensor-reference.md)) |
-| Proximity | — | — | — | The X910's stock SSC firmware does not instantiate the sensor |
-| S Pen: writing (Wacom I²C 0x56) | ❌ | ✅ | confirmed | Our own driver: hover with distance, pressure 0–4095, tilt ±63 and the side button. Automatic attach, ~440 Hz and correct rotation in all four orientations. Leaving range is also synthesised from silence (a 250 ms timer): without it the controller went quiet when the pen was moved away and `BTN_TOOL_PEN` stayed at 1 until reboot |
-| S Pen: docking and orientation | ❌ | ✅ | confirmed | The driver claims TLMM GPIO137 (`PDCT`), publishes `SW_PEN_INSERTED` and sysfs attributes. The owner confirmed removal/reinsertion and both orientations. The Wacom IRQ stays live to refresh the direction even when coordinates are filtered with the pen docked |
-| S Pen: battery and charging | ❌ | ✅ | measured | On docking, the kernel automatically sends enable/start/keep-on. The dock delivers a discrete state and the Samsung GATT delivers a real percentage: 100 %, 90 % and 80 % were measured across different connection/charge cycles |
-| S Pen: BLE pairing | ❌ | ✅ | confirmed | The Wacom command 0xea opens the advertisement on docking. The service accepted the pen-initiated authorisation and confirmed `Bonded`, `Paired`, `Trusted` with no interaction. Docked it always uses Mode `0x10`. Tab Companion validates real GATT, discards cached percentages and replaces an unusable bond. Companion 1.4.6 repairs a disconnected stale bond after remote features were off at least 15 seconds, including when the pen is docked later; one earlier live repeat reported GATT readiness by the 19-second observation. Pairing allows one bounded retry, then asks for a physical reinsert. The app distinguishes an active pairing window from an expired one and reports connected/ready only after live GATT validation. After the owner's reinsert, BlueZ showed paired and connected and the gesture service became ready; the exact reboot sequence has not yet been repeated on 1.4.6 |
-| S Pen: gestures and pointer | ❌ | ✅ | confirmed | The BLE single/double/long gestures and the six movements were confirmed before 1.4.2. The pointer enables the raw sensor at ~24 Hz, discards the lengthwise X roll and projects gyro Y/Z with gravity to compensate for the pen's roll. After the visual test both axes were inverted and X uses a 1.6× gain. In Pointer mode, `BTN_STYLUS` produces a held `BTN_LEFT` for click and drag, with a safety release. One capture produced 621 `REL_X/REL_Y` events. With 1.4.2 installed, the owner confirmed no side-button gesture while the Wacom cursor was visible, that the mapped gesture still worked out of range, and that pointer click still worked near the screen. BLE movement during hover and persistence through a reboot remain untested |
-| Touch: an area that only answers the pen | — | ❌ | **open** | Intermittent. A region stops accepting new finger touches; a drag started outside does cross it. The S Pen's stuck proximity flag was ruled out as a sufficient explanation: with the flag pinned and verified, there was no dead zone. Undiagnosed; `work/catch-dead-zone.sh` decides whether the touches reach the kernel |
-| EF-DX920 pogo keyboard (STM32 I²C 0x2a) | ❌ | ✅ | confirmed | Requires V37 on the MCU. Measured: Galaxy AI 760, DeX 701, Finder 710, Settings 709, and Fn+F1–F11: 757, 758, 759, 705, 254, 172, 224, 225, 113, 114 and 115. Fn+F12 produces no raw event. Tab Companion keeps Fn+F6–F11's home/brightness/volume by default and can restore every value. The owner confirmed the Caps Lock light now persists after an isolated press and while typing immediately, with no lost letters; validation is specific to EF-DX920 ([details](../packaging/ubuntu-gts9u-device/usr/share/doc/ubuntu-gts9u-device/pogo-keyboard.md)) |
-| Other EF-DX900/910/915/925 covers | ❌ | 🟡 | measured | The X910's official DTS declares all five models. The driver already tells the identifiers and VERSION apart, and the app publishes name/model and adapts the AI row. Only the DX920 is available: enumeration, special keys and touchpads of the other four still await real hardware. An EF-DX925 owner reports a dark backlight and no Fn+F12 ([#8](https://github.com/agcarbajo/ubuntu-galaxy-tab-s9-ultra/issues/8)): Samsung's X910 DT raises the MAX77816 to 5.14 V (`stm32,booster_power_models = <0xf9 0xd3>`) for the DX915/DX925 and this driver never did; the raise is now in the source, unvalidated |
-| Fingerprint: EL721/UDFPS infrastructure | ❌ | ✅ | measured | Automatic secure startup after Ubuntu boot, authenticated encrypted template storage, touch-triggered illumination and sensor-aligned rotation handling are validated. The paired fprintd/PAM packages pass APT dependency checks and are included together in future builds. The secure DMA owner is boot-only and must not be restarted in place. Details in [fingerprint-reader.md](fingerprint-reader.md). **Development unit only (2026-10-17):** the published 1.3.0 image has no Android secure runtime under `/var/lib/ubuntu-gts9u` and its packaged `calib.dat` is this unit's calibration, so two other owners report no reader ([#8](https://github.com/agcarbajo/ubuntu-galaxy-tab-s9-ultra/issues/8), [#9](https://github.com/agcarbajo/ubuntu-galaxy-tab-s9-ultra/issues/9)). Device 2.85 adds `ubuntu-gts9u-fingerprint-provision`, which reads the TAs from `apnhlos`, the calibration from EFS and the daemons from `super`; not yet validated on any unit |
-| Fingerprint: enrolment, verification and GDM | ❌ | ✅ | confirmed | The owner confirmed enrolment/deletion/re-enrolment through Ubuntu Settings and Tab Companion, correct acceptance and rejection, identification with a single held touch, GDM login and screen unlock. Both saved fingers work after reboot/resume; rotation, password fallback and portrait keyboard overlap handling were validated. Functional enrolment/matching accepted on 2026-09-03, but optical presentation has an open visual regression: the owner still sees pre/post-capture darkening with Device 2.60 / overlay 18 and libfprint gts9u49, although the interval may be slightly shorter. This timing candidate is not accepted as a visual fix |
-| Haptics | ❌ | ✅ | confirmed | The stock DTS identifies a `dc_vibrator` COINDC on TLMM GPIO18 and mainline publishes it as `gpio-vibrator`/`FF_RUMBLE`. The owner confirmed the motor and the on-screen keyboard; Tab Companion offers 24/42/66 ms pulses. Notifications vibrate optionally, and a real test measured GPIO554 active for 64.5 ms |
-| Flash / torch | ❌ | ✅ | observed | PM8550 SID 1, channels 0+1 grouped by `leds-qcom-flash`; real illumination observed in strobe and torch modes. The **Flashlight** quick-settings tile is installed, active and physically tested, with a brightness submenu and state shared with the shortcut actions |
-| Cameras | ❌ | 🟡 | observed | All four sensors take pictures and go through `libcamera` simple plus the software ISP, appearing as exactly four normal, named V4L2 cameras. GNOME Camera, Chrome WebRTC and OBS opened and switched between all four with changing video, including after a cold boot; the main rear focuses with its DW9808. Switching between sensors is closed. Factory calibration and automatic photographic flash remain open |
-| Modem | — | — | — | Not applicable to the Wi-Fi model |
+## Procrastination list
 
-### Cameras and flash: the exact scope of the validation
-
-Enumeration was not taken as proof. Each physical link was configured
-separately towards `msm_csid0` → `msm_vfe0_rdi0` → `/dev/video0` and a full
-frame was saved. The observed relationship is:
-
-| Lens | Sensor / subdevice | CSIPHY | Captured format |
-|---|---|---|---|
-| main rear | HI1337 `1-0021`, `/dev/v4l-subdev32` | `msm_csiphy1` | 4128×3096 RAW10, 16,000,128 bytes |
-| wide rear | HI847 `0-0021`, `/dev/v4l-subdev34` | `msm_csiphy2` | 3264×2448 RAW10, 9,987,840 bytes |
-| main front | HI1337 `3-0020`, `/dev/v4l-subdev31` | `msm_csiphy4` | 3408×2556 RAW10, 10,919,232 bytes |
-| wide front | HI1337 `9-0021`, `/dev/v4l-subdev30` | `msm_csiphy5` | 4000×3000 RAW10, 15,024,000 bytes |
-
-`/dev/video0` is the common capture node: on its own it identifies no lens; the
-sensor is chosen by changing the media graph's links and formats. On top of
-that layer, `libcamera` 0.7.2 is packaged with the `simple` pipeline, the
-software ISP and HI1337/HI847 gain helpers. The tuning applies a RAW10
-pedestal, AE, grey-world AWB and a conservative colour matrix. After 150
-convergence frames, all four RGB outputs showed usable exposure and whites and
-greys free of the magenta cast of the initial conversion:
-
-- [wide front](../work/resultado-frontal-angular.jpg);
-- [main front](../work/resultado-frontal-principal.jpg);
-- [main rear](../work/resultado-trasera-principal.jpg);
-- [wide rear](../work/resultado-trasera-angular.jpg).
-
-The ISP's scaling now preserves the sensor's full rectangle: it uses a centred
-*contain* fit with black padding when the requested ratio does not match,
-instead of cropping the sides to fill the output. The base V4L2 interface is
-1280×960 (4:3); a client wanting 16:9 can apply its own crop-and-scale
-afterwards. The main rear still has a naturally narrower optical field than the
-ultra-wides.
-
-The main rear links the DW9808 actuator `2-000c` as the HI1337's lens. The
-driver exposes `focus_absolute` 0–1023, and the software IPA does a coarse
-contrast sweep and then a fine one before holding the best position. Under
-continuous light, the text on a banknote was legible in both GNOME Camera and
-OBS.
-
-`/dev/udmabuf` is handed to `video` through udev. PipeWire keeps the four
-libcamera sources and four `v4l2-relayd` processes connect them on demand to
-`/dev/video20`–`23`, created by a patched, signed `v4l2loopback` built against
-the exact kernel. The cameras are named `GTS9U-Front-Ultra-Wide`,
-`GTS9U-Front-Main`, `GTS9U-Rear-Main` and `GTS9U-Rear-Ultra-Wide`; they need no
-scenes and no per-user configuration.
-
-The four sensors share CAMSS/ISP, so the relays serialise their inputs. If an
-application opens the new camera before closing the previous one, the new relay
-asks to pre-empt the current owner and waits for libcamera to have released
-CAMSS. The media links are reset before each configuration, and
-`v4l2loopback`'s output queue survives the consumer's negotiation. The lock's
-owner is rewritten from offset zero: without that detail the file accumulated
-NUL gaps and the next relay could not discover whom to signal, leaving a black
-or frozen image.
-
-The relays used to cost 2.4 cores at idle, with the four GStreamer pipelines
-running a full-resolution conversion whether or not anyone was watching. Their
-caps are now 640×480 and the splash is converted once and frozen: 32 % → 2.5 %
-CPU, and about 58 °C → 40 °C, with the four cameras still available.
-
-Chrome enumerated only those four cameras and opened each at 1280×720 through
-WebRTC. Three consecutive rounds required more than a second of media time and
-changing pixels between samples two seconds apart; all twelve openings passed.
-After another cold boot the first consumer repeated 4/4 with 2.030–2.034 s and
-98.76–100 % changing pixels in the available scene. The standard V4L2 selector
-of a completely empty OBS profile showed the same four and captured each of
-`/dev/video20`–`23`. Two captures three seconds apart per camera changed
-between 20.04 % and 31.12 % of the preview's pixels, so they were not cached
-images. The packaged plugin hides only the internal `Qualcomm Camera Subsystem`
-RAW endpoints and fixes the case where the `by-id`/`by-path` directories do not
-exist, which used to end in `SIGSEGV`.
-
-Discord in Chrome also enumerates the four correct V4L2 identifiers. Its
-preview selector, as observed, internally keeps the default `/dev/video20`
-stream even when the label changes to a rear one; that same Chrome immediately
-opens those rear cameras by their exact `deviceId` in WebRTC. This is recorded
-as behaviour of that Discord interface, not as an alias or a camera missing
-from the system; no userscript or per-profile configuration is installed to
-paper over it.
-
-Real boots end with four nodes, four relays and the four PipeWire sources
-usable before a graphical login. The owner's account keeps its systemd manager
-through lingering; its name and UID are resolved on every boot and written into
-a drop-in under `/run`, never into the packaged unit. The service watches
-PipeWire's real PID: if it changes, it destroys and recreates the whole set of
-relays rather than leaving active V4L2 nodes that only deliver black.
-
-The post-reboot captures showed balanced channels on both front cameras and a
-moderate green cast on neutral surfaces lit by the rear flash. The rear scene
-was dominated by red and brown objects, so grey-world AWB can skew; no global
-matrix was applied, as it would have degraded other lighting. Factory
-calibration stays open until a neutral and colour chart is measured under
-several controlled illuminations.
-
-The flash was verified on both of its hardware routes. The strobe was armed
-through the V4L2 flash class and fired during one capture; the torch kept both
-channels on during another. Both images show reflections and lighting absent
-from the capture without light.
-
-For daily use, GNOME loads the `flashlight@ubuntu-gts9u` system extension and
-shows **Flashlight** in quick settings (`Super+S`). The tile uses continuous
-light at a conservative 128/255, reflects the LED's real state and switches it
-off when disabled. `gts9u-flashlight on|off|toggle|status` is also available
-and needs no `sudo`. Udev grants the `video` group write access to `brightness`
-only: strobe, timeout and faults remain `root` controls. A suspend hook forces
-level zero so the LED cannot be left on inside a cover.
-
-After a reboot caused by a stuck media session, 120 frames of RAW video, 60
-encoded/decoded VP9 frames and 30 frames from each of the four PipeWire sources
-were repeated. Later validations with GNOME Camera and OBS confirmed
-orientation on all four: the monitor upright on the front cameras and the
-banknote upright on both rear ones. The main rear additionally showed
-close-range detail once autofocus converged.
-
-## Ubuntu's risks: how they turned out
-
-The five risks anticipated before the first boot, with what actually happened.
-
-1. **UCM — resolved.** The X910's own profile coexists with Ubuntu's
-   `alsa-ucm-conf` without conflict; it installs into `conf.d/sm8550/` and
-   `Qualcomm/sm8550/GTS9U/` and takes priority.
-2. **PipeWire against PulseAudio — resolved in PipeWire's favour.** PulseAudio
-   was not needed: native PipeWire exposes the four CS35L45s and the DMICs. The
-   boot orders the panel recovery before the ADSP and refreshes WirePlumber
-   when `controlC0` appears; two consecutive reboots left `HiFi`, speaker and
-   microphone active, with 351,781 and 351,547 non-zero samples.
-3. **`initramfs-tools` — resolved, with work.** It meets the three hard
-   requirements, but only after forcing `COMPRESS=lz4`, correcting `MODULES`
-   and pruning udev's database to fit in `init_boot`.
-4. **AppArmor — never showed up.** The panel recovery and ADSP start services
-   write to `/sys/power` and to `remoteproc` with no profile blocking them.
-   AppArmor has not been touched.
-5. **Sensors — confirmed as the anticipated gap, and resolved.** `pd-mapper`
-   does exist in Ubuntu (`protection-domain-mapper`), but `libssc` and
-   `hexagonrpcd` do not. Packaging them was necessary but not sufficient: three
-   more fixes were needed, all in the repository and none specific to Ubuntu.
-   See "Auto-rotation: the four obstacles" in the porting log.
-
-### Measured support: the EF-DX920 keyboard cover
-
-v0.9 reproduces Samsung's state machine: QUPv3 SE15, VDDO, SE4's MAX77816, both
-IRQs and entering/leaving the ROM bootloader. The STM32 moved from the old
-application `00 34 00 34` to the X910's official image `00 37 00 37`; its
-52,132 bytes were read back and compared before starting it. Without the extra
-reset after VDDO — which the stock does not do — the controller announces model
-`0xd6` and Linux registers `Book Cover Keyboard Slim (EF-DX920)`. The device
-only exists while the real model is present, so GNOME does not lose
-auto-rotation to a phantom keyboard. The stock application phase also answers
-with version, mode, CRC and the expected absence of a touchpad. The right
-sequence — read VERSION inside the IRQ and defer the rest by 10 ms — unblocked
-the keystrokes: `evtest` measured real presses and releases.
-
-That first success at 400 kHz did not survive the next reboot: under typing,
-dozens of GPIO62s appeared, along with NACK `-6`, timeouts and `event3` being
-recreated. Forcing SE15's runtime PM to `on` did not change the pattern, so
-autosuspend was ruled out. The timing difference showed transactions and
-retries of ~230–250 ms on the bad boot. Reducing only SE15's
-`clock-frequency` to 100 kHz removed the idle storm across three consecutive
-boots and after a driver rebind, but did not survive sustained typing: the
-owner saw stuck keys again and the journal accumulated `-110`, NACKs, resets
-and GPIO62 pulses. The frequency stands as an idle improvement, not as the root
-cause.
-
-Moving GPIO75's logical read from the thread into the hard IRQ did produce a
-significant stable window: 2,046 transitions over more than eight hours,
-`keys_down=0` and correct physical reconnection. A first reboot took another 61
-transitions. The reboot after that, however, brought stuck keys back and
-stopped input with the same `boot`, `vendor_boot` and DT frequency. That test
-therefore proves no definitive root cause: what changes is the STM32/keyboard's
-cold state or the transport's timing phase, not the images.
-
-The later investigation changed the conclusion. A complete, strictly read-only
-dump of the STM32's 64 KiB gave SHA-256
-`8937281d2efa08400390f9a2b02e40ca914b634e646d6dd544980c38464533ef`, contains
-`00 34 00 34` at `0x200`, and contains no copy of V37. It is a coherent ARM
-image and its strings explicitly identify `TabS9(STM32G0) Series -> V34`; V34 is
-therefore neither a marginal read nor evidence of corruption.
-
-From that it was inferred that One UI used V34 and that the gap was in our cold
-initialisation. **That was a leap**: the image being valid says nothing about
-who put it there. The project's only blob — the X910's official one, the same
-pmOS packages — is V37, and it is what session 8 programmed to get the first
-real keystrokes. The MCU had gone back to V34 on its own.
-
-Reprogramming it to V37 with the driver's own updater restored the keyboard
-instantly and survived a cold boot: `0xd6` at 4.5 s, application initialisation
-at 7.6 s, real typing by the owner and correct physical reconnection of the
-cover. **What** returned the MCU to V34 has still not been measured; the most
-likely candidate is Samsung's `stm32_pogo_v3.ko` under One UI or Ubuntu Touch,
-so booting those systems may degrade it again. Recovery is one command:
-
-```
-sudo env GTS9U_ALLOW_POGO_FLASH=YES \
-  /usr/libexec/ubuntu-gts9u-pogo-firmware-update
-```
-
-The ROM command `GO 0x08000000` was also tried without writing flash, first
-alone and then with VDDO/MAX77816 active and 100 ms of settling. The bootloader
-accepted both jumps, but the application still did not raise DATA or announce
-`0xd6`; GPIO62 kept pulsing every ~2.126 s. That was the V34 application, which
-the mainline driver does not know how to talk to. The final source went back
-exactly to the driver of the last known good state (`504ff29`). Automatic
-writes to the accessory remain blocked: they require the explicit
-`GTS9U_ALLOW_POGO_FLASH=YES` guard and the service stays masked, so no MCU
-programming happens during boot.
-
-## Inherited invariants that cannot be broken
-
-- Critical providers **built in**; only ath12k/ath12k_wifi7 as isolated signed
-  modules, and always from the same build as `boot`.
-- Changing the DTS means rewriting `vendor_boot`.
-- Do not re-enable `lpass_ag_noc`: it caused hangs, and audio works without it.
-- Keep the DisplayPort HPD deferred until after the panel's cold-boot recovery.
-- Wi-Fi with the official firmware and the QRD BDF **with** its ELF wrapper.
-  Samsung's HMT.2.0 BDF crashes the HMT.1.1 amss and must be neither mixed nor
-  stripped of its ELF.
-- Do not add improvised MMIO/ioremap reads to diagnose probes.
-- Never write the PIT, EFS, persist, modem/modemst or the calibration
-  partitions.
-
-### 2026-10-01: audio startup and camera list acceptance
-
-Device 2.83 includes the outcome-checked audio startup recovery introduced in
-2.81. Two real test reboots automatically exposed UCM HiFi and the board speaker
-sink; the owner confirmed speaker playback and camera capture without recovery
-commands. The camera list initially also exposed four compatibility loopbacks as
-(V4L2) PipeWire inputs. The final configuration filters only the board's named
-virtual relays from PipeWire, leaving the native four sources and direct V4L2
-endpoints available. A direct relay delivered five frames, the actual Lua rules
-passed native/relay/other-loopback/USB-path scope checks, and the owner confirmed
-that the duplicate entries disappeared while the usual cameras still work.
-The kernel and fingerprint modules were retained unchanged. These checks cover
-startup recovery and enumeration, not any new speaker DSP calibration or external
-USB-camera hardware test. Full evidence: [audio startup](audio-startup.md).
+- Cameras **B, autofocus**: stop the continuous AF's periodic probes once
+  it has locked, and refocus only on scene changes. Needs a rebuild of the
+  patched libcamera soft IPA.
+- Cameras **C, image tuning**: S9+ colour tuning (blue cast, faded colour)
+  in the soft-ISP tuning files, adjusted over a few rounds of the owner's
+  photos. Noise and lens distortion are largely beyond what the soft ISP
+  can do.
+- Wi-Fi: latency with power save on both ends (wifi.md, Open items).
+- Apple Magic Keyboard over USB.
+- USB devices reconnecting a few times on plug-in.
+- Short charging-icon blinks on the 15 W adapter.
+- `regulatory.db` (`wireless-regdb`) in the image itself. The owner
+  installed it with apt.
+- Double-tap to wake (FTS1BA90A low-power gesture mode).
+- Media playback with the screen off.

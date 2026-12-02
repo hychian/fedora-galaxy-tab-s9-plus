@@ -44,7 +44,7 @@ Ubuntu 26.04 LTS arm64 for the Samsung Galaxy Tab S9 Plus Wi-Fi
 ✅ working on the physical tablet · 🟡 experimental or partially validated ·
 ❌ unavailable · ❓ not tested 
 
-A more detailed view of all the progress is available at:  [hardware-status.md](docs/gts9p/hardware-status.md).
+A more detailed view of all the progress is available at:  [hardware-status.md](docs/hardware-status.md).
 
 ## Galaxy Companion
 > Image pending
@@ -166,7 +166,7 @@ d=$(mktemp -d) && curl -fL https://raw.githubusercontent.com/agcarbajo/ubuntu-ga
 
 **Do not flash the TWRP installer to upgrade while preserving data.** It is for
 clean installations and replaces Ubuntu's filesystem. See
-[system updates](docs/system-updates.md) for details and troubleshooting.
+[system updates](docs/reference/system-updates.md) for details and troubleshooting.
 
 ### If Ubuntu no longer boots after an update
 
@@ -193,7 +193,7 @@ mount -o ro,noload /dev/block/by-name/linuxroot /u
   `.gts9u-root/previous-system-removed` exists.
 
 Keep the original installation, slot directory and backups intact while
-recovering. See [migration recovery](docs/recovery-26.04-bootloop-20261018.md)
+recovering. See [migration recovery](docs/reference/recovery-26.04-bootloop-20261018.md)
 for the boot layout and diagnosis. Do not use the clean installer unless you
 intend to erase Ubuntu. If packages need repair, run `sudo dpkg --configure -a`
 and `sudo apt-get check` only after booting the correct Ubuntu installation.
@@ -211,16 +211,16 @@ and `sudo apt-get check` only after booting the correct Ubuntu installation.
 
 | Document                                                  | Contents                                                                                                         |
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| [Boot strategy](docs/boot-strategy.md)                    | Requirements, partitions, the boot chain and recovery                                                            |
-| [Dual boot](docs/dual-boot.md)                            | How switching systems works, and what it never touches                                                           |
-| [Hardware status](docs/gts9p/hardware-status.md)          | Evidence, limitations and pending hardware tests                                                                 |
-| [Galaxy Companion](docs/gts9p/galaxy-companion.md)        | The settings application, now in its own repository and pinned here as the `external/galaxy-companion` submodule |
-| [System updates](docs/system-updates.md)                  | GitHub and local ZIP updates, current-build repair and the updater for older installations                       |
-| [Ubuntu userspace](docs/ubuntu-userspace.md)              | Root filesystem and desktop integration                                                                          |
-| [Boot and runtime performance](docs/performance-2.1.0.md) | What the boot spends its time on, measured, and what is being done about it                                      |
-| [Fingerprint reader](docs/fingerprint-reader.md)          | Working EL721/UDFPS integration, validation evidence and maintenance constraints                                 |
-| [Development notes](docs/gts9p/development-notes.md)      | Durable technical conclusions and rejected approaches                                                            |
-| [Porting log](docs/gts9p/porting-log.md)                  | Chronological engineering history                                                                                |
+| [Boot strategy](docs/reference/boot-strategy.md)                    | Requirements, partitions, the boot chain and recovery                                                            |
+| [Dual boot](docs/reference/dual-boot.md)                            | How switching systems works, and what it never touches                                                           |
+| [Hardware status](docs/hardware-status.md)          | Evidence, limitations and pending hardware tests                                                                 |
+| [Galaxy Companion](docs/galaxy-companion.md)        | The settings application, now in its own repository and pinned here as the `external/galaxy-companion` submodule |
+| [System updates](docs/reference/system-updates.md)                  | GitHub and local ZIP updates, current-build repair and the updater for older installations                       |
+| [Ubuntu userspace](docs/reference/ubuntu-userspace.md)              | Root filesystem and desktop integration                                                                          |
+| [Boot and runtime performance](docs/reference/performance-2.1.0.md) | What the boot spends its time on, measured, and what is being done about it                                      |
+| [Fingerprint reader](docs/reference/fingerprint-reader.md)          | Working EL721/UDFPS integration, validation evidence and maintenance constraints                                 |
+| [Development notes](docs/development-notes.md)      | Durable technical conclusions and rejected approaches                                                            |
+| [Porting log](docs/porting-log.md)                  | Chronological engineering history                                                                                |
 
 ## Repository layout
 

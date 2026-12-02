@@ -6,7 +6,7 @@ Tab Companion, this port's native GNOME settings application, became
 application serve the Galaxy Tab S9 Ultra, the Galaxy S9+ and devices without
 a profile; the S Pen, keyboard cover, haptics, fingerprint, dual boot, status
 LED, charge limit and system update pages are documented there
-(`docs/galaxy-companion.md`, `docs/device-profiles.md`, `docs/dual-boot.md`).
+(`docs/galaxy-companion.md`, `docs/device-profiles.md`, `docs/reference/dual-boot.md`).
 
 In this port:
 

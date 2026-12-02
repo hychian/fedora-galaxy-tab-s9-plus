@@ -30,7 +30,7 @@ comparison.
 
 The board-id the ABL compares against depends on the board revision of each
 unit. The mainline DTS has to name the S9+ revision. The owner's tablet will
-report it in `/proc/device-tree/model` (see `docs/gts9p/device-info.md`).
+report it in `/proc/device-tree/model` (see `docs/device-info.md`).
 
 ## Component by component
 

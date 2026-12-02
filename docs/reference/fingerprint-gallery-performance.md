@@ -65,7 +65,7 @@ the app's "Which finger is this?" action, not login or screen unlock.
 Newer [fprintd API documentation](https://fprint.freedesktop.org/fprintd-dev/Device.html)
 includes `VerifyFingerMatched`. At the user's subsequent request for one-touch
 testing, Companion 1.2.1 now uses `VerifyStart("any")` with an additive
-[matched-name implementation](../packaging/fprintd/README.md) for Noble's daemon.
+[matched-name implementation](../../packaging/fprintd/README.md) for Noble's daemon.
 This removes the UI-specific stop/start and lift-between-names overhead,
 **not** the driver's independent gallery-import cost described above. The
 driver, firmware, PAM and secure owner remain unchanged.

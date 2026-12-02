@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """bdf-bisect.py — find the smallest set of DONOR BDF regions (or bytes) that,
 spliced into BASE, makes the 5 GHz scan stronger than a threshold. This found
-the S9+ 5 GHz front-end field (docs/gts9p/wifi.md).
+the S9+ 5 GHz front-end field (docs/wifi.md).
 
   bdf-bisect.py --host tab --base ref.elf --donor bdwlang.elf \
       --fwsrc /home/USER/wlt/nfa765 [--bytes 0xcc67,0xcc6e,...] [--from-region 141]

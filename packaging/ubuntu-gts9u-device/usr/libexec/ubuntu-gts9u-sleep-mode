@@ -39,7 +39,7 @@
 # The Galaxy Tab S9+ (samsung,gts9pwifi) is different: it always uses light
 # sleep.  There the SoC reaches CX collapse in s2idle, so deep sleep saves no
 # battery, and deep sleep failed to wake on the 4th try of a stress test
-# (docs/gts9p/sleep.md).  Deep sleep is used only when allow-deep-sleep
+# (docs/sleep.md).  Deep sleep is used only when allow-deep-sleep
 # exists, which Galaxy Companion's Developer settings create for debugging:
 #
 #   sudo touch /var/lib/ubuntu-gts9u/allow-deep-sleep   # S9+: deep sleep

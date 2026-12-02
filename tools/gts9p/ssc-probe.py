@@ -19,7 +19,7 @@ OPTS for stream:
     --all-suids         stream every SUID of the type, not only the first
 
 Message layouts are from libssc (ssc-common.proto) and the X910's One UI
-traces (docs/light-sensor-reference.md).
+traces (docs/reference/light-sensor-reference.md).
 """
 import argparse
 import os

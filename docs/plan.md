@@ -8,7 +8,7 @@ while a test is pending.
 
 - **One tree, two boards.** Common SM8550/Samsung parts move into a shared
   include. `sm8550-samsung-gts9uwifi.dts` keeps producing the same DTB for the
-  Ultra (ABL is sensitive to DTB layout, see `docs/development-notes.md`).
+  Ultra (ABL is sensitive to DTB layout, see `docs/reference/development-notes.md`).
   The S9+ gets `sm8550-samsung-gts9pwifi.dts`.
 - **The device is a build parameter**, not a rename. Scripts take
   `DEVICE=gts9uwifi|gts9pwifi` and default to the Ultra.

@@ -132,7 +132,7 @@ bdf.py board2 "<board name>" gts9p.elf board-2.bin
 ## 4. Samsung's HSP.2.0 under ath11k (not shipped)
 
 Kept for reference; nothing here is needed for the fix. The test patch is
-`docs/gts9p/wip/ath11k-hsp20-experiments.patch`, against
+`docs/wip/ath11k-hsp20-experiments.patch`, against
 `drivers/net/wireless/ath/ath11k` of the pinned v7.2.9 tree.
 - **Trigger:** with NetworkManager stopped and the interface down, there is
   no crash. `ip link set up` alone crashes it about 11 s later.

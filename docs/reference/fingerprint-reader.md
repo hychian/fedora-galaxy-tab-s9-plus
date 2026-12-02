@@ -131,7 +131,7 @@ Physically confirmed on the tablet:
   both saved fingerprints after reboot and suspend/resume.
 
 Tab Companion 1.2.2 includes the [fingerprint settings page](tab-companion.md#fingerprint-settings-121).
-The matched [fprintd/PAM package pair](../packaging/fprintd/README.md) also passes
+The matched [fprintd/PAM package pair](../../packaging/fprintd/README.md) also passes
 APT dependency checks; future image builds include and validate both packages.
 This status describes the current implementation, not a newly published
 installation ZIP or a security certification. Only two physical fingers have
@@ -2103,7 +2103,7 @@ The reusable listener dispatcher is included in `gts9u40` but remains behind
 automatically. The bridge lacks subsystem-reset reporting, and diagnostic waits
 are capped at five seconds. These limitations are explicit, not silently treated
 as successful hardware events. See
-[`kernel/modules/spss-irq/README.md`](../kernel/modules/spss-irq/README.md).
+[`kernel/modules/spss-irq/README.md`](../../kernel/modules/spss-irq/README.md).
 
 Twenty-five synthetic SPL tests cover callback shapes, output-buffer lifetime,
 raw replies, malformed requests, unknown commands, and timeout forwarding. They

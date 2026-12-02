@@ -63,7 +63,7 @@ lists the UFS inline crypto engine's core clock with the UFS controller's
 clocks and gives each UFS OPP a rate for it, because the bootloader leaves
 that clock at 19.2 MHz and the engine then caps every UFS transfer near
 300 MB/s. The measurement behind it, and why the top rate is 201.5 MHz and
-not Samsung's 403 MHz, is in `docs/performance-2.1.0.md`.
+not Samsung's 403 MHz, is in `docs/reference/performance-2.1.0.md`.
 `scripts/stage-performance-overlay.sh` embeds both in a small built-in board
 helper. Its `core_initcall` applies them to Linux's live tree as two separate
 transactions, after OF initialization and before cpufreq, DRM and the UFS

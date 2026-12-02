@@ -9,7 +9,7 @@ can never silently produce a half-converted S9+ installer.
 
 Output: configs/twrp/gts9p/{ubuntu-update-binary,repartition-update-binary}
 
-Board facts behind the substitutions (docs/gts9p/porting-log.md):
+Board facts behind the substitutions (docs/porting-log.md):
   - TWRP gts9p reports ro.product.device=gts9p, ro.boot.em.model=SM-X810
     and ro.bootloader=X810...
   - The disk GUID is Samsung's fixed 98101B32-..., the same as on the X910.
@@ -36,7 +36,7 @@ IDENTITY = [
 
 # The X910 installer writes vbmeta whenever the recovery exposes it
 # read-write.  Android derives its userdata key from the verified-boot state,
-# so any vbmeta change wipes One UI's data (docs/dual-boot.md).  On the S9+
+# so any vbmeta change wipes One UI's data (docs/reference/dual-boot.md).  On the S9+
 # the disabled vbmeta is flashed once with Heimdall; from then on the
 # installer keeps whatever vbmeta is there as long as it has AVB flags 2.
 VBMETA_OLD = '''SKIP_VBMETA=0

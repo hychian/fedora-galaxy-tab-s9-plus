@@ -13,7 +13,7 @@
 #   default: 9 broken separator rows per frame, broken switches in most frames
 #   TU_DEBUG=sysmem: separators fixed, switches still broken
 #   TU_DEBUG=flushall: 0 broken rows and every switch intact
-# GSK_RENDERER=cairo is also clean, NGL is not. See docs/gts9p/porting-log.md.
+# GSK_RENDERER=cairo is also clean, NGL is not. See docs/porting-log.md.
 #
 # A systemd user environment generator, so the session manager, GNOME Shell
 # and everything it launches inherit it. An existing TU_DEBUG is kept.

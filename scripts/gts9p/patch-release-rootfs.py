@@ -6,7 +6,7 @@ Works without root: every change goes through `debugfs -w` on the image, and
 every changed file is read back and compared (content, owner, mode) before
 the script reports success.  `e2fsck -fn` must pass at the end.
 
-What changes, and why (docs/gts9p/porting-log.md):
+What changes, and why (docs/porting-log.md):
 
   - /usr/lib/modules/<release>: replaced by the modules of the kernel this
     bundle boots.  Same source and config as the release, but each build
