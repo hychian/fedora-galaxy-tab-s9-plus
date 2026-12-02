@@ -35,3 +35,10 @@ find "$dest" -type d -exec chmod 0755 {} +
 find "$dest" -type f -exec chmod 0644 {} +
 find "$dest/usr/libexec" "$dest/usr/lib/systemd/system-sleep" -type f -exec chmod 0755 {} +
 find "$dest/usr/bin" -type f -name 'gts9u-*' -exec chmod 0755 {} +
+# Files git does record as executable (e.g. the systemd user environment
+# generator) keep their bit.
+for src in "$repo/packaging/ubuntu-gts9u-device" "$repo/packaging/gts9p"; do
+	(cd "$src" && find . -type f -perm -u+x ! -path './DEBIAN/*') | while read -r f; do
+		[ ! -f "$dest/$f" ] || chmod 0755 "$dest/$f"
+	done
+done
