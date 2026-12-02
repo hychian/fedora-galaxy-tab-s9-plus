@@ -84,8 +84,11 @@ export default class Gts9uFingerprintOverlay extends Extension {
         this._uiPending = false;
         this._uiLastSent = null;
         this._feedbackUntil = 0;
-        this._keyboardEventGuard = new KeyboardEventGuard(Main.keyboard,
-            event => global.stage.get_event_actor(event));
+        // GNOME 46's KeyboardManager.maybeHandleEvent bug; GNOME 51 has no
+        // such method, and nothing to guard.
+        this._keyboardEventGuard = typeof Main.keyboard?.maybeHandleEvent === 'function'
+            ? new KeyboardEventGuard(Main.keyboard, event => global.stage.get_event_actor(event))
+            : null;
         this._enableAuthKeyboard();
         const lifetime = this._displayCancellable;
         getLoginManager().getCurrentSessionProxy().then(session => {
@@ -609,7 +612,9 @@ export default class Gts9uFingerprintOverlay extends Extension {
     }
 
     _enableAuthKeyboard() {
-        this._seat = Clutter.get_default_backend().get_default_seat();
+        // GNOME 51 dropped Clutter.get_default_backend(); the stage's context has it.
+        this._seat = (global.stage.context?.get_backend?.() ?? Clutter.get_default_backend())
+            .get_default_seat();
         this._keyboardsDirty = true;
         this._physicalKeyboard = null;
         this._keyboardsNextScan = 0;
