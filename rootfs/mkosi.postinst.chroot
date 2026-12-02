@@ -1,22 +1,24 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 #
-# Runs inside the Fedora image after the packages and the extra trees
-# (kernel modules, firmware, device files, Galaxy Companion) are in place.
+# Runs inside the Fedora image after the packages (the port's own among them:
+# gts9p-kernel, gts9p-device, pd-mapper) and the extra trees (firmware, Galaxy
+# Companion) are in place.
 set -euo pipefail
 
 kver=$(ls /usr/lib/modules)
 [ "$(echo "$kver" | wc -w)" = 1 ] || { echo "expected one kernel in /usr/lib/modules, got: $kver" >&2; exit 1; }
 
 # The installed system must keep refusing Fedora's kernel, bootloader and
-# firmware on every later dnf run, as the build did.
-grep -q '^excludepkgs=' /etc/dnf/dnf.conf ||
-	sed -n '/^excludepkgs=/p' /usr/lib/gts9p/dnf-excludes.conf >> /etc/dnf/dnf.conf
+# firmware on every later dnf run, as the build did (gts9p-device's drop-in).
+dnf5 --dump-main-config | grep -q '^excludepkgs = .*kernel-core' ||
+	{ echo "dnf does not exclude Fedora's kernel" >&2; exit 1; }
 
 # dnf skips names it cannot find; the port's own packages must all be here.
-rpm -q openssh-server busybox qrtr pd-mapper gdm gnome-shell bluez-deprecated python3-markdown-it-py >/dev/null
+rpm -q openssh-server busybox qrtr pd-mapper gts9p-kernel gts9p-device gdm gnome-shell bluez-deprecated python3-markdown-it-py >/dev/null
 
-depmod -a "$kver"
+# gts9p-kernel ships the modules with their depmod output, and its boot set.
+[ -f "/usr/lib/modules/$kver/modules.dep" ] && [ -f "/usr/lib/modules/$kver/android/SHA256SUMS" ]
 
 # Units are enabled by presets (/usr/lib/systemd/system-preset/80-gts9p.preset),
 # which mkosi applies after this script.  Check that each one exists here, so
