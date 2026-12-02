@@ -2529,3 +2529,47 @@ unchanged. Packaged as `gts9p-kernel-7.2.9-703.gitc2bc58a.k1dd84195`
 image now sets SELINUX=permissive; Fedora's selinux-autorelabel-mark flags
 non-SELinux boots, so the first boot with this kernel relabels and reboots
 once. Installing it needs the owner's approval (it rewrites boot).
+
+## 2026-12-02: SELinux permissive, owner's parity tests
+
+**SELinux.** With the owner's approval gts9p-kernel 703 was installed (boot
+written and read back, previous images in /var/lib/gts9p-kernel/previous).
+The running system still said `SELINUX=disabled` (installed from an image
+before that change), so it was set to permissive and `/.autorelabel`
+created. The relabel took 20 s and rebooted once; `getenforce` says
+Permissive. Denials so far are few: journald `sendto` from nsresourced,
+oomd and iio-sensor-proxy; NetworkManager reading
+`/run/NetworkManager/conf.d/90-ubuntu-gts9u-wifi-address.conf`
+(`var_run_t`); iio-sensor-proxy reading `/etc/passwd`. A policy module waits
+for denials from fingerprint, cameras and suspend. `var-lib-nfs-rpc_pipefs.mount`
+fails on every boot, also before this kernel.
+
+**Sensors after the relabel boot.** hexagonrpcd exited at once with
+`Could not find local interface sns_registry`: the DSP's registry load was
+failing again. `akmlib.magcal.volatile` (magnetometer calibration, rewritten
+by the DSP with fopen "w") was empty: the relabel reboot came while it was
+being rewritten. Restored from the firmware tree; after a reboot the sensors
+were back. `ubuntu-gts9u-sensor-registry` now keeps the last non-empty copy
+of each registry file in `/var/lib/gts9u-sensor-registry` and restores a
+file found empty (tested on a scratch tree; seeded on the tablet, 154 files).
+
+**Owner's tests.** Rotation follows the tablet; the light sensor follows the
+room; the Galaxy Companion extensions work; the cameras look as on Ubuntu.
+The GTK 4 squares were back: `60-gts9p-turnip-flushall` was installed 0644,
+because `stage-device-tree.sh` resets modes and only re-adds the bit for
+libexec, system-sleep and `gts9u-*`. It now keeps every execute bit git
+records; gts9p-device 706 has it 0755 and the session has
+`TU_DEBUG=flushall`. Owner to confirm.
+
+**Fingerprint enrolment fails.** The owner got one good read in 20. fprintd's
+records: every contact inside the S9+ rectangle (x 858–892, y 2647–2685),
+`touch-to-light settled; capturing` each time, then `sample result=39
+coverage=2 accepted=1 steps=4:0,5:0,87:0,0:39`, and after about 20 contacts
+`63:0 -> result 70` and `EL721 capture/final returned 70/0`. That is the
+X910's old pattern (fingerprint-reader.md, "30 returned quality result 39,
+one reached 2% coverage") when the capture did not see a lit finger.
+`fod_mode` writes succeed (no driver error) and el721.c is unchanged since
+the Ubuntu build that enrolled at once. Open question for the owner: did the
+target turn bright while the finger was on it? The GDM greeter's overlay logs
+"already disposed" errors at login (its 50 ms poll outlives the greeter);
+harmless, to be cleaned up.
