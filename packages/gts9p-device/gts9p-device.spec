@@ -46,6 +46,7 @@ tar -xf %{SOURCE0}
 %install
 mkdir -p %{buildroot}
 cp -a . %{buildroot}/
+mkdir -p %{buildroot}%{_sharedstatedir}/gts9p-device
 # Files and links are ours; of the directories, only the port's own.
 (
 	cd %{buildroot}
@@ -60,16 +61,29 @@ cp -a . %{buildroot}/
 ) > %{_builddir}/gts9p-device.files
 
 %post
-# On first installation, enable what the presets enable (an image build
-# applies them anyway; a live install needs it here).
-if [ "$1" -eq 1 ]; then
-	units=$(sed -n 's/^enable //p' %{_prefix}/lib/systemd/system-preset/80-gts9p.preset)
-	systemctl --no-reload preset $units >/dev/null 2>&1 || :
-	units=$(sed -n 's/^enable //p' %{_prefix}/lib/systemd/user-preset/80-gts9p.preset)
-	systemctl --no-reload --global preset $units >/dev/null 2>&1 || :
-fi
+# Apply the presets to each unit once: on first installation every unit, on
+# an upgrade only units the presets did not list before, so a unit the owner
+# disabled stays disabled.  (An image build applies all presets anyway.)
+state=%{_sharedstatedir}/gts9p-device
+mkdir -p "$state"
+for scope in system user; do
+	list=$state/preset-applied-$scope
+	touch "$list"
+	new=$(sed -n 's/^enable //p' %{_prefix}/lib/systemd/$scope-preset/80-gts9p.preset |
+		grep -vxF -f "$list" || :)
+	[ -n "$new" ] || continue
+	if [ $scope = system ]; then
+		systemctl --no-reload preset $new >/dev/null 2>&1 || :
+	else
+		systemctl --no-reload --global preset $new >/dev/null 2>&1 || :
+	fi
+	printf '%s\n' $new >> "$list"
+done
 
 %files -f %{_builddir}/gts9p-device.files
+%dir %{_sharedstatedir}/gts9p-device
+%ghost %{_sharedstatedir}/gts9p-device/preset-applied-system
+%ghost %{_sharedstatedir}/gts9p-device/preset-applied-user
 
 %changelog
 * Tue Dec 01 2026 Galaxy Tab S9+ port - 1.0
