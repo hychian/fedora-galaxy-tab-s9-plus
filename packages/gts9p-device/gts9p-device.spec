@@ -23,6 +23,11 @@ Requires:       pd-mapper
 # hciconfig, for ubuntu-gts9u-bluetooth-address
 Requires:       bluez
 Requires:       bluez-deprecated
+# The sensor stack (packages/libssc, hexagonrpc, iio-sensor-proxy): Fedora's
+# own iio-sensor-proxy has no SSC support.
+Requires:       libssc
+Requires:       hexagonrpc
+Requires:       iio-sensor-proxy >= 1:3.9
 # The fingerprint and other GTK helpers
 Requires:       python3-gobject
 Requires:       gtk4

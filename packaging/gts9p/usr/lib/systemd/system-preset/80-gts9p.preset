@@ -23,3 +23,6 @@ enable galaxy-companion-spen-pairing.service
 enable sshd.service
 enable pd-mapper.service
 disable ModemManager.service
+enable hexagonrpcd-adsp-sensorspd.service
+enable ubuntu-gts9u-sensor-registry.service
+enable ubuntu-gts9u-sensors-resume.service
