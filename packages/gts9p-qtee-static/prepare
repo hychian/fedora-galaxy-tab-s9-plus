@@ -1,0 +1,6 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# The QTEE patches live with the EL721 driver in packaging/libfprint/patches.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+cp "$repo"/packaging/libfprint/patches/{0002-qcomtee-expose-memory-fd,0003-qcomtee-register-dmabuf}.patch "${1:?OUTDIR}/"

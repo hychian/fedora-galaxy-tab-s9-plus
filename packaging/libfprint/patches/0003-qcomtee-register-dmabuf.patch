@@ -10,11 +10,11 @@ the same allocation independently of the TEE object descriptor.
  libqcomtee/src/linux/tee.h                | 20 +++++++++++
  libqcomtee/src/objects/mem_obj.c          | 54 +++++++++++++++++++++++++++++-
  3 files changed, 87 insertions(+), 1 deletion(-)
-
 diff --git a/libqcomtee/include/qcomtee_object_types.h b/libqcomtee/include/qcomtee_object_types.h
 --- a/libqcomtee/include/qcomtee_object_types.h
 +++ b/libqcomtee/include/qcomtee_object_types.h
-@@ -61,6 +61,20 @@ int qcomtee_memory_object_alloc(size_t size, struct qcomtee_object *root,
+@@ -60,6 +60,23 @@
+ int qcomtee_memory_object_alloc(size_t size, struct qcomtee_object *root,
  				struct qcomtee_object **object);
  
 +/**
@@ -40,11 +40,10 @@ diff --git a/libqcomtee/include/qcomtee_object_types.h b/libqcomtee/include/qcom
 diff --git a/libqcomtee/src/linux/tee.h b/libqcomtee/src/linux/tee.h
 --- a/libqcomtee/src/linux/tee.h
 +++ b/libqcomtee/src/linux/tee.h
-@@ -404,6 +404,26 @@ struct tee_ioctl_shm_register_data {
- 	__s32 id;
+@@ -400,6 +400,28 @@
  };
  
-+/**
+ /**
 + * struct tee_ioctl_shm_register_fd_data - DMA-BUF registration argument
 + * @fd:         [in] DMA-BUF descriptor
 + * @size:       [out] Size of referenced memory
@@ -66,13 +65,14 @@ diff --git a/libqcomtee/src/linux/tee.h b/libqcomtee/src/linux/tee.h
 +#define TEE_IOC_SHM_REGISTER_FD _IOWR(TEE_IOC_MAGIC, TEE_IOC_BASE + 8, \
 +				      struct tee_ioctl_shm_register_fd_data)
 +
- /**
++/**
   * TEE_IOC_SHM_REGISTER - Register shared memory argument
   *
+  * Registers shared memory between the user space process and secure OS.
 diff --git a/libqcomtee/src/objects/mem_obj.c b/libqcomtee/src/objects/mem_obj.c
 --- a/libqcomtee/src/objects/mem_obj.c
 +++ b/libqcomtee/src/objects/mem_obj.c
-@@ -27,6 +27,7 @@ struct qcomtee_memory {
+@@ -24,6 +24,7 @@
  	struct qcomtee_object object;
  	enum qcomtee_memory_type type;
  	int fd; /**< File descriptor for TEE driver shm. */
@@ -80,7 +80,7 @@ diff --git a/libqcomtee/src/objects/mem_obj.c b/libqcomtee/src/objects/mem_obj.c
  	struct {
  		void *addr; /**< mmaped address. */
  		size_t size; /**< size of memory. */
-@@ -44,6 +45,9 @@ static void qcomtee_memory_release(struct qcomtee_object *object)
+@@ -43,6 +44,9 @@
  	if (qcomtee_mem->fd != -1)
  		close(qcomtee_mem->fd);
  
@@ -90,7 +90,7 @@ diff --git a/libqcomtee/src/objects/mem_obj.c b/libqcomtee/src/objects/mem_obj.c
  	free(qcomtee_mem);
  }
  
-@@ -66,6 +70,7 @@ static struct qcomtee_memory *qcomtee_memory_alloc(void)
+@@ -67,6 +71,7 @@
  		qcomtee_mem->object.ops = &ops;
  		/* TEE shm not assigned yet. */
  		qcomtee_mem->fd = -1;
@@ -98,7 +98,7 @@ diff --git a/libqcomtee/src/objects/mem_obj.c b/libqcomtee/src/objects/mem_obj.c
  	}
  
  	return qcomtee_mem;
-@@ -115,6 +120,51 @@ err_release:
+@@ -118,6 +123,50 @@
  	return -1;
  }
  
@@ -149,7 +149,7 @@ diff --git a/libqcomtee/src/objects/mem_obj.c b/libqcomtee/src/objects/mem_obj.c
  void *qcomtee_memory_object_addr(struct qcomtee_object *object)
  {
  	return MEMORY(object)->mem_info.addr;
-@@ -131,7 +181,9 @@ size_t qcomtee_memory_object_size(struct qcomtee_object *object)
+@@ -130,7 +179,10 @@
  
  int qcomtee_memory_object_fd(struct qcomtee_object *object)
  {
