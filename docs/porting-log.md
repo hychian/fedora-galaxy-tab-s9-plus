@@ -2466,9 +2466,13 @@ changes (ShellUserVerifier moved to `gdm/userVerifier.js` and lost
 errors. Galaxy Companion's own extensions are phase 4 (`spen-dock` uses the
 removed `vertical` property).
 
-**Cameras** (`libcamera` at the Ubuntu port's commit 62d4bfc with its seven
-patches, the PipeWire 1.6.12 libcamera plugin, `v4l2-relayd` 0.1.2): built,
-see below for the test.
+**Cameras** (`libcamera` 1:0.7.2^53.g62d4bfc with its seven patches and the
+tuning files, the PipeWire 1.6.12 libcamera plugin built alone, `v4l2-relayd`
+0.1.2). After a reboot: `cam -l` lists all three cameras, the relays service
+is active with `/dev/video21`–`23`, and `cam -c 1` captured the front camera
+at 30 fps (35 MB frames through the GPU software ISP). Picture quality and the
+two rear cameras in GNOME Camera are for the owner. `geoclue` timed out at
+boot once (new; not looked at).
 
 **Deferred:** the gnome-settings-daemon ambient-brightness patches (one needs
 porting to 51.1) and the Mutter CRTC plane patch (external display layout
