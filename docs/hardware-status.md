@@ -38,11 +38,11 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | Update ZIPs (keep account and data) | ✅ | ⏸ | Overlay ZIPs sideloaded many times<br>**Fedora:** No Fedora update ZIP yet |
 | microSD | ❔ | ❔ |  |
 | GNOME desktop, GDM, first-run wizard | ✅ | ✅ | Account created with the S Pen and the on-screen keyboard<br>**Fedora:** Account created in GNOME Initial Setup; dark mode and Appearance work since the DSPP kernel fix (`b8f09a5`). First boot hung on `systemd-firstboot`'s hidden prompt until it was masked (`364673a`) |
-| Galaxy Companion (S9+ profile) | ✅<br> | ✅ | Support duel-booting, battery stats, s pen stats, and everything else works well enough<br>**Fedora:** Every page works (owner, 2026-12-01), after `python3-markdown-it-py` and compiling its GSettings schema (`b532be5`, `89473b5`) |
+| Galaxy Companion (S9+ profile) | ✅<br> | ✅ | Support duel-booting, battery stats, s pen stats, and everything else works well enough<br>**Fedora:** Every page works (owner, 2026-12-01); an RPM since phase 4, its extensions declare GNOME 51 |
 | Reboot / power off | ✅ | ❔ |  |
 | Suspend (idle timeout, power button, power menu) | 🟡 | 🟡 | Light sleep (s2idle) only, with CX collapse for the whole sleep. 60 of 60 light sleeps passed the 2026-11-25 stress test, and every long test sleep since has resumed. Deep sleep hung on its 4th try and is off; Galaxy Companion → Developer can allow it. Drain is roughly 0.6–1.4 %/h depending on the night, still above Android's. Details in [sleep.md](sleep.md)<br>**Fedora:** Owner: a ~30 s suspend resumed. No long sleep or drain measurement yet |
 | Quick Settings power-mode button | ✅ | ✅ | Confirmed by the owner on `9126159`/`798afba`. Was missing when the session started before power-profiles-daemon, which waited behind the v2.0.0 oneshot SSC recovery (`After=multi-user.target`); the `Type=simple` unit is now overlaid<br>**Fedora:** Shows Performance too: Fedora uses `tuned-ppd`, which offers it without a platform profile. Whether Power Saver still turns CPU boost off is not checked |
-| Quick Settings auto-rotate button | ✅ | ❌ | Present across the owner's boots since `9126159`. Its earlier disappearance was never captured; check live if it returns<br>**Fedora:** No sensors yet |
+| Quick Settings auto-rotate button | ✅ | ❔ | Present across the owner's boots since `9126159`. Its earlier disappearance was never captured; check live if it returns<br>**Fedora:** Sensor stack up; owner to check |
 | Wake (power button, volume keys, S Pen) | 🟡 | ❔ | One press every time, 2-3 s to a lit screen by any method. A press on an idle-blanked display wakes it instead of suspending. Taking the S Pen out also wakes the tablet. The rear camera's focus motor clicks on resume. It's a bit problematic again |
 | Double-tap to wake | ⏸ | ⏸ | Will get to eventually. Needs the FTS1BA90A's low-power gesture mode (stock `enable_settings_aot`) |
 | Media playback with the screen off | ⏸ | ⏸ | Will get to eventually. Needs the power button to blank instead of suspend, plus a sleep inhibitor while audio plays |
@@ -59,7 +59,7 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | Boot logo / splash | 🟡 | ❔ | A few seconds of black after the Samsung logo while the panel recovers. Once, on the first boot, the logo only appeared after a Power press |
 | Brightness control | ✅ | ✅ | DCS 0x51<br>**Fedora:** Owner, 2026-12-01 |
 | Night Light | ✅ | ✅ | Confirmed by the owner on update `dd5c9b5` ("completely functional"), with the profile restored by the login helper on its own. The DSI panel has no EDID, so it had no colour profile and Mutter never wrote the CRTC's `GAMMA_LUT`; `gts9p-panel-color-profile` assigns colord's sRGB at login when none is set. The X910 panel probably needs the same (untested)<br>**Fedora:** Owner confirmed on kernel `b8f09a5` (2026-12-01). Mutter 51 sent gamma without ALLOW_MODESET and the kernel wanted a modeset to add DSPPs (`requires full modeset`, every commit -EINVAL). `msm-dpu-reserve-free-dspps.patch` reserves free DSPPs at every modeset |
-| Auto-rotation (accelerometer) | ✅ | ❌ | Works in gnome with a button to enable or disable it.<br>**Fedora:** Fedora has no hexagonrpcd/libssc; phase 3 |
+| Auto-rotation (accelerometer) | ✅ | ❔ | Works in gnome with a button to enable or disable it.<br>**Fedora:** Sensor stack up (packages/libssc, hexagonrpc, iio-sensor-proxy); owner to check |
 | Adreno 740 GPU, hardware rendering | ✅ | ❔ | GNOME About shows the Adreno GPU (freedreno), and the tablet's own zap shader loads |
 | GTK 4 / libadwaita rendering | ✅ | ❔ | Confirmed by the owner on update `798afba`: no glitches. Two Turnip corruptions of GTK's partial redraws (dashed separators; switch tracks broken into 16×16 blocks) fixed by `TU_DEBUG=flushall` for the S9+ session (`60-gts9p-turnip-flushall`); `sysmem` alone fixed only the first. See the porting log |
 | USB-C DisplayPort out | ✅ | ❔ | Confirmed by the owner on update `5014220` with a USB-C to HDMI adapter and a USB-C monitor. Before it, every AUX read timed out: the first DP detect at ~4 s fails `phy_init` (`gcc_usb3_prim_phy_aux_clk` stuck off before USB is up), msm_dp marked the PHY initialised anyway and the next `phy_exit` underflowed its init count, so the AUX init never ran again that boot. Fixed by `kernel/patches/msm-dp-check-phy-init.patch` |
@@ -82,7 +82,7 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | Apple Magic Keyboard (USB) | ❌ | ❔ | Other keyboards work. `hid-apple` is not in the shipped module set. |
 | Keyboard cover (pogo) | ⏸ | ⏸ | The S9+ has no keyboard booster, so the X910's STM32 driver needs adapting. The S9+ covers are EF-DX810/815/820/825 |
 | Cover / lid switch | ❔ | ❔ | On the X910 the cover is reported by the Wacom digitizer (`SW_MACHINE_COVER`, `SW_LID`), not by a Hall sensor. Same driver here; not tried with an S9+ cover |
-| Fingerprint (under-display) | ✅ | ⏸ | Egis EL721 through Samsung's secure app. Enrolment in GNOME Settings with an on-screen target and the panel brightening under the finger; unlocks the tablet<br>**Fedora:** Patched fprintd/libfprint not ported; phase 3. `fprintd` and `ubuntu-gts9u-fingerprint-secure` fail until then |
+| Fingerprint (under-display) | ✅ | 🟡 | Egis EL721 through Samsung's secure app. Enrolment in GNOME Settings with an on-screen target and the panel brightening under the finger; unlocks the tablet<br>**Fedora:** Packaged (libfprint with EL721, fprintd, gts9p-fingerprint); secure service ready and fprintd finds the reader. The overlay extension loads on GNOME 51. Enrolment and unlock not tried |
 | Vibration | ✅ | ❔ | Confirmed by the owner |
 
 ## Connectivity
@@ -90,7 +90,7 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | Component | Ubuntu | Fedora | Notes |
 | --- | --- | --- | --- |
 | Wi-Fi (QCA6490 / WCN6855, ath11k) | ✅ | ✅ | **Works on both bands**. linux-firmware HSP.1.1-04866.5 (nfa765) with Samsung's calibration and the reference 5 GHz front-end field ([wifi.md](wifi.md)). 5 GHz −35 dBm, link 960/1200 Mbit/s HE-MCS 9/11 2×2 80 MHz; 2.4 GHz TCP 88 down / 60 up. Open: latency with power save (see wifi.md)<br>**Fedora:** SSH over Wi-Fi |
-| Wi-Fi identity (MAC address) | ❔ | ❔ | Whether NetworkManager uses Samsung's EFS Wi-Fi address, as on the X910, has not been checked |
+| Wi-Fi identity (MAC address) | ❔ | ✅ | Whether NetworkManager uses Samsung's EFS Wi-Fi address, as on the X910, has not been checked<br>**Fedora:** Samsung's EFS address since `c2bc58a`: the helper's plain `[connection]` default lost to Fedora's `[connection.22-wifi-mac-addr]` (`stable-ssid`), so every network saw a generated address. The DHCP lease moved back to the Ubuntu-era address |
 | Bluetooth (QCA6490, hci_qca) | ✅ | ✅ | Toggle, scan and pairing. A2DP audio to a speaker plays<br>**Fedora:** Pairing confirmed by the owner (2026-12-01). Needed `bluez-deprecated` (hciconfig) and a BlueZ restart after the address is set (`d4b1468`) |
 | USB host, HID and storage | ✅ | ❔ | Mouse and keyboards; see Input |
 | USB gadget networking (tablet as USB device) | 🟡 | ❔ | A configfs NCM gadget works under Ubuntu and carried SSH during the Wi-Fi tests, but only when started by hand (`tools/gts9p/wifi/usbnet.sh`). Ubuntu does not set it up |
@@ -120,22 +120,22 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | Charge limit (`charge_control_end_threshold`) | ✅ | ❔ | Holds exactly at the limit (tested at 48 %: Not charging, 0 mA) and resumes when removed. Set from Galaxy Companion's Battery page (50-95 %), not yet tried there |
 | PPS "super fast" direct charging (SM5440) | ❌ | ❌ | Capped at 4400 mV, 5–90 %, about 2.2 A. Needs a PPS adapter. Off/on switch: `sm5440_direct.fast_charge`, on Galaxy Companion's Battery page; `sm5440_direct.active` reports a running session. Based on s9 ultra reports this likely doesnt work. |
 | Charge voltage safety | ✅ | ❔ | 4400 mV (the S9+'s own), never the X910's 4440 |
-| Power modes (power-profiles-daemon) | 🟡 | 🟡 | Balanced and Power Saver (placeholder driver; Power Saver turns CPU boost off). No Performance mode: power-profiles-daemon offers it only with a kernel platform profile, which this board does not have<br>**Fedora:** `tuned-ppd`: Balanced, Power Saver and Performance (owner). The power-profiles-daemon boost hook may not apply under tuned; not checked |
+| Power modes (power-profiles-daemon) | 🟡 | 🟡 | Balanced and Power Saver (placeholder driver; Power Saver turns CPU boost off). No Performance mode: power-profiles-daemon offers it only with a kernel platform profile, which this board does not have<br>**Fedora:** `tuned-ppd`: Balanced, Power Saver and Performance (owner). The CPU boost helper only acts on the X910 (`gts9uwifi`), and the S9+ kernel has no boost frequencies, so Power Saver never changed boost on the S9+, on Ubuntu either |
 | Showing battery when shutdown | ❌ | ❌ | When its plugged in and shut down, it boots up instead of showing battery information |
 
 ## Sensors and other hardware
 
 | Component | Ubuntu | Fedora | Notes |
 | --- | --- | --- | --- |
-| Accelerometer | ✅ | ❌ | Through the ADSP sensor stack. Noise at rest ±0.02 m/s² (the Sensors page averages 0.5 s)<br>**Fedora:** No sensor stack yet; phase 3 |
-| Gyroscope | ⏸ | ⏸ | Deferred by the owner. libssc has a gyroscope class but its `ssccli` and iio-sensor-proxy do not expose it; needs a package rebuild |
-| Compass | ✅ | ❌ | Owner: "works better" on `798afba`. Heading from the SSC rotation vector, averaged over 0.5 s; ±0.05° at rest, settles briefly after movement. On Galaxy Companion's Sensors page<br>**Fedora:** No sensor stack yet; phase 3 |
-| Magnetometer | ✅ | ❌ | X/Y/Z in µT through the SSC (about 100 µT at rest near the desk); on the Sensors page<br>**Fedora:** No sensor stack yet; phase 3 |
-| Ambient light | ❌ | ❌ | The S9+ SSC has the `auto_brightness` stream (CAPELLA VEML3328) and accepts the enable request, but delivers **no samples**, even with the sensor covered and uncovered (owner, 2026-11-15). libssc selects that stream only on the X910. Next: capture what One UI's sensor HAL sends at start-up (needs an Android session) |
-| Proximity | ❔ | ❔ | Not known whether the S9+'s SSC firmware instantiates one (the X910's does not) |
-| Front camera (HI1337, 0x21) | 🟡 | ❌ | Live picture in GNOME Camera and Firefox. Colours are faded and slightly blue, with noise and some edge distortion; the first open once showed a dark frozen frame<br>**Fedora:** Patched libcamera not ported; phase 3 |
-| Rear main camera (HI1337 + DW9808 focus) | 🟡 | ❌ | Live and sharp once focused. The continuous AF keeps probing after it locks, so the image breathes and the focus motor clicks. Noise and some coloured pixels<br>**Fedora:** Patched libcamera not ported; phase 3 |
-| Rear ultra-wide camera (HI847) | 🟡 | ❌ | Live; as the front, with more edge distortion<br>**Fedora:** Patched libcamera not ported; phase 3 |
+| Accelerometer | ✅ | 🟡 | Through the ADSP sensor stack. Noise at rest ±0.02 m/s² (the Sensors page averages 0.5 s)<br>**Fedora:** SSC up at boot (`SSC ready after attempt 1`), iio-sensor-proxy reports it, orientation `normal`; rotation direction not yet checked by the owner |
+| Gyroscope | ⏸ | 🟡 | Deferred by the owner. libssc has a gyroscope class but its `ssccli` and iio-sensor-proxy do not expose it; needs a package rebuild<br>**Fedora:** `ssccli --sensor gyroscope` reads it; iio-sensor-proxy still does not expose it |
+| Compass | ✅ | ✅ | Owner: "works better" on `798afba`. Heading from the SSC rotation vector, averaged over 0.5 s; ±0.05° at rest, settles briefly after movement. On Galaxy Companion's Sensors page<br>**Fedora:** `ssccli` heading readings; Galaxy Companion's Sensors page not checked |
+| Magnetometer | ✅ | ✅ | X/Y/Z in µT through the SSC (about 100 µT at rest near the desk); on the Sensors page<br>**Fedora:** `ssccli` X/Y/Z readings |
+| Ambient light | ❌ | 🟡 | The S9+ SSC has the `auto_brightness` stream (CAPELLA VEML3328) and accepts the enable request, but delivers **no samples**, even with the sensor covered and uncovered (owner, 2026-11-15). libssc selects that stream only on the X910. Next: capture what One UI's sensor HAL sends at start-up (needs an Android session)<br>**Fedora:** Reports 104–105 lux through iio-sensor-proxy (new on Fedora); not yet checked against real light |
+| Proximity | ❔ | ❔ | Not known whether the S9+'s SSC firmware instantiates one (the X910's does not)<br>**Fedora:** `ssccli`: unable to initialize (UNKNOWN), as expected if the SSC has none |
+| Front camera (HI1337, 0x21) | 🟡 | 🟡 | Live picture in GNOME Camera and Firefox. Colours are faded and slightly blue, with noise and some edge distortion; the first open once showed a dark frozen frame<br>**Fedora:** `cam` captures at 30 fps through the GPU software ISP; picture not checked |
+| Rear main camera (HI1337 + DW9808 focus) | 🟡 | ❔ | Live and sharp once focused. The continuous AF keeps probing after it locks, so the image breathes and the focus motor clicks. Noise and some coloured pixels<br>**Fedora:** Listed by `cam -l`; not captured yet |
+| Rear ultra-wide camera (HI847) | 🟡 | ❔ | Live; as the front, with more edge distortion<br>**Fedora:** Listed by `cam -l`; not captured yet |
 | Flashlight | ✅ | ❔ | Confirmed by the owner ("works perfectly") |
 | NPU, Gunyah VMs | ❔ | ❔ |  |
 | Hardware safety (thermal throttling, water in port detection) | ❔ | ❔ |  |
