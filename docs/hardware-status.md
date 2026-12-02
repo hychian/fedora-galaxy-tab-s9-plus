@@ -38,9 +38,9 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | Update ZIPs (keep account and data) | ✅ | ⏸ | Overlay ZIPs sideloaded many times<br>**Fedora:** No Fedora update ZIP yet |
 | microSD | ❔ | ❔ |  |
 | GNOME desktop, GDM, first-run wizard | ✅ | ✅ | Account created with the S Pen and the on-screen keyboard<br>**Fedora:** Account created in GNOME Initial Setup; dark mode and Appearance work since the DSPP kernel fix (`b8f09a5`). First boot hung on `systemd-firstboot`'s hidden prompt until it was masked (`364673a`) |
-| Galaxy Companion (S9+ profile) | ✅<br> | 🟡 | Support duel-booting, battery stats, s pen stats, and everything else works well enough<br>**Fedora:** Opens (owner, 2026-12-01) after `python3-markdown-it-py` and compiling its GSettings schema (`b532be5`, `89473b5`). Pages not yet gone through one by one |
+| Galaxy Companion (S9+ profile) | ✅<br> | ✅ | Support duel-booting, battery stats, s pen stats, and everything else works well enough<br>**Fedora:** Every page works (owner, 2026-12-01), after `python3-markdown-it-py` and compiling its GSettings schema (`b532be5`, `89473b5`) |
 | Reboot / power off | ✅ | ❔ |  |
-| Suspend (idle timeout, power button, power menu) | 🟡 | ❔ | Light sleep (s2idle) only, with CX collapse for the whole sleep. 60 of 60 light sleeps passed the 2026-11-25 stress test, and every long test sleep since has resumed. Deep sleep hung on its 4th try and is off; Galaxy Companion → Developer can allow it. Drain is roughly 0.6–1.4 %/h depending on the night, still above Android's. Details in [sleep.md](sleep.md) |
+| Suspend (idle timeout, power button, power menu) | 🟡 | 🟡 | Light sleep (s2idle) only, with CX collapse for the whole sleep. 60 of 60 light sleeps passed the 2026-11-25 stress test, and every long test sleep since has resumed. Deep sleep hung on its 4th try and is off; Galaxy Companion → Developer can allow it. Drain is roughly 0.6–1.4 %/h depending on the night, still above Android's. Details in [sleep.md](sleep.md)<br>**Fedora:** Owner: a ~30 s suspend resumed. No long sleep or drain measurement yet |
 | Quick Settings power-mode button | ✅ | ✅ | Confirmed by the owner on `9126159`/`798afba`. Was missing when the session started before power-profiles-daemon, which waited behind the v2.0.0 oneshot SSC recovery (`After=multi-user.target`); the `Type=simple` unit is now overlaid<br>**Fedora:** Shows Performance too: Fedora uses `tuned-ppd`, which offers it without a platform profile. Whether Power Saver still turns CPU boost off is not checked |
 | Quick Settings auto-rotate button | ✅ | ❌ | Present across the owner's boots since `9126159`. Its earlier disappearance was never captured; check live if it returns<br>**Fedora:** No sensors yet |
 | Wake (power button, volume keys, S Pen) | 🟡 | ❔ | One press every time, 2-3 s to a lit screen by any method. A press on an idle-blanked display wakes it instead of suspending. Taking the S Pen out also wakes the tablet. The rear camera's focus motor clicks on resume. It's a bit problematic again |
@@ -57,7 +57,7 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | --- | --- | --- | --- |
 | Internal panel AMSA24VU05, 2800×1752 | ✅ | ✅ | Needs the X910's cold-boot `pm_test=platform` cycle (id `00 00 00` → `80 00 05`), now automatic<br>**Fedora:** Panel cycle runs automatically |
 | Boot logo / splash | 🟡 | ❔ | A few seconds of black after the Samsung logo while the panel recovers. Once, on the first boot, the logo only appeared after a Power press |
-| Brightness control | ✅ | ❔ | DCS 0x51<br>**Fedora:** `gsd-power` logs `assertion 'max > min' failed` |
+| Brightness control | ✅ | ✅ | DCS 0x51<br>**Fedora:** Owner, 2026-12-01 |
 | Night Light | ✅ | ✅ | Confirmed by the owner on update `dd5c9b5` ("completely functional"), with the profile restored by the login helper on its own. The DSI panel has no EDID, so it had no colour profile and Mutter never wrote the CRTC's `GAMMA_LUT`; `gts9p-panel-color-profile` assigns colord's sRGB at login when none is set. The X910 panel probably needs the same (untested)<br>**Fedora:** Owner confirmed on kernel `b8f09a5` (2026-12-01). Mutter 51 sent gamma without ALLOW_MODESET and the kernel wanted a modeset to add DSPPs (`requires full modeset`, every commit -EINVAL). `msm-dpu-reserve-free-dspps.patch` reserves free DSPPs at every modeset |
 | Auto-rotation (accelerometer) | ✅ | ❌ | Works in gnome with a button to enable or disable it.<br>**Fedora:** Fedora has no hexagonrpcd/libssc; phase 3 |
 | Adreno 740 GPU, hardware rendering | ✅ | ❔ | GNOME About shows the Adreno GPU (freedreno), and the tablet's own zap shader loads |
@@ -70,7 +70,7 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | Component | Ubuntu | Fedora | Notes |
 | --- | --- | --- | --- |
 | Touchscreen (STM FTS1BA90A) | ✅ | ✅ | New driver from the stock module's protocol ([touchscreen.md](touchscreen.md)). Multi-touch, scrolling, pinch, correct orientation<br>**Fedora:** Used for Initial Setup |
-| S Pen: writing (Wacom W90xx) | ✅ | ❔ | Pointer and drawing. **Pressure and the side button confirmed by the owner**<br>**Fedora:** libwacom file fixed for libwacom 2.19 (`i2c|056a|0000`, millimetres); pen not tried on Fedora yet |
+| S Pen: writing (Wacom W90xx) | ✅ | ✅ | Pointer and drawing. **Pressure and the side button confirmed by the owner**<br>**Fedora:** Owner, 2026-12-01, after the libwacom file fix (`i2c\|056a\|0000`, millimetres) |
 | S Pen: docking | ✅ | ❔ | Dock detection in the logs; removing the pen wakes the tablet. Orientation not checked |
 | S Pen: battery | ✅ | ❔ | Confirmed by the owner |
 | S Pen: BLE pairing | ✅ | ❔ | Pairs without any problems |
@@ -103,7 +103,7 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 
 | Component | Ubuntu | Fedora | Notes |
 | --- | --- | --- | --- |
-| Speakers (4× CS35L45) | 🟡 | ❔ | All four play, with correct left/right and volume control. Capped about 14 dB below full because speaker protection is not loaded. A burst of static on the first sound once, and loud music sometimes sounds thin (no Samsung tuning) |
+| Speakers (4× CS35L45) | 🟡 | 🟡 | All four play, with correct left/right and volume control. Capped about 14 dB below full because speaker protection is not loaded. A burst of static on the first sound once, and loud music sometimes sounds thin (no Samsung tuning)<br>**Fedora:** Owner: sound plays. Same limits as Ubuntu assumed (no speaker protection); not compared. PipeWire's AirPlay discovery (`50-raop.conf`, on by default in Fedora) also lists AirPlay receivers on the network, such as a Mac, as speakers |
 | Speaker DSP protection | ❌ | ❌ | Not loaded, as on the X910 (no validated per-amplifier calibration). Hence the volume cap |
 | Microphones (DMIC) | ✅ | ❔ |  |
 | Bluetooth audio | ✅ | ❔ |  |
@@ -116,7 +116,7 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | --- | --- | --- | --- |
 | Battery percentage, status, current | ✅ | ❔ | SM5714 fuel gauge with the S9+'s own battery model |
 | Battery health and charge cycles | ❌ | ❌ | Not possible yet |
-| Charging (fixed USB-PD, 9 V 15 W) | 🟡 | ❔ | Charges at about +1.9 A. A short, infrequent blink of the desktop charging icon remains on the 15 W adapter (none on the laptop charger). Deferred, Only seems to charge at 8W |
+| Charging (fixed USB-PD, 9 V 15 W) | 🟡 | 🟡 | Charges at about +1.9 A. A short, infrequent blink of the desktop charging icon remains on the 15 W adapter (none on the laptop charger). Deferred, Only seems to charge at 8W<br>**Fedora:** Owner: charges, and fast charging works with some chargers only, as on Ubuntu |
 | Charge limit (`charge_control_end_threshold`) | ✅ | ❔ | Holds exactly at the limit (tested at 48 %: Not charging, 0 mA) and resumes when removed. Set from Galaxy Companion's Battery page (50-95 %), not yet tried there |
 | PPS "super fast" direct charging (SM5440) | ❌ | ❌ | Capped at 4400 mV, 5–90 %, about 2.2 A. Needs a PPS adapter. Off/on switch: `sm5440_direct.fast_charge`, on Galaxy Companion's Battery page; `sm5440_direct.active` reports a running session. Based on s9 ultra reports this likely doesnt work. |
 | Charge voltage safety | ✅ | ❔ | 4400 mV (the S9+'s own), never the X910's 4440 |
