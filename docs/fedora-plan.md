@@ -87,13 +87,13 @@ repository on the build host.
 4. mutter, gnome-settings-daemon and the shell extensions
 5. adbd and fastfetch
 
-**4. Galaxy Companion.** An RPM spec and Fedora paths in its repository; dual
+**4. Galaxy Companion.** *Done 2026-12-02: an RPM from the submodule; its extensions on GNOME 51. Its apt-based updater stays unused (the S9+ profile has no port updates).* An RPM spec and Fedora paths in its repository; dual
 boot, the Battery, S Pen and Developer pages, and the polkit helpers.
 
-**5. SELinux.** Collect denials over normal use, write a policy module, then
+**5. SELinux.** *Prepared 2026-12-02: kernel with SELinux in CONFIG_LSM built and packaged (work/build/out/gts9p-rpms-pending, not installed: it rewrites boot), image permissive.* Collect denials over normal use, write a policy module, then
 switch to enforcing.
 
-**6. Installer.** The install ZIP writes the Fedora image to `linuxroot` and
+**6. Installer.** *Done 2026-12-02: the install ZIP also carries the saved Android set across a reinstall.* The install ZIP writes the Fedora image to `linuxroot` and
 saves the Fedora and Android boot sets. The split ZIP is unchanged.
 
 **7. Parity and cleanup.** Walk [hardware-status.md](hardware-status.md) row

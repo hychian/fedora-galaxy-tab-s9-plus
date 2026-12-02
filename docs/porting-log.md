@@ -2483,3 +2483,49 @@ is fine).
 
 The tablet was kept awake with a temporary `systemd-inhibit` unit
 (`claude-keep-awake`, at most 8 h) while the owner was away.
+
+## 2026-12-02: Fedora phases 4–6, Wi-Fi address, SELinux kernel prepared
+
+**Phase 4.** `packages/galaxy-companion` packs the submodule's committed tree
+(Debian version 1:1.0.1, Debian build's modes); the image installs it. The
+submodule moved to `04796fd` (GNOME 51 in all four extensions' metadata;
+`spen-dock` sets `orientation` where St.BoxLayout has it). Installed on the
+tablet, `rpm -V` clean, units enabled. On Fedora the dual-boot sets are
+already named from os-release ("Fedora Linux 45 (Forty Five)"), and the
+weekly update check returns at once (the S9+ profile has no port updates).
+A headless GNOME Shell test of the user extensions was inconclusive (the
+shell's names were taken on the session bus); they need the owner's session.
+
+**Phase 6.** Installing Fedora over Ubuntu had lost Android's boot set.
+`carry_android_set` (in the X910 source installer, so both S9+ ZIPs get it)
+copies a complete saved set from the old root filesystem, read-only, to the
+recovery's RAM before the new image is written, and `seed_boot_sets`
+restores it. `scripts/test-carry-android-set.sh` covers it without a tablet
+(three cases pass under sh; no mksh on the build host).
+
+**Full image** `fedora-45-sm-x810-a2fa98b.zip` (`4e323e81…`), rootfs
+`e36a6294…`: every phase 2–4 package, sensor registry tree, and the expected
+units enabled. Built before the installer change and the Wi-Fi fix; not
+installed.
+
+**Wi-Fi address.** The tablet used a generated MAC: the helper's plain
+`[connection]` section is read last by NetworkManager, after Fedora's
+`[connection.22-wifi-mac-addr]` (`stable-ssid`). A named, device-matched
+section (`c2bc58a`) fixed it after a reboot; the DHCP lease moved to
+192.168.50.211 (the Ubuntu-era address), host key verified identical to the
+one seen at .248 before updating known_hosts.
+
+**CPU boost.** `ubuntu-gts9u-cpu-boost` returns at once on the S9+ (it acts
+only on `samsung,gts9uwifi`), and the S9+ kernel has no boost frequencies:
+Power Saver never changed boost on this tablet, on Ubuntu either.
+
+**SELinux (phase 5, prepared).** `kernel/config/config-ubuntu-desktop.fragment`
+lists selinux instead of apparmor in CONFIG_LSM (AppArmor stays built,
+inactive). Kernel build 33 (`out/kernel-s9p-selinux`): config differs from
+build 32 only in CONFIG_LSM and DEFAULT_SECURITY; release, DTB and signing key
+unchanged. Packaged as `gts9p-kernel-7.2.9-703.gitc2bc58a.k1dd84195`
+(`0bac619d…`), only `boot.img` changes (`12aa8060…`), kept in
+`work/build/out/gts9p-rpms-pending` so no image picks it up untested. The
+image now sets SELINUX=permissive; Fedora's selinux-autorelabel-mark flags
+non-SELinux boots, so the first boot with this kernel relabels and reboots
+once. Installing it needs the owner's approval (it rewrites boot).
