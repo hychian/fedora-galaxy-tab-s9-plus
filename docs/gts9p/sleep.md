@@ -3,7 +3,11 @@
 The state of suspend on the Galaxy Tab S9+ Wi-Fi. This page is a summary;
 the measurements behind it are in [porting-log.md](porting-log.md).
 
-Last updated 2026-11-25, image `8be297b` (kernel 7.2.9).
+Last updated 2026-12-01, image `8be297b` (kernel 7.2.9).
+
+**Status: paused.** Light sleep is reliable and in daily use. The remaining
+drain is still above Android's, but the battery gauge cannot measure it well
+enough to chase the last parts; work stops here until it is picked up again.
 
 ## At a glance
 
@@ -12,7 +16,7 @@ Last updated 2026-11-25, image `8be297b` (kernel 7.2.9).
 | Light sleep (s2idle) | ✅ Used for every sleep. Enters and resumes from the power button, the idle timeout and the power menu |
 | Deep sleep (`deep`) | ❌ Off. It hung on the 4th deep sleep of the 2026-11-25 stress test. A Developer setting allows it for debugging |
 | SoC low-power states | ✅ APSS, DDR self-refresh, AOSS sleep and CX collapse for the whole sleep |
-| Battery drain in sleep | 🟡 ~0.9 %/h (~90 mA) with S Pen charging and touch off in sleep; was ~1.7 %/h (~165 mA). Still worse than Android |
+| Battery drain in sleep | 🟡 ~0.6–1.4 %/h (~55–135 mA) depending on the run; was ~1.7 %/h (~165 mA) before S Pen charging and touch were turned off in sleep. Still worse than Android |
 | Waking | ✅ Power button and RTC alarms. Bluetooth and Wi-Fi come back after resume |
 | Random resets in sleep | ✅ Light sleep: 60 of 60 in the stress test, no reset since the UART fix. ❌ Deep sleep hung on the 4th try |
 | Measuring sleep drain | ❌ The battery gauge cannot measure it; only whole nights give a usable number |
@@ -69,6 +73,8 @@ To disable every fix at once:
 | Night of 2026-11-23 | ~1.5 %/h | sync_state fixed; DDR self-refresh, still no CX collapse |
 | Night of 2026-11-24 | ~1.7 %/h (30 % → 13 % over 10 h 15 min) | CX collapse the whole night |
 | 2026-11-25 evening, 6 h | ~0.9 %/h (82–89 mA) | `8be297b`: S Pen charging and touch off in sleep |
+| Night of 2026-11-29 | ~1.4 %/h (~135 mA) | Same settings; fresh boot, 40 % → 29 % |
+| 2026-11-30, 9 h over two boots | ~0.6 %/h (~60 mA) | Same settings; 53 % → 47 % |
 
 CX collapse did not improve the overnight figure, so the remaining drain is
 outside the SoC. One UI on the same tablet drains much less.
@@ -114,6 +120,13 @@ Most of the ~90 mA left is not accounted for. Parts still powered at
 
 None of these can be measured awake, so each needs a long A/B.
 
+**Ruled out: the speaker amps.** Unbinding all four (which holds them in
+reset) changed the awake current by +16, −1 and −2 mA in three rounds: noise.
+
+**Ruled out: Wi-Fi and Bluetooth.** Overnight 2026-11-29/30, three pairs of
+75-minute sleeps, as shipped against both radios soft-blocked: 168/133,
+122/122 and 129/149 mA. No difference.
+
 **Ruled out: SMPS forced PWM.** Device tree puts every SMPS in HPM, and the
 vote lasts through sleep, so four bucks (e4, g2, g4, g6) switch in PWM at no
 load. Voting AUTO in the sleep set saved nothing in two rounds of 90 minutes:
@@ -124,6 +137,28 @@ load. Voting AUTO in the sleep set saved nothing in two rounds of 90 minutes:
 | 2 | 89 mA | 101 mA |
 
 The kernel keeps the switch (`qcom_rpmh_regulator.sleep_auto`, default off).
+
+### The gauge is the limit
+
+The 2026-11-30 series slept three times for 3 h each, two sleeps on one boot
+and one after a reboot (`scripts/diagnostics/gauge-sleep/sleep-drain-series.sh`):
+
+| Sleep | Raw SOC change | Reads as | CXSD |
+|---|---|---|---|
+| 1 (fresh boot) | 0 | 0 mA | 10 158 / 10 807 s |
+| 2 (same boot) | −425 | ~54 mA | 10 147 / 10 806 s |
+| 3 (after reboot) | −838 | ~106 mA | 10 211 / 10 806 s |
+
+The gauge's SOC did not move for all of sleep 1, then dropped by 150 units in
+the 4 minutes awake around the reboot. It lags and catches up when the tablet
+wakes, so a single sleep's number is not trustworthy, and neither is a
+boot-to-boot comparison. Over the whole 9 h 9 min, 53 % → 47 %: ~0.6 %/h.
+
+These sleeps also left CXSD for ~650 s of each 3 h, where earlier ones lost
+about 7 s; not chased yet.
+
+A trustworthy number needs either a long, plain charge-to-charge measurement
+over several days, or an external meter on the battery.
 
 ## Reliability: resets in sleep
 
@@ -202,9 +237,14 @@ and the question is put off until more sleeps have been logged.
 - [x] Live-test `sleep_charge_off` and `sleep_power_off` on the flashed kernel,
       then turn them on in `gts9p-sleep-power`
 - [x] Drain with both switches on: ~0.9 %/h over 6 h (was ~1.7 %/h)
-- [ ] A whole night with both switches on
+- [x] A whole night with both switches on (~1.4 %/h)
 - [x] SMPS forced PWM in sleep: ruled out
-- [ ] Find the rest of the drain: speaker amps, panel rails, always-on LDOs
+- [x] Speaker amps: ruled out (at most a few mA)
+- [x] Wi-Fi and Bluetooth in sleep: ruled out
+- [ ] A reliable drain measurement (the gauge freezes and catches up)
+- [ ] Find the rest of the drain: panel and S Pen supply (l13b), USB rails,
+      always-on LDOs (l1b, l16b)
+- [ ] The occasional CXSD shortfall (~6 % of a 3 h sleep on 2026-11-30)
 - [ ] Wacom survey mode (`0x3b`): no measurable saving awake; untested in sleep
 - [x] Light sleep only; deep sleep behind a Developer setting
 - [ ] A crash record that survives a reset (none found so far)
