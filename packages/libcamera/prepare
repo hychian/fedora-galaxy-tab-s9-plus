@@ -1,0 +1,6 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Patches and tuning files live in packaging/libcamera.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+cp "$repo"/packaging/libcamera/patches/000*.patch "$repo"/packaging/libcamera/tuning/*.yaml "${1:?OUTDIR}/"

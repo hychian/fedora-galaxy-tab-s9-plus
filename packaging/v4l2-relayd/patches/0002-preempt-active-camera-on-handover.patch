@@ -15,7 +15,7 @@ black stream, and let a persistent new client request the shared CAMSS/ISP.
  #include <unistd.h>
  #include <sys/file.h>
  #include <sys/ioctl.h>
-@@ -44,17 +46,24 @@
+@@ -44,18 +46,25 @@
  static gchar *opt_input = NULL;
  static gchar *opt_output = NULL;
  static gchar *opt_splash =
@@ -41,6 +41,7 @@ black stream, and let a persistent new client request the shared CAMSS/ISP.
 +static gboolean input_pipeline_enable (gpointer user_data);
  static GstElement *output_pipeline = NULL;
  static GstElement *splash_pipeline = NULL;
+ 
 @@ -161,12 +170,18 @@
          input_pipeline = NULL;
          input_bus_watch_id = 0;
@@ -53,15 +54,15 @@ black stream, and let a persistent new client request the shared CAMSS/ISP.
            g_usleep (750000);
            flock (input_lock_fd, LOCK_UN);
 +          input_lock_held = FALSE;
-         }
++        }
 +        requested_owner = 0;
 +        if (input_client_active && !input_preempted && input_enable_timeout_id == 0) {
 +          GST_INFO ("Retrying camera input after stream error");
 +          input_enable_timeout_id = g_timeout_add (100, input_pipeline_enable, NULL);
-+        }
+         }
          return FALSE;
        }
-@@ -258,7 +267,7 @@
+@@ -258,7 +273,7 @@
    appsink = gst_element_factory_make ("appsink", NULL);
    g_object_set (appsink,
                  "caps", caps,
@@ -70,7 +71,7 @@ black stream, and let a persistent new client request the shared CAMSS/ISP.
                  "drop", TRUE,
                  "max-buffers", 4,
                  "emit-signals", TRUE,
-@@ -304,10 +313,31 @@
+@@ -304,10 +319,31 @@
    return splash_pipeline;
  }
  
@@ -78,8 +79,7 @@ black stream, and let a persistent new client request the shared CAMSS/ISP.
 -input_pipeline_enable ()
 +static pid_t
 +input_lock_owner ()
- {
--  g_autofree gchar *lock_path = g_build_filename (g_get_user_runtime_dir (), "gts9u-camera.lock", NULL);
++{
 +  gchar buffer[32];
 +  ssize_t length;
 +
@@ -95,8 +95,8 @@ black stream, and let a persistent new client request the shared CAMSS/ISP.
 +
 +static gboolean
 +input_pipeline_enable (gpointer user_data G_GNUC_UNUSED)
-+{
-+  g_autofree gchar *lock_path = g_build_filename (g_get_user_runtime_dir (), "gts9u-camera.lock", NULL);
+ {
+   g_autofree gchar *lock_path = g_build_filename (g_get_user_runtime_dir (), "gts9u-camera.lock", NULL);
 +  pid_t owner;
 +
 +  input_enable_timeout_id = 0;
@@ -105,7 +105,7 @@ black stream, and let a persistent new client request the shared CAMSS/ISP.
    if (input_disable_timeout_id != 0) {
      g_source_remove (input_disable_timeout_id);
      input_disable_timeout_id = 0;
-@@ -314,12 +344,34 @@
+@@ -315,12 +351,34 @@
    if (input_lock_fd < 0)
      input_lock_fd = open (lock_path,
                            O_CREAT | O_CLOEXEC | O_RDWR, 0660);
@@ -114,7 +114,7 @@ black stream, and let a persistent new client request the shared CAMSS/ISP.
      GST_ERROR ("Could not lock the shared camera ISP: %s", g_strerror (errno));
 -    return;
 +    return G_SOURCE_REMOVE;
-   }
++  }
 +  if (flock (input_lock_fd, LOCK_EX | LOCK_NB) < 0) {
 +    if (errno != EWOULDBLOCK) {
 +      GST_ERROR ("Could not lock the shared camera ISP: %s", g_strerror (errno));
@@ -128,7 +128,7 @@ black stream, and let a persistent new client request the shared CAMSS/ISP.
 +    }
 +    input_enable_timeout_id = g_timeout_add (100, input_pipeline_enable, NULL);
 +    return G_SOURCE_REMOVE;
-+  }
+   }
 +  input_lock_held = TRUE;
 +  requested_owner = 0;
 +  if (ftruncate (input_lock_fd, 0) < 0 || lseek (input_lock_fd, 0, SEEK_SET) < 0)
@@ -142,7 +142,7 @@ black stream, and let a persistent new client request the shared CAMSS/ISP.
  }
  
  static gboolean
-@@ -334,11 +386,12 @@
+@@ -335,11 +393,12 @@
      gst_object_unref (input_pipeline);
      input_pipeline = NULL;
    }
@@ -156,7 +156,7 @@ black stream, and let a persistent new client request the shared CAMSS/ISP.
    }
    input_disable_timeout_id = 0;
    gst_element_set_state (splash_pipeline_get (), GST_STATE_PLAYING);
-@@ -355,6 +408,38 @@
+@@ -356,6 +415,38 @@
      input_disable_timeout_id = g_timeout_add (500, input_pipeline_destroy, NULL);
  }
  
@@ -195,7 +195,7 @@ black stream, and let a persistent new client request the shared CAMSS/ISP.
  static gboolean
  v4l2sink_event_callback (gint         fd,
                           GIOCondition condition,
-@@ -380,10 +465,18 @@
+@@ -381,10 +472,18 @@
  
          memcpy (&usage, &event.u, sizeof usage);
          GST_DEBUG ("Current V4L2 client: %u", usage.count);
@@ -217,7 +217,7 @@ black stream, and let a persistent new client request the shared CAMSS/ISP.
  
          break;
        }
-@@ -523,14 +616,19 @@
+@@ -524,14 +623,19 @@
    GST_DEBUG_CATEGORY_INIT (GST_CAT_DEFAULT, "V4L2_RELAYD", 0, "v4l2-relayd");
  
    loop = g_main_loop_new (NULL, FALSE);

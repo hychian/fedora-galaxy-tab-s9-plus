@@ -1,0 +1,5 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+cp "$repo"/packaging/pipewire/patches/resolute-0001-libcamera-suppress-redundant-video-transform.patch "${1:?OUTDIR}/"

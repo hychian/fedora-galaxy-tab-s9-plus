@@ -7,7 +7,7 @@ ultra-wide camera, whose defining field of view was otherwise cropped away.
 
 --- a/src/libcamera/software_isp/debayer_egl.cpp
 +++ b/src/libcamera/software_isp/debayer_egl.cpp
-@@ -386,17 +386,18 @@ void DebayerEGL::setShaderVariableValues(eGLImage &eglImageIn, const DebayerPara
+@@ -387,17 +387,18 @@
  	GLfloat Stride = (GLfloat)width_ / (shaderStridePixels_ / bytesPerPixel_);
  	/*
  	 * Scale the output size from the native size the algorithm produces for
@@ -31,10 +31,11 @@ ultra-wide camera, whose defining field of view was otherwise cropped away.
  	};
  	/* Static const coordinates */
  	static const GLfloat vcoordinates[4][2] = {
-@@ -589,5 +593,6 @@ int DebayerEGL::debayerGPU(FrameBuffer *input, FrameBuffer *output, const Debaye
+@@ -592,6 +593,7 @@
  	setShaderVariableValues(*eglImageIn, params);
  
  	glViewport(0, 0, width_, height_);
 +	glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
  	glClear(GL_COLOR_BUFFER_BIT);
  	glDrawArrays(GL_TRIANGLE_FAN, 0, DEBAYER_OPENGL_COORDS);
+ 
