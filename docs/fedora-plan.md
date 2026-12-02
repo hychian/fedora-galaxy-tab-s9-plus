@@ -1,6 +1,6 @@
 # Plan: from Ubuntu to Fedora (draft)
 
-**Status: draft for the owner's review. Nothing here has started.**
+**Status: approved by the owner on 2026-12-01; Phase 0 in progress.**
 
 The goal is Fedora with GNOME as the default desktop, at parity with today's
 Ubuntu build. Making the port work with any desktop (Hyprland, KDE) comes
@@ -37,8 +37,9 @@ version.
 
 ## Proposed repository layout
 
-New directories sit beside the Ubuntu pipeline until Fedora reaches parity.
-The Ubuntu pipeline is then deleted, and the `gts9u` names go with it.
+The Ubuntu build is finished (its last image is already built), so the
+Ubuntu pipeline does not have to keep working: it is removed as each part is
+replaced, and new code uses `gts9p` names from the start.
 
 ```
 kernel/                 unchanged
@@ -115,21 +116,12 @@ extensions into Galaxy Companion or small daemons), Hyprland, encryption.
 - **Firmware licensing:** unchanged. Images with the owner's firmware stay
   private.
 
-## Open questions for the owner
+## Decisions (owner, 2026-12-01)
 
-1. **Fedora release:** the current stable release (recommended), or Rawhide?
-2. **How to test without losing Ubuntu.** Options:
-   - **a. Back up and replace:** copy `linuxroot` to the PC, install Fedora
-     over it, restore if needed. Simplest.
-   - **b. microSD:** Fedora root on a card, Ubuntu untouched on UFS. The X910
-     had an SD route (`build-sd-image.sh`); microSD is untested on the S9+.
-   - **c. Side by side in `linuxroot`:** Fedora in a subdirectory that the
-     initramfs switches into, Ubuntu untouched. No repartitioning, but custom
-     boot code.
-
-   Recommendation: **b** if a card works, otherwise **a**.
-3. **Package builds:** local only (mock and a local repository), or also a
-   public COPR? Recommendation: local first.
-4. **Keep Ubuntu buildable until parity?** Recommended, in case Fedora needs
-   a long time.
-5. **New packages named `gts9p-*`** from the start? Recommended.
+1. **Fedora release:** the current stable release, Fedora 45.
+2. **Testing:** Ubuntu is not needed. Fedora replaces it in `linuxroot`
+   directly; the tablet holds no important data.
+3. **Package builds:** local only (rootless podman with a Fedora aarch64
+   container, and a local dnf repository). No COPR.
+4. **Ubuntu builds:** not kept. The last Ubuntu image is final.
+5. **Names:** new packages and files are `gts9p-*` from the start.
