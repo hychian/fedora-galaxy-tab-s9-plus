@@ -1,0 +1,66 @@
+#!/bin/busybox sh
+# SPDX-License-Identifier: MIT
+#
+# init_boot ramdisk for the Galaxy Tab S9+ (SM-X810), Fedora.
+#
+# init_boot is 8 MiB and the kernel unpacks only legacy LZ4, which leaves no
+# room for a systemd initrd.  Everything needed to reach the root filesystem
+# (UFS, SCSI disk, ext4) is built into the kernel, so this only waits for
+# root=LABEL=..., mounts it read-only and hands over to the system's systemd.
+# systemd-fsck-root and systemd-remount-fs then check it and make it
+# read-write from /etc/fstab, as on any Fedora system booted without an
+# initrd root mount.
+#
+# On failure it says why on the screen and the kernel log, then exits: init
+# exiting panics the kernel, and panic=10 on the command line reboots.
+
+/bin/busybox --install -s /bin
+export PATH=/bin
+mkdir -p /proc /sys /dev /run /sysroot
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+
+say() {
+	echo "gts9p-initramfs: $*" > /dev/kmsg
+	echo "gts9p-initramfs: $*" > /dev/tty0 2>/dev/null
+}
+
+fail() {
+	say "$*"
+	say "rebooting in 10 seconds"
+	exit 1
+}
+
+root=
+fstype=ext4
+for arg in $(cat /proc/cmdline); do
+	case "$arg" in
+		root=*) root=${arg#root=} ;;
+		rootfstype=*) fstype=${arg#rootfstype=} ;;
+	esac
+done
+[ -n "$root" ] || fail "no root= on the kernel command line"
+
+# UFS enumerates a few seconds into boot.
+device=
+i=0
+while [ $i -lt 300 ]; do
+	case "$root" in
+		LABEL=*|UUID=*) device=$(findfs "$root" 2>/dev/null) ;;
+		/dev/*) [ -b "$root" ] && device=$root ;;
+	esac
+	[ -n "$device" ] && break
+	sleep 0.1
+	i=$((i + 1))
+done
+[ -n "$device" ] || fail "root $root did not appear in 30 seconds"
+
+mount -t "$fstype" -o ro "$device" /sysroot || fail "cannot mount $device ($root)"
+[ -x /sysroot/usr/lib/systemd/systemd ] || fail "$device has no /usr/lib/systemd/systemd"
+
+say "root $root is $device; starting the system"
+mount --move /dev /sysroot/dev
+mount --move /proc /sysroot/proc
+mount --move /sys /sysroot/sys
+exec switch_root /sysroot /usr/lib/systemd/systemd

@@ -1,0 +1,24 @@
+# Units this port enables (systemd presets, applied after package installation).
+# Sensors, fingerprint, cameras, Chromium launchers and Tailscale are added in
+# their phases of docs/fedora-plan.md.
+enable ubuntu-gts9u-grow-rootfs.service
+enable ubuntu-gts9u-cpu-boost.service
+enable ubuntu-gts9u-battery-capacity.service
+enable ubuntu-gts9u-panel-coldboot-recover.service
+enable ubuntu-gts9u-adsp-boot.service
+enable ubuntu-gts9u-powerkey.service
+enable ubuntu-gts9u-bluetooth-address.service
+enable ubuntu-gts9u-wifi-address.service
+enable ubuntu-gts9u-pogo-firmware.service
+enable ubuntu-gts9u-desktop-user.service
+enable ubuntu-gts9u-desktop-user.path
+enable ubuntu-gts9u-sleep-mode.service
+enable ubuntu-gts9u-rtc-time.service
+enable ubuntu-gts9u-console-hold.service
+enable ubuntu-gts9u-rtc-anchor.timer
+enable gts9p-sleep-power.timer
+enable galaxy-companion-boot-capture.service
+enable galaxy-companion-charge-limit.service
+enable galaxy-companion-spen-pairing.service
+enable sshd.service
+enable pd-mapper.service

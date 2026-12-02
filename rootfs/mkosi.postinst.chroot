@@ -1,0 +1,40 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+#
+# Runs inside the Fedora image after the packages and the extra trees
+# (kernel modules, firmware, device files, Galaxy Companion) are in place.
+set -euo pipefail
+
+kver=$(ls /usr/lib/modules)
+[ "$(echo "$kver" | wc -w)" = 1 ] || { echo "expected one kernel in /usr/lib/modules, got: $kver" >&2; exit 1; }
+
+# The installed system must keep refusing Fedora's kernel, bootloader and
+# firmware on every later dnf run, as the build did.
+grep -q '^excludepkgs=' /etc/dnf/dnf.conf ||
+	sed -n '/^excludepkgs=/p' /usr/lib/gts9p/dnf-excludes.conf >> /etc/dnf/dnf.conf
+
+# dnf skips names it cannot find; the port's own packages must all be here.
+rpm -q openssh-server busybox qrtr pd-mapper gdm gnome-shell >/dev/null
+
+depmod -a "$kver"
+
+# Units are enabled by presets (/usr/lib/systemd/system-preset/80-gts9p.preset),
+# which mkosi applies after this script.  Check that each one exists here, so
+# a renamed or missing unit fails the build instead of the boot.
+missing=0
+while read -r verb unit; do
+	[ "$verb" = enable ] || continue
+	[ -e "/usr/lib/systemd/system/$unit" ] || { echo "missing unit: $unit" >&2; missing=1; }
+done < /usr/lib/systemd/system-preset/80-gts9p.preset
+[ "$missing" = 0 ]
+# The QRTR name service is in the kernel (CONFIG_QRTR); Ubuntu's userspace
+# qrtr-ns is not needed and Fedora does not ship it.  Fedora's zram-generator
+# replaces Ubuntu's zram and swap file units.
+
+# SELinux is not active in this kernel yet (CONFIG_LSM has no selinux); it is
+# turned on in its own phase.  Until then userspace is told the same.
+sed -i 's/^SELINUX=.*/SELINUX=disabled/' /etc/selinux/config
+
+# The init_boot ramdisk (boot/initramfs/init) mounts the root read-only and
+# leaves checking and remounting it to systemd, from this entry.
+echo 'LABEL=UBTS9U_UFS / ext4 defaults 1 1' > /etc/fstab
