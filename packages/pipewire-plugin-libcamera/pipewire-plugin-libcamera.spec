@@ -30,10 +30,14 @@ The libcamera SPA plugin of PipeWire, for the Galaxy Tab S9+ cameras.
 %autosetup -p1 -n pipewire-%{version}
 
 %build
-%meson -Dauto_features=disabled -Dspa-plugins=enabled -Ddbus=disabled \
+# Plain meson: %%meson forces --auto-features=enabled, and this builds one
+# plugin with everything else off.
+%set_build_flags
+meson setup %{_vpath_builddir} --buildtype=plain --prefix=%{_prefix} --libdir=%{_libdir} \
+	--wrap-mode=nodownload --auto-features=disabled -Dspa-plugins=enabled -Ddbus=disabled \
 	-Dudev=enabled -Dlibcamera=enabled -Dsession-managers=[] -Dexamples=disabled \
 	-Dman=disabled -Dtests=disabled
-%meson_build spa/plugins/libcamera/libspa-libcamera.so
+ninja -C %{_vpath_builddir} %{?_smp_mflags} spa/plugins/libcamera/libspa-libcamera.so
 
 %install
 install -Dm0755 %{_vpath_builddir}/spa/plugins/libcamera/libspa-libcamera.so \
