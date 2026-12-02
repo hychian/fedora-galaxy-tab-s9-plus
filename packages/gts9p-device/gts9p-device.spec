@@ -93,6 +93,15 @@ for scope in system user; do
 	fi
 	printf '%s\n' $new >> "$list"
 done
+# Fingerprint login, as Ubuntu has it once fprintd is installed: authselect's
+# with-fingerprint adds pam_fprintd and sets the (locked) GNOME key
+# org.gnome.login-screen enable-fingerprint-authentication, without which
+# Settings shows no fingerprint row.  Once, so the owner can turn it off.
+if [ ! -e "$state/authselect-fingerprint" ] && command -v authselect >/dev/null &&
+		authselect current >/dev/null 2>&1; then
+	authselect enable-feature with-fingerprint >/dev/null 2>&1 || :
+	touch "$state/authselect-fingerprint"
+fi
 
 %posttrans
 # GDM's vendor keyfiles (/etc/dconf/db/gdm.d).
@@ -102,6 +111,7 @@ dconf update >/dev/null 2>&1 || :
 %dir %{_sharedstatedir}/gts9p-device
 %ghost %{_sharedstatedir}/gts9p-device/preset-applied-system
 %ghost %{_sharedstatedir}/gts9p-device/preset-applied-user
+%ghost %{_sharedstatedir}/gts9p-device/authselect-fingerprint
 
 %changelog
 * Tue Dec 01 2026 Galaxy Tab S9+ port - 1.0
