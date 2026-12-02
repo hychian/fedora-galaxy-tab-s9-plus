@@ -1,0 +1,10 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Source: packaging/gnome-presented-bridge.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+out=${1:?OUTDIR}
+tar -C "$repo/packaging/gnome-presented-bridge" -cf "$out/gts9p-presented-bridge.tar" \
+	gts9u-presented-watcher.c gts9u-presented-watcher.h
+printf 'gts9p_release %s.git%s\n' "$(git -C "$repo" rev-list --count HEAD)" \
+	"$(git -C "$repo" rev-parse --short HEAD)" > "$out/defines"

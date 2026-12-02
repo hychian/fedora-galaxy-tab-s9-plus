@@ -33,7 +33,15 @@ Requires:       libfprint >= 1:1.94.100
 Requires:       fprintd >= 1:1.94.5
 Requires:       fprintd-pam >= 1:1.94.5
 Requires:       gts9p-fingerprint
+# Gts9uPresented, for the fingerprint overlay extension
+Requires:       gts9p-presented-bridge
 Requires:       dconf
+# The camera stack (packages/libcamera, pipewire-plugin-libcamera,
+# v4l2-relayd); v4l2loopback is in gts9p-kernel.
+Requires:       libcamera >= 1:0.7.2
+Requires:       libcamera-ipa >= 1:0.7.2
+Requires:       pipewire-plugin-libcamera >= 1:1.6.12
+Requires:       v4l2-relayd
 # The fingerprint and other GTK helpers
 Requires:       python3-gobject
 Requires:       gtk4

@@ -22,7 +22,9 @@ const SENSOR = (() => {
     }
     return GTS9U_SENSOR;
 })();
-import {ShellUserVerifier} from 'resource:///org/gnome/shell/gdm/util.js';
+// GNOME 51 moved ShellUserVerifier from gdm/util.js to gdm/userVerifier.js.
+const {ShellUserVerifier} = await import('resource:///org/gnome/shell/gdm/userVerifier.js')
+    .catch(() => import('resource:///org/gnome/shell/gdm/util.js'));
 import {AuthPrompt} from 'resource:///org/gnome/shell/gdm/authPrompt.js';
 import {recoverClosedCancellation} from './authRecovery.js';
 import {answerWithoutFingerprintMessages, beginPasswordImmediately, finishPasswordImmediately} from './authParallel.js';
@@ -52,17 +54,22 @@ const INTERFACE = `
 
 export default class Gts9uFingerprintOverlay extends Extension {
     enable() {
+        // Workarounds for GNOME 46/50's login conversation.  Each is installed
+        // only when the method it wraps exists: GNOME 51 split the verifier
+        // into auth services and has no ShellUserVerifier.answerQuery.
         this._originalCancel = ShellUserVerifier.prototype.cancel;
         this._recoveryCancel = recoverClosedCancellation(this._originalCancel,
             error => error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CLOSED) ?? false,
             () => console.log('GTS9U auth: cleared closed GDM verification connection'));
         ShellUserVerifier.prototype.cancel = this._recoveryCancel;
         this._originalAnswerQuery = ShellUserVerifier.prototype.answerQuery;
-        this._parallelAnswerQuery = answerWithoutFingerprintMessages(
-            this._originalAnswerQuery,
-            error => error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED) ?? false,
-            error => console.error(`GTS9U password answer: ${error.message}`));
-        ShellUserVerifier.prototype.answerQuery = this._parallelAnswerQuery;
+        if (typeof this._originalAnswerQuery === 'function') {
+            this._parallelAnswerQuery = answerWithoutFingerprintMessages(
+                this._originalAnswerQuery,
+                error => error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED) ?? false,
+                error => console.error(`GTS9U password answer: ${error.message}`));
+            ShellUserVerifier.prototype.answerQuery = this._parallelAnswerQuery;
+        }
         this._originalBegin = AuthPrompt.prototype.begin;
         this._parallelBegin = beginPasswordImmediately(this._originalBegin);
         AuthPrompt.prototype.begin = this._parallelBegin;
@@ -189,7 +196,8 @@ export default class Gts9uFingerprintOverlay extends Extension {
         this._keyboardEventGuard = null;
         if (ShellUserVerifier.prototype.cancel === this._recoveryCancel)
             ShellUserVerifier.prototype.cancel = this._originalCancel;
-        if (ShellUserVerifier.prototype.answerQuery === this._parallelAnswerQuery)
+        if (this._parallelAnswerQuery &&
+            ShellUserVerifier.prototype.answerQuery === this._parallelAnswerQuery)
             ShellUserVerifier.prototype.answerQuery = this._originalAnswerQuery;
         if (AuthPrompt.prototype.begin === this._parallelBegin)
             AuthPrompt.prototype.begin = this._originalBegin;
