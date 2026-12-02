@@ -53,7 +53,10 @@ magic_of() {
 	case $1 in
 		boot|init_boot) echo 414e44524f494421 ;;  # ANDROID!
 		vendor_boot) echo 564e4452424f4f54 ;;     # VNDRBOOT
-		dtbo) echo d7b7ab1e ;;
+		# This port's dtbo is deliberately not a DT table (zero header, AVB
+		# footer) so ABL uses the DTB appended to the kernel; see
+		# scripts/build-android-v4-bundle.sh.
+		dtbo) echo 00000000 ;;
 	esac
 }
 sum_of() { sha256sum "$1" | cut -d' ' -f1; }
