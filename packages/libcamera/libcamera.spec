@@ -94,7 +94,7 @@ export CXXFLAGS="%{optflags} -Wno-deprecated-declarations --param=max-devirt-tar
     %{?__debug_package:%{__debug_install_post}} \
     %{__arch_install_post} \
     %{__os_install_post} \
-    %{_builddir}/%{name}-%{version}-build/%{name}-%{commit}/src/ipa/ipa-sign-install.sh %{_builddir}/%{name}-%{version}-build/%{name}-%{commit}/%{_vpath_builddir}/src/ipa-priv-key.pem %{buildroot}/%{_libdir}/libcamera/ipa/ipa_*.so \
+    %{builddir}/%{name}-%{commit}/src/ipa/ipa-sign-install.sh %{builddir}/%{name}-%{commit}/%{_vpath_builddir}/src/ipa-priv-key.pem %{buildroot}/%{_libdir}/libcamera/ipa/ipa_*.so \
 %{nil}
 
 %install
