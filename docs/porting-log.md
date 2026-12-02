@@ -2573,3 +2573,15 @@ the Ubuntu build that enrolled at once. Open question for the owner: did the
 target turn bright while the finger was on it? The GDM greeter's overlay logs
 "already disposed" errors at login (its 50 ms poll outlives the greeter);
 harmless, to be cleaned up.
+
+**Owner, later the same day.** The GTK 4 squares are gone. Fingerprint
+enrolment now works and the finger unlocks, "still a bit overly picky":
+this boot's records show 17 `sample result=0` against 25 `result=39` and one
+`verify result=0` match. Nothing in the fingerprint stack changed between
+the failed and the working attempt, only reboots (and the restored sensor
+registry, the Turnip variable); the earlier failure stays unexplained.
+Enrolling under permissive SELinux logged the denials the policy module
+needs for fprintd (`fprintd_t`): `/run/gts9u-fingerprint*` (`var_run_t`,
+create/rename/unlink, ~500 dir writes), `/var/lib/gts9u-fingerprint`
+(`var_lib_t`), sysfs writes (`fod_mode`, `fod_rect`) and a `device_t`
+character device (`/dev/tee0` or `/dev/k250a`).
