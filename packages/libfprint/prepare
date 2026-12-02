@@ -1,0 +1,11 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# The EL721 driver, its offline tests and the Fedora core patch live in
+# packaging/libfprint.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+out=${1:?OUTDIR}
+src=$repo/packaging/libfprint
+tar -C "$src" -cf "$out/el721-driver.tar" \
+	$(cd "$src" && ls el721*.c el721*.h | grep -v -e selftest -e secure-owner)
+cp "$src/patches/0001-el721-platform-driver-fedora.patch" "$out/"
