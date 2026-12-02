@@ -22,3 +22,4 @@ enable galaxy-companion-charge-limit.service
 enable galaxy-companion-spen-pairing.service
 enable sshd.service
 enable pd-mapper.service
+disable ModemManager.service
