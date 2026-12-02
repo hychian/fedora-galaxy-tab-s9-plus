@@ -1,0 +1,6 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# The patches live with the other sensor patches in packaging/sensors.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+cp "$repo"/packaging/sensors/{fix-early-ssc-claim-race,announce-sensors-after-ssc-discovery}.patch "${1:?OUTDIR}/"

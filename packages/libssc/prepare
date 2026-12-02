@@ -1,0 +1,6 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# The patches live with the other sensor patches in packaging/sensors.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+cp "$repo"/packaging/sensors/{fix-ssc-sync-wait-busy-loop,use-samsung-auto-brightness}.patch "${1:?OUTDIR}/"

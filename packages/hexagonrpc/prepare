@@ -1,0 +1,8 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# The patches and udev rule live with the other sensor files in packaging/sensors.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+s=$repo/packaging/sensors
+cp "$s"/{support-samsung-sensor-registry-writes,fix-fwrite-arity,add-apps-std-rename,raise-listener-inbuf-limit}.patch \
+	"$s/10-fastrpc.rules" "${1:?OUTDIR}/"

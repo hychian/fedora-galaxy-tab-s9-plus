@@ -12,7 +12,8 @@
 #
 # Environment:
 #   PORT_DIR        workspace (default: the directory above this repository)
-#   FIRMWARE_TREE   directory holding usr/lib/firmware for the tablet
+#   FIRMWARE_TREE   the tablet's usr/lib/firmware and usr/share/qcom, made by
+#                   scripts/gts9p/extract-firmware-tree.sh
 #                   (default $PORT_DIR/work/build/fedora/firmware-tree)
 #
 # The output carries the owner's firmware and is for that tablet only.
