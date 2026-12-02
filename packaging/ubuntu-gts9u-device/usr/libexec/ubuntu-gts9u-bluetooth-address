@@ -133,6 +133,10 @@ done
 now=$(current_address)
 if [ "$now" = "$address" ]; then
 	log "applied the native address after ${i}s; hci0 is now $now"
+	# BlueZ 5.88 (Fedora 45) keeps the controller it adopted with the null
+	# address, where 5.72 picked the change up by itself.  Restart it once;
+	# --no-block because this unit is ordered after bluetooth.service.
+	systemctl --no-block try-restart bluetooth.service
 else
 	log "the address did not take; hci0 is still $now"
 fi
