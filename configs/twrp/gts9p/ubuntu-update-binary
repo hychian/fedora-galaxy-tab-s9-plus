@@ -233,6 +233,51 @@ android_name() {
     return 1
 }
 
+# Keeps the Android boot set across a reinstall.
+#
+# When the boot partitions already hold Linux there is no Android set to read
+# from them, but the system being replaced usually saved one in its own root
+# filesystem -- which the next step overwrites.  Copy it to the recovery's RAM
+# first (about 216 MiB), check each copy, and seed_boot_sets puts it into the
+# new root filesystem.  Read-only on the old filesystem; never aborts.
+CARRIED_ANDROID=/tmp/gts9u-android-set
+carry_android_set() {
+    rm -rf "$CARRIED_ANDROID"
+    booting_ubuntu || return 0
+    old=/tmp/gts9u-old-root
+    mkdir -p "$old" 2>/dev/null
+    mount -t ext4 -o ro "$DATA_TARGET" "$old" 2>/dev/null || return 0
+    src="$old$BOOT_SETS_DIR/android"
+    complete=1
+    for part in boot init_boot vendor_boot dtbo; do
+        [ -s "$src/$part.img" ] || complete=0
+    done
+    free_kb="$(df -k /tmp 2>/dev/null | tail -n 1 | awk '{print $4}')"
+    case "$free_kb" in
+        ''|*[!0-9]*) free_kb=0 ;;
+    esac
+    if [ "$complete" -eq 1 ] && [ "$free_kb" -gt 262144 ]; then
+        mkdir -p "$CARRIED_ANDROID"
+        for part in boot init_boot vendor_boot dtbo; do
+            if ! cp "$src/$part.img" "$CARRIED_ANDROID/$part.img" 2>/dev/null ||
+               ! cmp -s "$src/$part.img" "$CARRIED_ANDROID/$part.img"; then
+                rm -rf "$CARRIED_ANDROID"
+                break
+            fi
+        done
+        for file in name.txt kind; do
+            [ -d "$CARRIED_ANDROID" ] && [ -f "$src/$file" ] && \
+                cp "$src/$file" "$CARRIED_ANDROID/$file" 2>/dev/null
+        done
+        [ -d "$CARRIED_ANDROID" ] && \
+            ui_print "Kept the saved Android boot set from the system being replaced."
+    elif [ "$complete" -eq 1 ]; then
+        ui_print "Not enough recovery memory to keep the saved Android boot set."
+    fi
+    umount "$old" 2>/dev/null
+    return 0
+}
+
 # Seeds the dual-boot sets inside the Ubuntu root filesystem just written.
 #
 # Called with the boot partitions still holding Android's images.  Never
@@ -283,6 +328,17 @@ seed_boot_sets() {
                 break
             }
     done
+
+    if [ "$SEED_ANDROID" -eq 0 ] && [ -d "$CARRIED_ANDROID" ]; then
+        mkdir -p "$ROOTFS_MOUNT$BOOT_SETS_DIR/android" 2>/dev/null
+        if cp "$CARRIED_ANDROID"/* "$ROOTFS_MOUNT$BOOT_SETS_DIR/android/" 2>/dev/null; then
+            ui_print "Restored the saved Android boot set; you can switch back to it."
+        else
+            ui_print "Could not restore the saved Android boot set."
+            rm -rf "$ROOTFS_MOUNT$BOOT_SETS_DIR/android"
+        fi
+        rm -rf "$CARRIED_ANDROID"
+    fi
 
     if [ "$SEED_ANDROID" -eq 1 ]; then
         mkdir -p "$ROOTFS_MOUNT$BOOT_SETS_DIR/android" 2>/dev/null
@@ -525,6 +581,9 @@ fi
 # images it had before, so it is one retry away from where it started rather
 # than holding a new kernel with no system to boot.
 if [ "$HAS_ROOTFS_IMAGE" -eq 1 ]; then
+    if [ "$ROOT_PART" = linuxroot ]; then
+        carry_android_set
+    fi
     ui_print "Writing the Ubuntu root filesystem. This takes several minutes."
     unzip -p "$ZIPFILE" rootfs.img | \
         dd of="$DATA_TARGET" bs=4M || abort "failed to write the root filesystem"
