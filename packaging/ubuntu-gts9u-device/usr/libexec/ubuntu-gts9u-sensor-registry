@@ -30,6 +30,25 @@ tree=/usr/share/qcom/sm8550/Samsung/gts9uwifi
 
 [ -d "$tree" ] || exit 0
 
+# The DSP rewrites some registry files in place (fopen "w"), e.g. the
+# magnetometer calibration akmlib.magcal.volatile.  A reboot during that write
+# leaves the file empty, and from then on every boot ends in the sns_registry
+# request above and no sensors.  Keep a copy of each non-empty file and put it
+# back when its file is found empty.  (sensors_registry is meant to be empty.)
+good=/var/lib/gts9u-sensor-registry
+mkdir -p "$good"
+(cd "$tree/sensors/registry" && find . -maxdepth 1 -type f ! -name sensors_registry) |
+while read -r f; do
+	f=${f#./}
+	if [ -s "$tree/sensors/registry/$f" ]; then
+		cmp -s "$tree/sensors/registry/$f" "$good/$f" 2>/dev/null ||
+			cp "$tree/sensors/registry/$f" "$good/$f"
+	elif [ -s "$good/$f" ]; then
+		echo "ubuntu-gts9u-sensor-registry: $f was empty; restored" >&2
+		cp "$good/$f" "$tree/sensors/registry/$f"
+	fi
+done
+
 # Only the config inputs are compared against the cache, but normalising the
 # whole tree keeps it byte-for-byte reproducible and costs nothing.
 find "$tree" -exec touch -h -d @0 {} +
