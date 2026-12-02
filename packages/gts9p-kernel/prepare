@@ -1,0 +1,41 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+#
+# Make gts9p-kernel's source for scripts/build-rpms.sh:
+#   prepare OUTDIR   writes OUTDIR/gts9p-kernel.tar and OUTDIR/defines
+#
+# Environment: KERNEL_OUT_DIR, a scripts/build-mainline-kernel.sh output
+# (required: which kernel build to package is a deliberate choice).
+#
+# The package carries the boot set, whose vendor_boot holds the tablet's own
+# Bluetooth firmware: it is for this tablet only and must not be published.
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+out=${1:?usage: prepare OUTDIR}
+kernel_out=${KERNEL_OUT_DIR:?set KERNEL_OUT_DIR to the kernel build to package}
+
+die() { echo "gts9p-kernel: $*" >&2; exit 1; }
+kver=$(cat "$kernel_out/kernel.release")
+modules=$kernel_out/modules-root/usr/lib/modules/$kver
+[ -f "$modules/modules.dep" ] || die "no modules for $kver in $kernel_out"
+[ -z "$(git -C "$repo" status --porcelain -- boot configs/vendor_boot scripts/build-android-v4-bundle.sh scripts/gts9p/build-boot-set.sh)" ] ||
+	die "uncommitted changes to the boot set inputs"
+
+mkdir -p "$out/tree/usr/lib/modules"
+cp -a "$modules" "$out/tree/usr/lib/modules/"
+bash "$repo/scripts/gts9p/build-boot-set.sh" "$kernel_out" "$out/tree/usr/lib/modules/$kver/android"
+install -D -m 0755 "$(dirname "$0")/gts9p-kernel-install" "$out/tree/usr/libexec/gts9p-kernel-install"
+find "$out/tree" -type d -exec chmod 0755 {} +
+tar -C "$out/tree" --owner=0 --group=0 --numeric-owner --sort=name -cf "$out/gts9p-kernel.tar" .
+rm -rf "$out/tree"
+
+# Version: the kernel's (7.2.9 from 7.2.9-dirty).  Release: commits on the
+# branch, then the kernel image's hash, so a rebuilt kernel is told apart.
+image=$(sha256sum "$kernel_out/Image.gz" | cut -c1-8)
+{
+	printf 'gts9p_kver %s\n' "$kver"
+	printf 'gts9p_kversion %s\n' "${kver%%-*}"
+	printf 'gts9p_release %s.git%s.k%s\n' "$(git -C "$repo" rev-list --count HEAD)" \
+		"$(git -C "$repo" rev-parse --short HEAD)" "$image"
+} > "$out/defines"

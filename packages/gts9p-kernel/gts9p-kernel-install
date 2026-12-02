@@ -1,0 +1,121 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+# Write the boot set shipped in /usr/lib/modules/KVER/android to the tablet's
+# boot partitions.  Run by gts9p-kernel after each installation or upgrade.
+#
+#   gts9p-kernel-install KVER
+#
+# The tablet boots from boot, init_boot, vendor_boot and dtbo (Android boot
+# header v4); there is no bootloader to configure.  For each partition whose
+# content differs from the package's image:
+#
+#  - every image is checked against the package's SHA256SUMS and its
+#    partition's size and magic before anything is written;
+#  - the partition's current content is saved to /var/lib/gts9p-kernel/previous
+#    and read back, all of them before the first write;
+#  - the image is written synchronously and the partition read back from
+#    storage; if it differs, the saved content is put back.
+#
+# Then Linux's saved boot set (what Galaxy Companion's dual-boot switch
+# restores when coming back from Android) gets the same images.  vbmeta and
+# Android's saved set are never touched.
+#
+# Outside the tablet -- an image build, a container, any other machine -- it
+# does nothing.
+set -eu
+
+kver=${1:?usage: gts9p-kernel-install KVER}
+src=/usr/lib/modules/$kver/android
+state=/var/lib/gts9p-kernel
+linux_set=/var/lib/gts9u-boot-sets/ubuntu
+
+log() { echo "gts9p-kernel: $*"; }
+fail() { echo "gts9p-kernel: $*" >&2; echo "gts9p-kernel: the boot partitions were NOT updated" >&2; exit 1; }
+
+if ! grep -qa 'samsung,gts9pwifi' /proc/device-tree/compatible 2>/dev/null; then
+	log "not running on an SM-X810; boot partitions left alone"
+	exit 0
+fi
+if systemd-detect-virt -q --chroot || systemd-detect-virt -q --container; then
+	log "in a chroot or container; boot partitions left alone"
+	exit 0
+fi
+
+size_of() {
+	case $1 in
+		boot|vendor_boot) echo 100663296 ;;
+		init_boot) echo 8388608 ;;
+		dtbo) echo 16777216 ;;
+	esac
+}
+magic_of() {
+	case $1 in
+		boot|init_boot) echo 414e44524f494421 ;;  # ANDROID!
+		vendor_boot) echo 564e4452424f4f54 ;;     # VNDRBOOT
+		dtbo) echo d7b7ab1e ;;
+	esac
+}
+sum_of() { sha256sum "$1" | cut -d' ' -f1; }
+expected() { awk -v n="$1.img" '$2 == n { print $1 }' "$src/SHA256SUMS"; }
+
+[ -f "$src/SHA256SUMS" ] || fail "no boot set in $src"
+changed=
+for part in boot init_boot vendor_boot dtbo; do
+	img=$src/$part.img
+	dev=/dev/disk/by-partlabel/$part
+	want=$(expected "$part")
+	[ "${#want}" -eq 64 ] || fail "SHA256SUMS has no $part.img"
+	[ "$(sum_of "$img")" = "$want" ] || fail "$img does not match SHA256SUMS"
+	[ -b "$dev" ] || fail "no partition $part"
+	size=$(size_of "$part")
+	[ "$(blockdev --getsize64 "$dev")" = "$size" ] || fail "$part is not $size bytes"
+	[ "$(stat -c %s "$img")" = "$size" ] || fail "$part.img is not $size bytes"
+	magic=$(magic_of "$part")
+	[ "$(head -c $(( ${#magic} / 2 )) "$img" | od -An -tx1 | tr -d ' \n')" = "$magic" ] ||
+		fail "$part.img has the wrong magic"
+	[ "$(sum_of "$dev")" = "$want" ] || changed="$changed $part"
+done
+
+if [ -z "$changed" ]; then
+	log "boot partitions already hold $kver"
+else
+	# Save everything about to change, before the first write.
+	rm -rf "$state/previous.new"
+	mkdir -p -m 0700 "$state/previous.new"
+	for part in $changed; do
+		dev=/dev/disk/by-partlabel/$part
+		dd if="$dev" of="$state/previous.new/$part.img" bs=4M status=none
+		[ "$(sum_of "$state/previous.new/$part.img")" = "$(sum_of "$dev")" ] ||
+			fail "could not save $part"
+	done
+	( cd "$state/previous.new" && sha256sum ./*.img > SHA256SUMS )
+	rm -rf "$state/previous"
+	mv "$state/previous.new" "$state/previous"
+	log "previous images of$changed saved in $state/previous"
+
+	for part in $changed; do
+		dev=/dev/disk/by-partlabel/$part
+		dd if="$src/$part.img" of="$dev" bs=4M conv=fsync status=none
+		sync
+		echo 3 > /proc/sys/vm/drop_caches
+		if [ "$(sum_of "$dev")" != "$(expected "$part")" ]; then
+			dd if="$state/previous/$part.img" of="$dev" bs=4M conv=fsync status=none
+			fail "$part read back wrong after writing; the saved image was put back"
+		fi
+		log "wrote $part"
+	done
+fi
+
+# Galaxy Companion restores this set when switching back from Android.
+if [ -d "$linux_set" ]; then
+	for part in boot init_boot vendor_boot dtbo; do
+		want=$(expected "$part")
+		[ -f "$linux_set/$part.img" ] && [ "$(sum_of "$linux_set/$part.img")" = "$want" ] && continue
+		cp "$src/$part.img" "$linux_set/$part.img.new"
+		[ "$(sum_of "$linux_set/$part.img.new")" = "$want" ] || fail "could not copy $part to $linux_set"
+		mv "$linux_set/$part.img.new" "$linux_set/$part.img"
+		log "updated $linux_set/$part.img"
+	done
+fi
+[ -z "$changed" ] || log "reboot to start $kver"

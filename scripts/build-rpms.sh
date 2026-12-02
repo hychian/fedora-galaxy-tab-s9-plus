@@ -7,8 +7,14 @@
 #
 #   scripts/build-rpms.sh [PACKAGE...]     default: every directory in packages/
 #
+# A package's sources are either downloaded (URLs in the spec, pinned in
+# sources.sha256) or made here: an executable packages/<pkg>/prepare is run
+# with an empty directory, puts its sources there, and may write a `defines`
+# file of "macro value" lines passed to rpmbuild (versions).
+#
 # Environment: PORT_DIR (default: the directory above this repository),
-# FEDORA_RELEASE (default 45).
+# FEDORA_RELEASE (default 45), and whatever a prepare script needs
+# (gts9p-kernel: KERNEL_OUT_DIR).
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -27,22 +33,36 @@ for pkg in "$@"; do
 	spec=$repo/packages/$pkg/$pkg.spec
 	[ -f "$spec" ] || { echo "build-rpms: no $spec" >&2; exit 1; }
 	echo "== $pkg"
+	local_src=$port/work/build/build/rpm-local/$pkg
+	case "$local_src" in "$port"/work/build/build/rpm-local/?*) rm -rf -- "$local_src" ;; esac
+	mkdir -p "$local_src"
+	if [ -x "$repo/packages/$pkg/prepare" ]; then
+		"$repo/packages/$pkg/prepare" "$local_src"
+	fi
 	podman run --rm --arch arm64 \
-		-v "$repo/packages/$pkg:/src:ro,z" -v "$cache:/sources:z" -v "$out:/out:z" \
+		-v "$repo/packages/$pkg:/src:ro,z" -v "$local_src:/local:ro,z" \
+		-v "$cache:/sources:z" -v "$out:/out:z" \
 		"$image" bash -euo pipefail -c '
 			dnf5 -q -y install rpm-build rpmdevtools "dnf5-command(builddep)" >/dev/null
 			top=$HOME/rpmbuild; mkdir -p "$top"/SOURCES "$top"/SPECS
 			cp /src/* "$top/SOURCES/"; cp /src/*.spec "$top/SPECS/"
-			[ -f /src/sources.sha256 ] || { echo "no sources.sha256" >&2; exit 1; }
 			spec=$(ls "$top"/SPECS/*.spec)
-			spectool -g -C /sources "$spec" >/dev/null
-			# Every downloaded source must match its pinned hash.
-			(cd /sources && sha256sum -c --quiet /src/sources.sha256)
-			while read -r _ f; do cp "/sources/$f" "$top/SOURCES/"; done < /src/sources.sha256
-			dnf5 -q -y builddep "$spec" >/dev/null
-			rpmbuild -bb "$spec"
+			defs=()
+			if [ -f /local/defines ]; then
+				while read -r name value; do defs+=(--define "$name $value"); done < /local/defines
+			fi
+			if [ -f /src/sources.sha256 ]; then
+				spectool "${defs[@]}" -g -C /sources "$spec" >/dev/null
+				# Every downloaded source must match its pinned hash.
+				(cd /sources && sha256sum -c --quiet /src/sources.sha256)
+				while read -r _ f; do cp "/sources/$f" "$top/SOURCES/"; done < /src/sources.sha256
+			fi
+			find /local -maxdepth 1 -type f ! -name defines -exec cp {} "$top/SOURCES/" \;
+			dnf5 -q -y builddep "${defs[@]}" "$spec" >/dev/null
+			rpmbuild "${defs[@]}" -bb "$spec"
 			cp "$top"/RPMS/*/*.rpm /out/
 		'
+	rm -rf -- "$local_src"
 done
 
 podman run --rm --arch arm64 -v "$out:/out:z" "$image" bash -euo pipefail -c '
