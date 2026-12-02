@@ -1,4 +1,4 @@
-# Samsung Galaxy Tab S9 Ultra (SM-X910), S Pen
+# Samsung Galaxy Tab S9+ (SM-X810), S Pen
 #
 # The Wacom W90xx EMR digitiser sits under the panel and is reached over I2C at
 # address 0x56 by this port's samsung_wacom_w90xx driver.
@@ -15,20 +15,21 @@
 #
 # IntegratedIn=Display is the line that matters.  The rest is description.
 #
-# Width and Height are inches: the panel is 14.6 in diagonal at 2960 x 1848,
-# which is 12.4 by 7.7.
+# Width and Height are millimetres (libwacom 2.15 and later; whole inches
+# before): the panel is 12.4 in diagonal at 2800 x 1752, about 267 by 167.
 #
 # Touch=false is deliberate.  The finger digitiser is a separate Goodix
 # controller with its own driver and its own input device; claiming it here
 # would make GNOME look for touch on the pen.
 
 [Device]
-Name=Samsung Galaxy Tab S9 Ultra S Pen
-ModelName=EJ-PX910
-DeviceMatch=i2c:056a:0000
+Name=Samsung Galaxy Tab S9+ S Pen
+ModelName=EJ-PX710
+# Fields separated by | (libwacom 2.19 rejects the old i2c:056a:0000).
+DeviceMatch=i2c|056a|0000
 Class=ISDV4
-Width=12
-Height=8
+Width=267
+Height=167
 IntegratedIn=Display;System
 Styli=@generic-no-eraser;
 

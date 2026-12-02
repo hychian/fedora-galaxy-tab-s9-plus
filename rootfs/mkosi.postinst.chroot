@@ -14,7 +14,7 @@ grep -q '^excludepkgs=' /etc/dnf/dnf.conf ||
 	sed -n '/^excludepkgs=/p' /usr/lib/gts9p/dnf-excludes.conf >> /etc/dnf/dnf.conf
 
 # dnf skips names it cannot find; the port's own packages must all be here.
-rpm -q openssh-server busybox qrtr pd-mapper gdm gnome-shell >/dev/null
+rpm -q openssh-server busybox qrtr pd-mapper gdm gnome-shell bluez-deprecated python3-markdown-it-py >/dev/null
 
 depmod -a "$kver"
 
