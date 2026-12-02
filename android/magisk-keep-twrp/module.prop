@@ -1,0 +1,6 @@
+id=gts9p-keep-twrp
+name=Keep TWRP (Galaxy Tab S9+)
+version=1.0
+versionCode=1
+author=Galaxy Tab S9+ port
+description=Stops One UI from writing its stock recovery back over TWRP at boot (vendor_flash_recovery becomes a no-op).

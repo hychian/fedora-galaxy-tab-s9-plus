@@ -45,6 +45,16 @@ tar -H ustar -cf twrp-gts9p-V2.tar recovery.img
 4. Leave Download Mode with Volume Down + Power until the screen goes dark,
    then immediately Volume Up + Power to land in TWRP.
 
+## Keeping TWRP with Magisk
+
+One UI's `vendor_flash_recovery` service runs `/vendor/bin/install-recovery.sh`
+at every boot, which rebuilds the stock recovery over TWRP from `boot` and
+`/vendor/recovery-from-boot.p`. With Magisk on One UI, the module in
+`android/magisk-keep-twrp` (built by `scripts/gts9p/build-magisk-keep-twrp.sh`
+into `work/build/out/gts9p-keep-twrp.zip`) replaces that script with a no-op.
+Install it from Magisk → Modules → Install from storage and reboot. It writes
+no partition; removing the module brings the stock behaviour back.
+
 ## When One UI has replaced TWRP
 
 If One UI boots before TWRP has run once, it writes its stock recovery back.
