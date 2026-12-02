@@ -31,7 +31,7 @@ trap 'rm -rf "$work"' EXIT
 
 # Fedora's busybox (static, musl).
 podman run --rm --arch arm64 -v "$work:/out:z" "registry.fedoraproject.org/fedora:$release" \
-	bash -euo pipefail -c 'cd /out && dnf5 -q download busybox >/dev/null && rpm2cpio busybox-*.rpm |
+	bash -euo pipefail -c 'dnf5 -q -y install cpio >/dev/null && cd /out && dnf5 -q download busybox >/dev/null && rpm2cpio busybox-*.rpm |
 		cpio -id --quiet ./usr/bin/busybox && rpm -qp --qf "%{NVRA}\n" busybox-*.rpm > busybox.nvra'
 echo "build-boot-set: $(cat "$work/busybox.nvra")"
 python3 -I "$repo/boot/make-initramfs.py" "$work/usr/bin/busybox" "$work/initramfs.img"
