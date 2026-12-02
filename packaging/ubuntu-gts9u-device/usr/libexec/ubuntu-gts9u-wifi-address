@@ -37,7 +37,12 @@ umount "$mountpoint"
 
 install -d -m 0755 /run/NetworkManager/conf.d
 tmp=$(mktemp /run/NetworkManager/conf.d/.wifi-address.XXXXXX)
-printf '[connection]\nwifi.cloned-mac-address=%s\n' "$address" > "$tmp"
+# A named, device-matched section: NetworkManager reads a plain [connection]
+# section last, after Fedora's own [connection.22-wifi-mac-addr]
+# (wifi.cloned-mac-address=stable-ssid), which then gave every network a
+# generated address instead of this one.
+printf '[connection.90-gts9u-wifi-address]\nmatch-device=type:wifi\nwifi.cloned-mac-address=%s\n' \
+	"$address" > "$tmp"
 chmod 0644 "$tmp"
 mv -f -- "$tmp" "$target"
 tmp=
