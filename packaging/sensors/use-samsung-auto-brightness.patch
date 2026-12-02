@@ -45,7 +45,7 @@ precede samsung,gts9uwifi, so testing only the first string would miss it.
  void
  ssc_sensor_light_new (GCancellable *cancellable, GAsyncReadyCallback callback, gpointer user_data)
  {
-@@ -274,6 +294,6 @@
+@@ -274,7 +294,7 @@
  			cancellable,
  			callback,
  			user_data,
@@ -53,3 +53,4 @@ precede samsung,gts9uwifi, so testing only the first string would miss it.
 +			SSC_SENSOR_DATA_TYPE, light_data_type (),
  			NULL);
  }
+ 
