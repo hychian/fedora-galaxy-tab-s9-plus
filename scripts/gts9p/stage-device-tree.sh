@@ -19,6 +19,15 @@ tar -C "$repo/packaging/ubuntu-gts9u-device" -c \
 	tar -C "$dest" -x
 tar -C "$repo/packaging/gts9p" -c --exclude=./etc/apt --exclude=./README.md . | tar -C "$dest" -x
 
+# Fedora's GDM reads vendor dconf keyfiles from the gdm system database
+# (/etc/dconf/db/gdm.d, compiled by dconf update), not Ubuntu's
+# /usr/share/gdm/dconf.
+if [ -d "$dest/usr/share/gdm/dconf" ]; then
+	mkdir -p "$dest/etc/dconf/db/gdm.d"
+	mv "$dest"/usr/share/gdm/dconf/* "$dest/etc/dconf/db/gdm.d/"
+	rmdir "$dest/usr/share/gdm/dconf" "$dest/usr/share/gdm" 2>/dev/null || :
+fi
+
 # git keeps only the x bit, and most of these scripts are 0644 in it; the
 # Debian build set the modes (build-device-package.sh), so set them the same
 # way.

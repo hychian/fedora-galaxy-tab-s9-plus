@@ -28,6 +28,12 @@ Requires:       bluez-deprecated
 Requires:       libssc
 Requires:       hexagonrpc
 Requires:       iio-sensor-proxy >= 1:3.9
+# The fingerprint stack (packages/libfprint, fprintd, gts9p-fingerprint)
+Requires:       libfprint >= 1:1.94.100
+Requires:       fprintd >= 1:1.94.5
+Requires:       fprintd-pam >= 1:1.94.5
+Requires:       gts9p-fingerprint
+Requires:       dconf
 # The fingerprint and other GTK helpers
 Requires:       python3-gobject
 Requires:       gtk4
@@ -79,6 +85,10 @@ for scope in system user; do
 	fi
 	printf '%s\n' $new >> "$list"
 done
+
+%posttrans
+# GDM's vendor keyfiles (/etc/dconf/db/gdm.d).
+dconf update >/dev/null 2>&1 || :
 
 %files -f %{_builddir}/gts9p-device.files
 %dir %{_sharedstatedir}/gts9p-device
