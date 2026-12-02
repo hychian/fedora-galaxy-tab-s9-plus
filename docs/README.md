@@ -22,6 +22,7 @@ and its documents that still apply to the shared hardware are kept in
 | [sleep.md](sleep.md) | **Sleep status**: light/deep sleep, what makes the SoC sleep, battery drain and its known causes, the resets in sleep, what is missing |
 | [porting-log.md](porting-log.md) | Chronological engineering record for this board |
 | [Roadmap.md](Roadmap.md) | The owner's goals, in order of importance |
+| [fedora-plan.md](fedora-plan.md) | **Draft**: moving from Ubuntu to Fedora with GNOME |
 | [reference/](reference/README.md) | The Ultra port's documents on the shared SoC, userspace and boot chain |
 
 Scripts specific to this board live in `scripts/gts9p/`.
