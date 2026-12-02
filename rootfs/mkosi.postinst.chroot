@@ -33,9 +33,11 @@ done < /usr/lib/systemd/system-preset/80-gts9p.preset
 # qrtr-ns is not needed and Fedora does not ship it.  Fedora's zram-generator
 # replaces Ubuntu's zram and swap file units.
 
-# SELinux is not active in this kernel yet (CONFIG_LSM has no selinux); it is
-# turned on in its own phase.  Until then userspace is told the same.
-sed -i 's/^SELINUX=.*/SELINUX=disabled/' /etc/selinux/config
+# SELinux permissive while its policy is checked on this hardware (phase 5).
+# A kernel without SELinux in CONFIG_LSM ignores it; selinux-autorelabel-mark
+# flags the filesystem on such boots, and the first boot with an SELinux
+# kernel relabels it (the image is built without labels) and reboots once.
+sed -i 's/^SELINUX=.*/SELINUX=permissive/' /etc/selinux/config
 
 # The init_boot ramdisk (boot/initramfs/init) mounts the root read-only and
 # leaves checking and remounting it to systemd, from this entry.
