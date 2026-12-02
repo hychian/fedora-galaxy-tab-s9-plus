@@ -44,6 +44,11 @@ for pkg in "$@"; do
 		-v "$cache:/sources:z" -v "$out:/out:z" \
 		"$image" bash -euo pipefail -c '
 			dnf5 -q -y install rpm-build rpmdevtools "dnf5-command(builddep)" >/dev/null
+			# Packages built earlier (libssc for iio-sensor-proxy) as a repository.
+			if [ -f /out/repodata/repomd.xml ]; then
+				printf "[gts9p-local]\nname=gts9p local\nbaseurl=file:///out\ngpgcheck=0\n" \
+					> /etc/yum.repos.d/gts9p-local.repo
+			fi
 			top=$HOME/rpmbuild; mkdir -p "$top"/SOURCES "$top"/SPECS
 			cp /src/* "$top/SOURCES/"; cp /src/*.spec "$top/SPECS/"
 			spec=$(ls "$top"/SPECS/*.spec)
@@ -61,6 +66,7 @@ for pkg in "$@"; do
 			dnf5 -q -y builddep "${defs[@]}" "$spec" >/dev/null
 			rpmbuild "${defs[@]}" -bb "$spec"
 			cp "$top"/RPMS/*/*.rpm /out/
+			dnf5 -q -y install createrepo_c >/dev/null && createrepo_c -q --update /out
 		'
 	rm -rf -- "$local_src"
 done

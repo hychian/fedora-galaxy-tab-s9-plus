@@ -11,11 +11,9 @@ Initialize all D-Bus bookkeeping before publishing the objects, treat a driver
 which is discovered but not open yet as pending, and start it after open when a
 client already claimed it.
 
-diff --git a/src/iio-sensor-proxy.c b/src/iio-sensor-proxy.c
-index 2c7433d..a7dba30 100644
 --- a/src/iio-sensor-proxy.c
 +++ b/src/iio-sensor-proxy.c
-@@ -522,7 +522,8 @@ handle_generic_method_call (SensorData            *data,
+@@ -522,7 +522,8 @@
  							   NULL);
  		g_hash_table_insert (ht, g_strdup (sender), GUINT_TO_POINTER (watch_id));
  
@@ -25,8 +23,8 @@ index 2c7433d..a7dba30 100644
  			SensorDevice *sensor_device = DEVICE_FOR_TYPE(driver_type);
  
  			/* No other clients for this sensor? Start it */
-@@ -723,6 +724,17 @@ bus_acquired_handler (GDBusConnection *connection,
- 	    };
+@@ -723,6 +724,17 @@
+     };
  	guint i;
  
 +	/*
@@ -43,7 +41,7 @@ index 2c7433d..a7dba30 100644
  	g_dbus_connection_register_object (connection,
  					   SENSOR_PROXY_DBUS_PATH,
  					   data->introspection_data->interfaces[0],
-@@ -739,12 +750,6 @@ bus_acquired_handler (GDBusConnection *connection,
+@@ -739,12 +751,6 @@
  					   NULL,
  					   NULL);
  
@@ -56,7 +54,7 @@ index 2c7433d..a7dba30 100644
  	data->connection = g_object_ref (connection);
  }
  
-@@ -765,8 +770,6 @@ name_acquired_handler (GDBusConnection *connection,
+@@ -765,8 +771,6 @@
  	for (i = 0; i < NUM_SENSOR_TYPES; i++) {
  		SensorDevice *sensor_device;
  
@@ -65,7 +63,7 @@ index 2c7433d..a7dba30 100644
  		if (!driver_type_exists (data, i))
  			continue;
  
-@@ -779,6 +782,14 @@ name_acquired_handler (GDBusConnection *connection,
+@@ -779,6 +783,14 @@
  		}
  
  		DEVICE_FOR_TYPE(i) = sensor_device;
