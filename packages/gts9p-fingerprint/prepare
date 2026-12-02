@@ -1,0 +1,18 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Sources: packaging/fingerprint-shim (the Bionic shims), the secure owner and
+# the EL721 QTEE code it includes (packaging/libfprint), and the SPCOM uapi
+# header from the kernel tree.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+out=${1:?OUTDIR}
+t=$out/tree
+mkdir -p "$t/include/uapi/linux"
+cp "$repo"/packaging/fingerprint-shim/*.c "$t/"
+cp "$repo"/packaging/libfprint/el721-secure-owner.c "$repo"/packaging/libfprint/el721-qtee.[ch] \
+	"$repo"/packaging/libfprint/el721-*.h "$t/"
+cp "$repo/kernel/include/uapi/linux/spcom.h" "$t/include/uapi/linux/"
+tar -C "$t" -cf "$out/gts9p-fingerprint.tar" .
+rm -rf "$t"
+printf 'gts9p_release %s.git%s\n' "$(git -C "$repo" rev-list --count HEAD)" \
+	"$(git -C "$repo" rev-parse --short HEAD)" > "$out/defines"

@@ -1,0 +1,6 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# The patches live in packaging/fprintd.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+cp "$repo"/packaging/fprintd/{0001-matched-finger-signal,0002-gdm-password-bypass-fingerprint-fedora}.patch "${1:?OUTDIR}/"
