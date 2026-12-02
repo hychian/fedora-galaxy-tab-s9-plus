@@ -34,20 +34,20 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | Mainline boot chain (ABL accepts kernel + gts9pwifi DTB) | ✅ | ✅ | Android boot header v4, appended DTB, legacy-LZ4 `init_boot`, same as the X910. The X910 DTB stays byte-identical to its release<br>**Fedora:** Same boot images; busybox `init_boot` ramdisk hands over to systemd |
 | Internal UFS, root on `linuxroot` | ✅ | ✅ | Every LUN and partition label matches the PIT. Filesystem grows on first boot<br>**Fedora:** Grew to 228 GB on first boot |
 | Dual boot beside One UI | ✅ | 🟡 | Split ZIP (50/50) and install ZIP by sideload. TWRP and `twrp-boot-set.sh` remain the fallback for restoring Android's boot set<br>**Fedora:** Installed by sideload. The installer could not save Android's boot set (the partitions held Ubuntu), so it was copied in by hand |
-| Switching systems from the UI | ✅ | ❌ | Confirmed by the owner. Galaxy Companion's Dualboot page / Quick Settings button on Ubuntu, and the Dualboot app (debug build with the S9+ profile) on Android ([galaxy-companion.md](galaxy-companion.md))<br>**Fedora:** Galaxy Companion does not start |
+| Switching systems from the UI | ✅ | ❔ | Confirmed by the owner. Galaxy Companion's Dualboot page / Quick Settings button on Ubuntu, and the Dualboot app (debug build with the S9+ profile) on Android ([galaxy-companion.md](galaxy-companion.md))<br>**Fedora:** Android's boot set restored by hand; switching not tried yet |
 | Update ZIPs (keep account and data) | ✅ | ⏸ | Overlay ZIPs sideloaded many times<br>**Fedora:** No Fedora update ZIP yet |
 | microSD | ❔ | ❔ |  |
-| GNOME desktop, GDM, first-run wizard | ✅ | 🟡 | Account created with the S Pen and the on-screen keyboard<br>**Fedora:** Account created in GNOME Initial Setup. First boot hung on `systemd-firstboot`'s hidden prompt until it was masked |
-| Galaxy Companion (S9+ profile) | ✅<br> | ❌ | Support duel-booting, battery stats, s pen stats, and everything else works well enough<br>**Fedora:** Crashes on launch: no `python3-markdown-it-py` |
+| GNOME desktop, GDM, first-run wizard | ✅ | ✅ | Account created with the S Pen and the on-screen keyboard<br>**Fedora:** Account created in GNOME Initial Setup; dark mode and Appearance work since the DSPP kernel fix (`b8f09a5`). First boot hung on `systemd-firstboot`'s hidden prompt until it was masked (`364673a`) |
+| Galaxy Companion (S9+ profile) | ✅<br> | 🟡 | Support duel-booting, battery stats, s pen stats, and everything else works well enough<br>**Fedora:** Opens (owner, 2026-12-01) after `python3-markdown-it-py` and compiling its GSettings schema (`b532be5`, `89473b5`). Pages not yet gone through one by one |
 | Reboot / power off | ✅ | ❔ |  |
 | Suspend (idle timeout, power button, power menu) | 🟡 | ❔ | Light sleep (s2idle) only, with CX collapse for the whole sleep. 60 of 60 light sleeps passed the 2026-11-25 stress test, and every long test sleep since has resumed. Deep sleep hung on its 4th try and is off; Galaxy Companion → Developer can allow it. Drain is roughly 0.6–1.4 %/h depending on the night, still above Android's. Details in [sleep.md](sleep.md) |
-| Quick Settings power-mode button | ✅ | ❔ | Confirmed by the owner on `9126159`/`798afba`. Was missing when the session started before power-profiles-daemon, which waited behind the v2.0.0 oneshot SSC recovery (`After=multi-user.target`); the `Type=simple` unit is now overlaid |
+| Quick Settings power-mode button | ✅ | ✅ | Confirmed by the owner on `9126159`/`798afba`. Was missing when the session started before power-profiles-daemon, which waited behind the v2.0.0 oneshot SSC recovery (`After=multi-user.target`); the `Type=simple` unit is now overlaid<br>**Fedora:** Shows Performance too: Fedora uses `tuned-ppd`, which offers it without a platform profile. Whether Power Saver still turns CPU boost off is not checked |
 | Quick Settings auto-rotate button | ✅ | ❌ | Present across the owner's boots since `9126159`. Its earlier disappearance was never captured; check live if it returns<br>**Fedora:** No sensors yet |
 | Wake (power button, volume keys, S Pen) | 🟡 | ❔ | One press every time, 2-3 s to a lit screen by any method. A press on an idle-blanked display wakes it instead of suspending. Taking the S Pen out also wakes the tablet. The rear camera's focus motor clicks on resume. It's a bit problematic again |
 | Double-tap to wake | ⏸ | ⏸ | Will get to eventually. Needs the FTS1BA90A's low-power gesture mode (stock `enable_settings_aot`) |
 | Media playback with the screen off | ⏸ | ⏸ | Will get to eventually. Needs the power button to blank instead of suspend, plus a sleep inhibitor while audio plays |
 | CPU frequency scaling | ❔ | ❔ | Same kernel configuration as the X910 (`qcom-cpufreq-hw` with built-in L3 interconnect, `schedutil`), not checked on the S9+. The RAM diagnostic logged `cpu7: Voltage update failed freq=3360000`, not yet compared with the X910 |
-| Stability | 🟡 | ❌ | One unexplained hard hang when dark mode was chosen in the first-run wizard, and one unexplained reset during a Wi-Fi firmware experiment. Neither has recurred. Don't trust this with anything important.<br>**Fedora:** Two system resets on opening Appearance / choosing dark mode (not reproduced since), one reset during the boot panel cycle, and a gnome-shell SIGSEGV in Mutter 51 (`meta_onscreen_native_get_buffer_age`) after page flips were rejected |
+| Stability | 🟡 | 🟡 | One unexplained hard hang when dark mode was chosen in the first-run wizard, and one unexplained reset during a Wi-Fi firmware experiment. Neither has recurred. Don't trust this with anything important.<br>**Fedora:** Before the DSPP fix: two resets on opening Appearance / choosing dark mode, and a gnome-shell SIGSEGV in Mutter 51 (`meta_onscreen_native_get_buffer_age`) after rejected page flips. None since. One reset during the boot panel cycle (not reproduced) |
 | Updating without TWRP | ❌ | ❔ |  |
 | Storage encryption (LUKS) | ⏸ | ⏸ | Planned for later, with the Fedora move. The kernel has dm-crypt and the UFS inline crypto engine (key slots in `/sys/block/sda/queue/crypto`). Needs an unlock prompt in the initramfs (unl0kr touch keyboard, or the keyboard cover) and installer support. No TPM-style automatic unlock on this hardware |
 
@@ -58,7 +58,7 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | Internal panel AMSA24VU05, 2800×1752 | ✅ | ✅ | Needs the X910's cold-boot `pm_test=platform` cycle (id `00 00 00` → `80 00 05`), now automatic<br>**Fedora:** Panel cycle runs automatically |
 | Boot logo / splash | 🟡 | ❔ | A few seconds of black after the Samsung logo while the panel recovers. Once, on the first boot, the logo only appeared after a Power press |
 | Brightness control | ✅ | ❔ | DCS 0x51<br>**Fedora:** `gsd-power` logs `assertion 'max > min' failed` |
-| Night Light | ✅ | ❌ | Confirmed by the owner on update `dd5c9b5` ("completely functional"), with the profile restored by the login helper on its own. The DSI panel has no EDID, so it had no colour profile and Mutter never wrote the CRTC's `GAMMA_LUT`; `gts9p-panel-color-profile` assigns colord's sRGB at login when none is set. The X910 panel probably needs the same (untested)<br>**Fedora:** Owner: does not work. Mutter 51's colour updates are rejected (`drmModeAtomicCommit: Invalid argument`) |
+| Night Light | ✅ | ✅ | Confirmed by the owner on update `dd5c9b5` ("completely functional"), with the profile restored by the login helper on its own. The DSI panel has no EDID, so it had no colour profile and Mutter never wrote the CRTC's `GAMMA_LUT`; `gts9p-panel-color-profile` assigns colord's sRGB at login when none is set. The X910 panel probably needs the same (untested)<br>**Fedora:** Owner confirmed on kernel `b8f09a5` (2026-12-01). Mutter 51 sent gamma without ALLOW_MODESET and the kernel wanted a modeset to add DSPPs (`requires full modeset`, every commit -EINVAL). `msm-dpu-reserve-free-dspps.patch` reserves free DSPPs at every modeset |
 | Auto-rotation (accelerometer) | ✅ | ❌ | Works in gnome with a button to enable or disable it.<br>**Fedora:** Fedora has no hexagonrpcd/libssc; phase 3 |
 | Adreno 740 GPU, hardware rendering | ✅ | ❔ | GNOME About shows the Adreno GPU (freedreno), and the tablet's own zap shader loads |
 | GTK 4 / libadwaita rendering | ✅ | ❔ | Confirmed by the owner on update `798afba`: no glitches. Two Turnip corruptions of GTK's partial redraws (dashed separators; switch tracks broken into 16×16 blocks) fixed by `TU_DEBUG=flushall` for the S9+ session (`60-gts9p-turnip-flushall`); `sysmem` alone fixed only the first. See the porting log |
@@ -70,7 +70,7 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | Component | Ubuntu | Fedora | Notes |
 | --- | --- | --- | --- |
 | Touchscreen (STM FTS1BA90A) | ✅ | ✅ | New driver from the stock module's protocol ([touchscreen.md](touchscreen.md)). Multi-touch, scrolling, pinch, correct orientation<br>**Fedora:** Used for Initial Setup |
-| S Pen: writing (Wacom W90xx) | ✅ | ❔ | Pointer and drawing. **Pressure and the side button confirmed by the owner**<br>**Fedora:** Fedora's libwacom rejects `samsung-gts9u-spen.tablet` (`i2c:056a:0000`) |
+| S Pen: writing (Wacom W90xx) | ✅ | ❔ | Pointer and drawing. **Pressure and the side button confirmed by the owner**<br>**Fedora:** libwacom file fixed for libwacom 2.19 (`i2c|056a|0000`, millimetres); pen not tried on Fedora yet |
 | S Pen: docking | ✅ | ❔ | Dock detection in the logs; removing the pen wakes the tablet. Orientation not checked |
 | S Pen: battery | ✅ | ❔ | Confirmed by the owner |
 | S Pen: BLE pairing | ✅ | ❔ | Pairs without any problems |
@@ -82,7 +82,7 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | Apple Magic Keyboard (USB) | ❌ | ❔ | Other keyboards work. `hid-apple` is not in the shipped module set. |
 | Keyboard cover (pogo) | ⏸ | ⏸ | The S9+ has no keyboard booster, so the X910's STM32 driver needs adapting. The S9+ covers are EF-DX810/815/820/825 |
 | Cover / lid switch | ❔ | ❔ | On the X910 the cover is reported by the Wacom digitizer (`SW_MACHINE_COVER`, `SW_LID`), not by a Hall sensor. Same driver here; not tried with an S9+ cover |
-| Fingerprint (under-display) | ✅ | ⏸ | Egis EL721 through Samsung's secure app. Enrolment in GNOME Settings with an on-screen target and the panel brightening under the finger; unlocks the tablet<br>**Fedora:** Patched fprintd/libfprint not ported; phase 3 |
+| Fingerprint (under-display) | ✅ | ⏸ | Egis EL721 through Samsung's secure app. Enrolment in GNOME Settings with an on-screen target and the panel brightening under the finger; unlocks the tablet<br>**Fedora:** Patched fprintd/libfprint not ported; phase 3. `fprintd` and `ubuntu-gts9u-fingerprint-secure` fail until then |
 | Vibration | ✅ | ❔ | Confirmed by the owner |
 
 ## Connectivity
@@ -91,7 +91,7 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | --- | --- | --- | --- |
 | Wi-Fi (QCA6490 / WCN6855, ath11k) | ✅ | ✅ | **Works on both bands**. linux-firmware HSP.1.1-04866.5 (nfa765) with Samsung's calibration and the reference 5 GHz front-end field ([wifi.md](wifi.md)). 5 GHz −35 dBm, link 960/1200 Mbit/s HE-MCS 9/11 2×2 80 MHz; 2.4 GHz TCP 88 down / 60 up. Open: latency with power save (see wifi.md)<br>**Fedora:** SSH over Wi-Fi |
 | Wi-Fi identity (MAC address) | ❔ | ❔ | Whether NetworkManager uses Samsung's EFS Wi-Fi address, as on the X910, has not been checked |
-| Bluetooth (QCA6490, hci_qca) | ✅ | ❌ | Toggle, scan and pairing. A2DP audio to a speaker plays<br>**Fedora:** Firmware loads, but the controller keeps `00:00:00:00:5A:AD`: the address helper needs `hciconfig` (`bluez-deprecated`) |
+| Bluetooth (QCA6490, hci_qca) | ✅ | ✅ | Toggle, scan and pairing. A2DP audio to a speaker plays<br>**Fedora:** Pairing confirmed by the owner (2026-12-01). Needed `bluez-deprecated` (hciconfig) and a BlueZ restart after the address is set (`d4b1468`) |
 | USB host, HID and storage | ✅ | ❔ | Mouse and keyboards; see Input |
 | USB gadget networking (tablet as USB device) | 🟡 | ❔ | A configfs NCM gadget works under Ubuntu and carried SSH during the Wi-Fi tests, but only when started by hand (`tools/gts9p/wifi/usbnet.sh`). Ubuntu does not set it up |
 | adb debugging (USB and wireless) | 🟡 | ⏸ | Works with galaxy companion, off by default but can be enabled in galaxy companion settings. allows connected to the tablet via adb just like on android. Has issues with starting again when rebooted<br>**Fedora:** adbd not packaged; phase 3 |
@@ -120,7 +120,7 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | Charge limit (`charge_control_end_threshold`) | ✅ | ❔ | Holds exactly at the limit (tested at 48 %: Not charging, 0 mA) and resumes when removed. Set from Galaxy Companion's Battery page (50-95 %), not yet tried there |
 | PPS "super fast" direct charging (SM5440) | ❌ | ❌ | Capped at 4400 mV, 5–90 %, about 2.2 A. Needs a PPS adapter. Off/on switch: `sm5440_direct.fast_charge`, on Galaxy Companion's Battery page; `sm5440_direct.active` reports a running session. Based on s9 ultra reports this likely doesnt work. |
 | Charge voltage safety | ✅ | ❔ | 4400 mV (the S9+'s own), never the X910's 4440 |
-| Power modes (power-profiles-daemon) | 🟡 | ❔ | Balanced and Power Saver (placeholder driver; Power Saver turns CPU boost off). No Performance mode: power-profiles-daemon offers it only with a kernel platform profile, which this board does not have |
+| Power modes (power-profiles-daemon) | 🟡 | 🟡 | Balanced and Power Saver (placeholder driver; Power Saver turns CPU boost off). No Performance mode: power-profiles-daemon offers it only with a kernel platform profile, which this board does not have<br>**Fedora:** `tuned-ppd`: Balanced, Power Saver and Performance (owner). The power-profiles-daemon boost hook may not apply under tuned; not checked |
 | Showing battery when shutdown | ❌ | ❌ | When its plugged in and shut down, it boots up instead of showing battery information |
 
 ## Sensors and other hardware

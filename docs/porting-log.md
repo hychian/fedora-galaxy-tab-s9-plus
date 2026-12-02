@@ -2340,3 +2340,60 @@ The level is not the evening's ~85 mA, though: raw SOC 40.0 % → 29.3 % in
 either something outside the SoC differs from boot to boot, or the gauge's SOC
 slope changes with charge level (40 % here, 47 % that evening). One number per
 whole night, from charge to charge, is needed before chasing it.
+
+## 2026-12-01: Fedora 45 phase 1 on the tablet
+
+The phase 1 image (`fedora-45-sm-x810-090af83.zip`, built from `ad5a0a2`)
+replaced Ubuntu in `linuxroot` by sideload. Android's boot set could not be
+saved by the installer (the boot partitions held Ubuntu), so the owner's copy
+(identical to the 13 November one) was put in
+`/var/lib/gts9u-boot-sets/android` from TWRP, checksums verified.
+
+**First boot: black screen.** `systemd-firstboot` prompted for a timezone and
+root password on the text console before `sysinit.target`; nothing else
+started. The boot journal (read from TWRP) also showed most `ubuntu-gts9u-*`
+helpers failing with *Permission denied*: git stores them 0644 and the Debian
+build had set their modes. Fixed on the tablet from TWRP (mask, `/etc/localtime`,
+chmod) and in the build: `364673a` (timezone, mask), `8974567` (modes, plus a
+postinst check).
+
+**Second boot: GNOME Initial Setup, then:**
+
+- Bluetooth: firmware loads, controller stuck at `00:00:00:00:5A:AD`. The
+  address helper needs `hciconfig` (Fedora: `bluez-deprecated`); it then set
+  `BC:32:…` but BlueZ 5.88 kept the null-address controller until restarted.
+  Fixed: `b532be5`, `d4b1468`. Owner: pairing works.
+- Galaxy Companion: `ModuleNotFoundError: markdown_it`, then *Settings schema
+  … is not installed* (the port's trees are copied after the packages compiled
+  the schema cache; the S9+ GSettings overrides were inactive for the same
+  reason). Fixed: `b532be5`, `89473b5`. Owner: opens.
+- Camera relays restarted every 2 s (no `v4l2-relayd` on Fedora), 224 times,
+  each time rerunning the account service and two daemon-reloads. Now
+  conditional on `/usr/bin/v4l2-relayd` (`b532be5`).
+- S Pen libwacom file rejected by libwacom 2.19 (`i2c:056a:0000`); now
+  `i2c|056a|0000`, size in mm, S9+ name (`b532be5`).
+- Night Light did nothing; Mutter 51 logged `Page flip failed:
+  drmModeAtomicCommit: Invalid argument` in bursts (140 at 21:45), and
+  gnome-shell crashed once (SIGSEGV in `meta_onscreen_native_get_buffer_age`)
+  after such a burst. With `drm.debug=0x1e` while toggling Night Light, every
+  one of 124 failures logged `[CRTC:106:crtc-0] requires full modeset`:
+  `msm-dpu-reassign-resources-with-encoder.patch` forces a modeset when CTM or
+  GAMMA_LUT first needs DSPPs, and Mutter 51 sends colour-only commits without
+  ALLOW_MODESET. On Ubuntu, Mutter 46 happened to set the first LUT in a
+  modeset. `msm-dpu-reserve-free-dspps.patch` (`b8f09a5`) reserves free DSPPs
+  at every modeset, falling back to none when another CRTC holds them.
+
+Kernel build 32 (`out/kernel-s9p-dspp`): config, release (`7.2.9-dirty`),
+signing key (`7C:3A:63:…:DC:B7`) and DTB (`20f79913…`) unchanged. Only
+`boot.img` changed: `f09a4e94…` → `aafdc153…`. Written to `boot` with the
+owner's authorization, read back identical, Ubuntu's saved boot set updated;
+the previous image is in `/root/boot-backups/` on the tablet. After reboot
+`crtc-0` holds `dspp[0]`/`dspp[1]`, and the boot had no rejected commits.
+Owner confirmed Night Light, dark mode / Appearance, Bluetooth pairing and
+Galaxy Companion. Earlier, two sessions had ended in resets when opening
+Appearance or choosing dark mode (no pstore record); not seen since.
+
+Performance mode appeared: Fedora ships `tuned-ppd`, not
+power-profiles-daemon. Whether Power Saver still turns CPU boost off is not
+checked. Still waiting for phase 3: sensors (auto-rotate), cameras,
+fingerprint, adbd.
