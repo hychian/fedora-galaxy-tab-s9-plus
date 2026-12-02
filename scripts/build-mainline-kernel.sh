@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the mainline kernel, device tree, ath12k modules and the camera V4L2
+# Build the mainline kernel, device tree, ath11k modules and the camera V4L2
 # bridge module for the SM-X910 from pinned sources.
 #
 # Derived from scripts/build-mainline-kernel.sh of the postmarketOS gts9uwifi
@@ -22,7 +22,6 @@ fingerprint_baseline=5046f92f507d80b13d2e25c53a5d743861ba5a97
 # the working fingerprint stack without relying on an undocumented shell flag.
 enable_fingerprint=${ENABLE_FINGERPRINT_EXPERIMENTAL:-1}
 fingerprint_panel=${FINGERPRINT_PANEL_FOD:-$enable_fingerprint}
-fingerprint_touch=${FINGERPRINT_TOUCH_FOD:-$enable_fingerprint}
 fingerprint_sensor=${FINGERPRINT_EL721:-$enable_fingerprint}
 qtee_admin_null_credentials=${QCOMTEE_ADMIN_NULL_CREDENTIALS:-0}
 enable_gunyah_cma=${ENABLE_GUNYAH_CMA:-0}
@@ -36,7 +35,6 @@ validate_bool() {
 
 validate_bool ENABLE_FINGERPRINT_EXPERIMENTAL "$enable_fingerprint"
 validate_bool FINGERPRINT_PANEL_FOD "$fingerprint_panel"
-validate_bool FINGERPRINT_TOUCH_FOD "$fingerprint_touch"
 validate_bool FINGERPRINT_EL721 "$fingerprint_sensor"
 validate_bool QCOMTEE_ADMIN_NULL_CREDENTIALS "$qtee_admin_null_credentials"
 validate_bool ENABLE_GUNYAH_CMA "$enable_gunyah_cma"
@@ -80,7 +78,6 @@ test -d "$kernel_src/.git" || {
 	echo 'run scripts/fetch-mainline.sh first' >&2
 	exit 1
 }
-test -f "$dts/sm8550-samsung-gts9uwifi.dts"
 test -f "$dts/sm8550-samsung-gts9pwifi.dts"
 test -f "$cfg/config-mainline.aarch64"
 test -f "$cfg/config-gts9uwifi.fragment"
@@ -110,50 +107,24 @@ fi
 # Board device tree
 # ---------------------------------------------------------------------------
 
-board_dts=$kernel_tree/arch/arm64/boot/dts/qcom/sm8550-samsung-gts9uwifi.dts
-# Keep the exact last physically booted board description for every build.
-# Adding the EL721 GPIO description to vendor_boot makes Samsung ABL reset before
-# Linux can persist a log.  The restricted EL721 compatibility device is
-# therefore created by its driver after boot and does not mutate the DTB.
-# Measured on the tablet: ABL bootloops on any DTB whose structure moves,
-# whatever the addition is.  Two inert nodes did it, and so did adding them
-# with their phandle pinned so nothing else renumbered.  Repacking
-# vendor_boot with the untouched tree reproduces the working image to the
-# byte -- one cosmetic byte of avbtool version aside -- so the packing is
-# faithful and the tree itself is what ABL rejects.  The baseline stays
-# pinned until there is a route that does not go through the DTB.
-git -C "$repo" show \
-	"$fingerprint_baseline:kernel/dts/sm8550-samsung-gts9uwifi.dts" \
-	> "$board_dts"
-
 # The board DTS alone is insufficient to pin vendor_boot's DTB: the 7.2.8
 # SM8550 include changes two PCIe iommu-map properties. Retain the exact
 # booted DTB layout until ABL and PCIe can be tested on the device.
 python3 "$repo/scripts/pin-sm8550-pcie-iommu-map.py" \
 	"$kernel_tree/arch/arm64/boot/dts/qcom/sm8550.dtsi"
 
-if ! grep -q 'sm8550-samsung-gts9uwifi.dtb' \
-	"$kernel_tree/arch/arm64/boot/dts/qcom/Makefile"; then
-	patch -d "$kernel_tree" -p1 < "$pat/add-gts9uwifi-dtb.patch"
-fi
-# ABL's ufdt fork requires /__symbols__ in any DTB destined for vendor_boot.
-if ! grep -q '^DTC_FLAGS_sm8550-samsung-gts9uwifi := -@$' \
-	"$kernel_tree/arch/arm64/boot/dts/qcom/Makefile"; then
-	sed -i '/sm8550-samsung-gts9uwifi\.dtb/a DTC_FLAGS_sm8550-samsung-gts9uwifi := -@' \
-		"$kernel_tree/arch/arm64/boot/dts/qcom/Makefile"
-fi
-
-# Galaxy Tab S9+ Wi-Fi (SM-X810).  Its tree is derived from the pinned X910
-# one above and keeps the same node layout and phandle numbering; see
-# docs/gts9p/hardware-delta.md.  Built alongside, never instead of, the X910.
+# Galaxy Tab S9+ Wi-Fi (SM-X810).  Its tree keeps the node layout and
+# phandle numbering of the X910 tree it was derived from: Samsung ABL
+# rejects DTBs whose structure moves (docs/hardware-delta.md).
 install -m 0644 "$dts/sm8550-samsung-gts9pwifi.dts" \
 	"$kernel_tree/arch/arm64/boot/dts/qcom/sm8550-samsung-gts9pwifi.dts"
+# ABL's ufdt fork requires /__symbols__ in any DTB destined for vendor_boot.
 if ! grep -q 'sm8550-samsung-gts9pwifi.dtb' \
 	"$kernel_tree/arch/arm64/boot/dts/qcom/Makefile"; then
-	sed -i '/^DTC_FLAGS_sm8550-samsung-gts9uwifi := -@$/a \
-dtb-$(CONFIG_ARCH_QCOM)\t+= sm8550-samsung-gts9pwifi.dtb\
-DTC_FLAGS_sm8550-samsung-gts9pwifi := -@' \
-		"$kernel_tree/arch/arm64/boot/dts/qcom/Makefile"
+	printf '%s\n' \
+		'dtb-$(CONFIG_ARCH_QCOM)	+= sm8550-samsung-gts9pwifi.dtb' \
+		'DTC_FLAGS_sm8550-samsung-gts9pwifi := -@' \
+		>> "$kernel_tree/arch/arm64/boot/dts/qcom/Makefile"
 fi
 
 # ---------------------------------------------------------------------------
@@ -366,41 +337,8 @@ apply_unless 'Export the DT rotation and front/back location to libcamera' \
 apply_unless 'Powered off by system suspend' \
 	drivers/media/i2c/hi847.c hi847-power-off-for-system-sleep.patch
 
-# The Goodix patch has two variants: a full one for a pristine tree and an
-# upgrade for a tree that already carries the partial Samsung decoder.
-goodix=drivers/input/touchscreen/goodix_berlin_core.c
-if ! grep -q 'forcing 16-byte Samsung events for firmware PID 6936' \
-	"$kernel_tree/$goodix"; then
-	if grep -q 'GOODIX_BERLIN_SAMSUNG_EVENT_ID_MASK' "$kernel_tree/$goodix"; then
-		patch -d "$kernel_tree" -p1 \
-			< "$pat/upgrade-partial-goodix-samsung-events.patch"
-	else
-		patch -d "$kernel_tree" -p1 \
-			< "$pat/support-samsung-goodix-16-byte-events.patch"
-	fi
-fi
 install -m 0644 "$repo/kernel/include/linux/samsung_wacom.h" \
 	"$kernel_tree/include/linux/samsung_wacom.h"
-apply_unless 'samsung_wacom_should_suppress_touch' \
-	drivers/input/touchscreen/goodix_berlin_core.c \
-	suppress-goodix-touch-while-spen-hovering.patch
-if [ "$fingerprint_touch" = 1 ]; then
-	apply_unless 'GOODIX_BERLIN_SPONGE_FOD_RECT' \
-		drivers/input/touchscreen/goodix_berlin_core.c \
-		support-goodix-samsung-fod.patch
-	# Existing incremental trees already contain the older FOD patch.  Clean
-	# trees get this behavior from that patch directly; this small upgrade keeps
-	# incremental test builds byte-for-byte equivalent at the source level.
-	apply_unless 'starts while the finger is down instead of at the later RELEASE' \
-		drivers/input/touchscreen/goodix_berlin_core.c \
-		synthesize-goodix-fod-press.patch
-	apply_unless 'failed to disable FOD mode at suspend' \
-		drivers/input/touchscreen/goodix_berlin_core.c \
-		cleanup-goodix-fod-on-suspend.patch
-	apply_unless 'Keep suppressed contacts until their coordinate RELEASE' \
-		drivers/input/touchscreen/goodix_berlin_core.c \
-		retain-goodix-fod-contact-until-release.patch
-fi
 
 # Xorg only creates a PRIME GPU screen when MODE_GETRESOURCES succeeds.  Keep
 # the split GPU/DPU topology, but expose an empty KMS resource list on Adreno.
@@ -881,8 +819,7 @@ if [ -f "$build_dir/certs/signing_key.pem" ]; then
 	fi
 fi
 make -C "$kernel_tree" O="$build_dir" ARCH=arm64 LLVM=1 -j"$(nproc)" \
-	Image.gz qcom/sm8550-samsung-gts9uwifi.dtb \
-	qcom/sm8550-samsung-gts9pwifi.dtb
+	Image.gz qcom/sm8550-samsung-gts9pwifi.dtb
 if [ -n "$key_before" ]; then
 	key_after=$(openssl x509 -in "$build_dir/certs/signing_key.pem" -noout -serial | sed 's/^serial=//')
 	if [ "$key_after" != "$key_before" ]; then
@@ -905,18 +842,9 @@ if [ "${BUILD_WIFI_MODULES:-1}" = 1 ]; then
 	# An isolated M= build needs the built-in export table under the
 	# external-module name, and a clean O= tree lacks scripts/module.lds
 	# until modules_prepare.
-	module_tree=$kernel_tree/drivers/net/wireless/ath/ath12k
 	make -C "$kernel_tree" O="$build_dir" ARCH=arm64 LLVM=1 modules_prepare
 	cp "$build_dir/vmlinux.symvers" "$build_dir/Module.symvers"
-	make -C "$kernel_tree" O="$build_dir" ARCH=arm64 LLVM=1 -j"$(nproc)" \
-		M="$module_tree" modules
-	make -C "$kernel_tree" O="$build_dir" ARCH=arm64 LLVM=1 \
-		M="$module_tree" \
-		INSTALL_MOD_PATH="$modules_root" INSTALL_MOD_STRIP=1 \
-		DEPMOD=true modules_install
-	# Galaxy Tab S9+ Wi-Fi: QCA6490 is the WCN6855 family, driven by ath11k
-	# over PCI (17cb:1103).  Built the same way as ath12k above; the X910
-	# never loads it.
+	# QCA6490 is the WCN6855 family, driven by ath11k over PCI (17cb:1103).
 	ath11k_tree=$kernel_tree/drivers/net/wireless/ath/ath11k
 	make -C "$kernel_tree" O="$build_dir" ARCH=arm64 LLVM=1 -j"$(nproc)" \
 		M="$ath11k_tree" modules
@@ -952,7 +880,7 @@ if [ "${BUILD_WIFI_MODULES:-1}" = 1 ]; then
 	# signed module in the image for the same reason TUN does.
 	bash "$repo/scripts/build-erofs-module.sh" \
 		"$kernel_tree" "$build_dir" "$release_dir/updates"
-	# Containers need the modular NAT/filter stack too, not just ath12k.
+	# Containers need the modular NAT/filter stack too, not just ath11k.
 	# Without these modules Waydroid fails before Android starts, with
 	# "can't initialize iptables table filter" from waydroid-net.sh.
 	bash "$repo/scripts/build-netfilter-modules.sh" \
@@ -1082,26 +1010,16 @@ fi
 
 install -m 0644 "$build_dir/arch/arm64/boot/Image.gz" "$out_dir/Image.gz"
 install -m 0644 \
-	"$build_dir/arch/arm64/boot/dts/qcom/sm8550-samsung-gts9uwifi.dtb" \
-	"$out_dir/sm8550-samsung-gts9uwifi.dtb"
-# ABL has rejected structural DTB changes before Linux can report them. The
-# published v1.2.0 vendor_boot DTB is the last physically booted reference.
-printf '%s  %s\n' \
-	'613b3bb7729d55d1c60aaeda348a098163b79aed1efbf24cdcc582ff0d58ccc4' \
-	"$out_dir/sm8550-samsung-gts9uwifi.dtb" | sha256sum -c -
-install -m 0644 \
 	"$build_dir/arch/arm64/boot/dts/qcom/sm8550-samsung-gts9pwifi.dtb" \
 	"$out_dir/sm8550-samsung-gts9pwifi.dtb"
 install -m 0644 "$build_dir/.config" "$out_dir/config"
 
 sha256sum "$out_dir/Image.gz" \
-	"$out_dir/sm8550-samsung-gts9uwifi.dtb" \
 	"$out_dir/sm8550-samsung-gts9pwifi.dtb" \
 	"$out_dir/config" > "$out_dir/SHA256SUMS"
 
 cat > "$out_dir/fingerprint.layers" <<EOF
 panel_fod=$fingerprint_panel
-touch_fod=$fingerprint_touch
 el721=$fingerprint_sensor
 EOF
 

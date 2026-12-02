@@ -88,9 +88,9 @@ CONFIG_QRTR_MHI=y
 CONFIG_QCOM_QMI_HELPERS=y
 CONFIG_CRYPTO_LIB_ARC4=y
 CONFIG_ATH_COMMON=y
-CONFIG_ATH12K=m
+# CONFIG_ATH12K is not set
 
-# WCN7850 Bluetooth over the board's QUP SE14 four-wire UART.  Keep the full
+# Bluetooth (QCA6490, WCN6855 family) over the board's QUP SE14 four-wire UART.  Keep the full
 # transport and common HID/network profiles built-in: this port intentionally
 # does not install or autoload the generic kernel module tree.
 CONFIG_BT=y
@@ -135,8 +135,8 @@ CONFIG_INPUT_JOYDEV=y
 # without the generic module tree; retain Android's hardware clock unchanged.
 CONFIG_RTC_DRV_PM8XXX=y
 CONFIG_INPUT_TOUCHSCREEN=y
-CONFIG_TOUCHSCREEN_GOODIX_BERLIN_CORE=y
-CONFIG_TOUCHSCREEN_GOODIX_BERLIN_I2C=y
+# CONFIG_TOUCHSCREEN_GOODIX_BERLIN_CORE is not set
+# CONFIG_TOUCHSCREEN_GOODIX_BERLIN_I2C is not set
 
 # Samsung EF-DX920 Book Cover Keyboard Slim.  The controller is an STM32 on
 # QUPv3 SE15 and exposes Linux keycodes directly in its event packets.

@@ -6,7 +6,7 @@
  * Derived from the physically booted Tab S9 Ultra Wi-Fi tree (gts9uwifi at
  * commit 5046f92, the DTB Samsung ABL accepts on the X910).  The S9+ shares
  * the SoC, PMICs, carveouts, partitions and nearly every board connection;
- * docs/gts9p/hardware-delta.md lists the evidence.  Node layout is kept as in
+ * docs/hardware-delta.md lists the evidence.  Node layout is kept as in
  * the X910 tree on purpose: ABL patches this DTB by phandle, so differences
  * are expressed as property and status changes wherever possible.
  *
@@ -46,7 +46,7 @@
 	/*
 	 * X810 stock overlays exist for board-id 0x00, 0x02 and 0x04
 	 * (dtbo-hw_rev 0-1, 2-3, 4-0x20).  0x04 covers retail revisions; it
-	 * must match the owner's unit, see docs/gts9p/device-info.md.
+	 * must match the owner's unit, see docs/device-info.md.
 	 */
 	qcom,board-id = <0x10008 0x04>;
 	chassis-type = "tablet";

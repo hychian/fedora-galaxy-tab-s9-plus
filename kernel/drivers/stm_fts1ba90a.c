@@ -8,7 +8,7 @@
  * "sec_ts" coordinate layout.  Everything here was recovered from the
  * shipped X810 module stm_ts_fts1b90a.ko (fts_systemreset,
  * fts_wait_for_ready, fts_set_scanmode, fts_interrupt_handler); see
- * docs/gts9p/touchscreen.md.
+ * docs/touchscreen.md.
  *
  * The controller boots its own flash firmware (v0x0016 on the owner's
  * unit); this driver never updates it.
@@ -58,9 +58,9 @@
 static const char * const fts_supplies[] = { "vdd", "avdd" };
 
 /*
- * Under-display fingerprint (FOD) contact, with the same sysfs ABI as this
- * port's Goodix patch (support-goodix-samsung-fod.patch) so libfprint's EL721
- * driver can use either touch controller: fod_rect takes a raw-coordinate
+ * Under-display fingerprint (FOD) contact, with the same sysfs ABI as the
+ * X910's Goodix patch (support-goodix-samsung-fod.patch, now only in git
+ * history) so libfprint's EL721 driver can use either touch controller: fod_rect takes a raw-coordinate
  * rectangle, fod_enable arms it, and fod_state reports
  * "<idle|pressed|released> x y sequence".  The contact is derived from the
  * ordinary coordinate events, as the Goodix patch does for firmware without

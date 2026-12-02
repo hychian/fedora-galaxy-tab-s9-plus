@@ -52,7 +52,7 @@ estos hashes SHA-256 de los ficheros actuales:
 
 Fuentes: [CMA de Android Common](https://android.googlesource.com/kernel/common/+/65994b7471f1fd37242ff4a5032a812f5c168ae6/drivers/virt/gunyah/vm_mgr_cma_mem.c)
 y [parser legacy del Resource Manager](https://github.com/quic/gunyah-resource-manager/blob/0accef9/src/vm_config/vm_config_parser.c).
-Las pruebas y límites de runtime9 están en `docs/virtualization.md`.
+Las pruebas y límites de runtime9 están en `docs/reference/virtualization.md`.
 
 Correcciones propias de aislamiento de plataforma, validadas el 2026-09-08:
 
@@ -97,8 +97,6 @@ copia de origen para poder detectar divergencias futuras.
 | `kernel/drivers/sm5714_battery.c` | `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/sm5714_battery.c` | `91e5766a09c91df4cdfb0f7ffbe297e68ab8e2b8c0392d777995fc56e50a656f` |
 | `kernel/drivers/sm5714_usbpd.c` | `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/sm5714_usbpd.c` | `f51803065b130427c1f733be595bd3230eca02c69f723c6a490774d6f7dd3a92` |
 | `kernel/drivers/samsung_stm32_pogo.c` | Adaptación mainline del protocolo de `kernel/vendor/samsung-stm32-pogo/` | Véase `kernel/vendor/samsung-stm32-pogo/SHA256SUMS` |
-| `kernel/dts/sm8550-samsung-gts9uwifi.dts` | Base de `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/sm8550-samsung-gts9uwifi.dts`; nodo EL721, raíl BTP y geometría derivados del overlay R03 stock | `a9ff4284183c7943b2a94ac704e19b3974a58197f082e2602e1aea09f7851937` (base importada) |
-| `kernel/patches/add-gts9uwifi-dtb.patch` | `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/add-gts9uwifi-dtb.patch` | `36acdf4aff5abb1022edb431b39b0f99e680b9a006c859ed1f986fea7f788da3` |
 | `kernel/patches/add-samsung-sec-log-console.patch` | `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/add-samsung-sec-log-console.patch` | `8a0d84ca1a2e32c937edca91752379429e42563a3308f1b880381191e6b3bfba` |
 | `kernel/patches/build-wcn-pcie-providers-in.patch` | `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/build-wcn-pcie-providers-in.patch` | `279b162777a99f533eb09377270003ceef82c692e6de7faecbb47580182e5678` |
 | `kernel/patches/configure-nxp-ptn3222-from-dt.patch` | `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/configure-nxp-ptn3222-from-dt.patch` | `80332e96ee5b468b1183e239ff1e8cdf663a688808e6d13b66047767adbbc0b7` |
@@ -120,12 +118,8 @@ copia de origen para poder detectar divergencias futuras.
 | `kernel/patches/gunyah-sm8550-overlay-anchors.patch` | Experimento conservado como evidencia, pero no aplicado por el build: adaptación mínima del DT base para los fixups downstream del DTBO Gunyah | — (la aplicación offline funciona, pero ABL rechazó físicamente tanto el DTB base modificado como el DTBO selector y entró en recovery/Download Mode); SHA-256 `4c19a5ca520fb6a78f49bd35597c2d731a2b32131700ef3fd655eb02f30c66dd` |
 | `kernel/patches/qcomtee-allow-admin-null-credentials.patch` | Parche diagnóstico propio y opt-in para reproducir el `registerWithCredentials(NULL)` del smcinvoke downstream; no se aplica a builds normales ni releases | — (derivado del kernel fijado arriba) |
 | `kernel/patches/set-mi2s-codec-dai-format.patch` | `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/set-mi2s-codec-dai-format.patch` | `442ea71ece9b3574f409bb620810e811716404456682c5e6b77edb9dd2c4647b` |
-| `kernel/patches/support-samsung-goodix-16-byte-events.patch` | `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/support-samsung-goodix-16-byte-events.patch` | `0ce2f9466eae22c427b03c5af6a6c7a07fb3530d378581d946d262909d574f3e` |
-| `kernel/patches/support-goodix-samsung-fod.patch` | Obra propia sobre Goodix Berlin de Linux 7.2-rc3; formato sponge, eventos FOD y comando 0xF2 contrastados con el controlador GPL stock del SM-X910 | — (derivado del kernel fijado arriba) |
-| `kernel/patches/cleanup-goodix-fod-on-suspend.patch` | Corrección propia sobre la extensión FOD anterior para cerrar la sesión, liberar el tacto regional y notificar al cliente antes de suspender | — (derivado del kernel fijado arriba) |
 | `kernel/patches/tcpm-adopt-retained-source-ufp-role.patch` | `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/tcpm-adopt-retained-source-ufp-role.patch` | `eef7cd7b96373ee8a02ec0d8be91f4e3715a2594a44eb4963ea504dc5199a5b2` |
 | `kernel/patches/tcpm-use-retained-sink-data-role.patch` | `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/tcpm-use-retained-sink-data-role.patch` | `2565ee41257290bd4828fd80a8beda377f284fb2154aab66e47a53a3ebe178c5` |
 | `kernel/patches/drm-bridge-oob-ignore-unchanged-status.patch` | Backport mínimo del mecanismo propuesto upstream para separar callbacks HPD de hotplugs userspace: el camino OOB siempre entrega el callback, pero solo emite HOTPLUG cuando cambia `connector->status`; el camino HPD normal conserva el evento forzado | — (dos Attention VDO `0x19a` capturados físicamente con kprobe desde `dp_altmode_attention`; ambos hotplugs connected→connected recargaban 800×600 durante el modeset) |
 | `kernel/patches/unpark-pcie0-pipe-mux.patch` | `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/unpark-pcie0-pipe-mux.patch` | `b435e5297a34ce353eb8e4793546d35c21e120e7ee04b547b73ec1d72dc2dc9b` |
-| `kernel/patches/upgrade-partial-goodix-samsung-events.patch` | `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/upgrade-partial-goodix-samsung-events.patch` | `4f4f03061bca74cf72d3745d86509d90e425a32245f0770dbf44eb50da241993` |
 | `kernel/patches/wcn7850-pwrseq-cold-reset-aop.patch` | `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/wcn7850-pwrseq-cold-reset-aop.patch` | `d1fcad07f00cd87f4b5bbce7cb32128e23023c34f05e94dbba3da5d85e2816a9` |

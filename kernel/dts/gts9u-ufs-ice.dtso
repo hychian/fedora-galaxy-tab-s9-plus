@@ -14,7 +14,7 @@
  * The rates are corners of Samsung's gcc-kalama.c: 100 MHz at VDD_LOWER and
  * 201.5 MHz at VDD_LOW.  Its third corner, 403 MHz at VDD_NOMINAL, is left
  * out.  On this tablet's HS-G4 link it measured the same as 201.5 MHz at
- * every queue depth (docs/performance-2.1.0.md), and it is the one rate that
+ * every queue depth (docs/reference/performance-2.1.0.md), and it is the one rate that
  * would lean on CX being held at its maximum, which nothing here votes for.
  * A build that brings the link up in HS-G5 has to revisit that.
  *
