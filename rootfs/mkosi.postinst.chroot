@@ -51,3 +51,9 @@ ln -sf /dev/null /etc/systemd/system/systemd-firstboot.service
 bad=$(find /usr/libexec /usr/bin /usr/lib/systemd/system-sleep -maxdepth 1 -type f \
 	\( -name '*gts9*' -o -name 'galaxy-companion*' \) ! -perm -u+x)
 [ -z "$bad" ] || { echo "port scripts not executable: $bad" >&2; exit 1; }
+
+# The device and Galaxy Companion trees are copied in after the packages, so
+# their GSettings schemas and overrides and their icons missed the caches the
+# packages' scriptlets built.  Galaxy Companion aborts without its schema.
+glib-compile-schemas /usr/share/glib-2.0/schemas
+gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor
