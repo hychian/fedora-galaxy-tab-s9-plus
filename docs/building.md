@@ -110,9 +110,9 @@ It should be `159989814a741ee2906c7c2bcd50fa3702a6b4d21e1fdafc5a7f4cbea8e8d5c8`
 
 ## 4. The Ultra release
 
-The firmware tree starts from the Galaxy Tab S9 Ultra port's Ubuntu 2.0.0
-image, which already holds the shared SM8550 firmware and sensor files.
-Download and extract it:
+A few shared SM8550 files that step 2 doesn't read (the DSP libraries, the
+audio topology) are taken from the Galaxy Tab S9 Ultra port's 2.0.0
+image. Download and extract it:
 
 ```sh
 cd ..
@@ -136,30 +136,30 @@ upstream checkout. Add `KERNEL_CLEAN=1` to build from nothing again.
 
 ## 6. The firmware tree
 
-Two steps, for now through the older Ubuntu build of this port:
-
 ```sh
-# Wi-Fi target firmware from linux-firmware, then the Ubuntu-based image,
-# whose root filesystem gets your firmware, the Wi-Fi firmware and the S9+
-# sensor registry.
-bash scripts/gts9p/build-ubuntu-bundle.sh      # -> work/build/out/gts9p-ubuntu/
-
-# The firmware and sensor files out of that image
-bash scripts/gts9p/extract-firmware-tree.sh \
-	../work/build/out/gts9p-ubuntu/rootfs.img ../work/build/fedora/firmware-tree
+python3 scripts/gts9p/make-firmware-tree.py \
+	../device-info/info/firmware ../work/ultra-release/rootfs.img \
+	../work/build/fedora/firmware-tree
 ```
 
-`build-ubuntu-bundle.sh` downloads the Wi-Fi firmware itself and checks
-the release, vbmeta and firmware hashes before it starts.
+This puts together what the image copies into `/usr/lib/firmware` and
+`/usr/share/qcom`:
 
-> [!NOTE]
-> This detour will be replaced by a script that builds the firmware tree
-> directly, before the Ubuntu build is removed from the repository.
+- **from your tablet** (step 2): the DSP, GPU, Bluetooth, speaker, keyboard
+  cover and Wi-Fi calibration files, and One UI's own sensor registry and
+  config files with your tablet's factory calibration;
+- **from the Ultra release** (step 4): the compute DSP and sensor DSP
+  libraries (the same files as on the S9+'s `dsp` partition), the `socinfo`
+  values and the audio topology;
+- **from linux-firmware**, downloaded at a pinned version and checked: the
+  Wi-Fi target firmware.
+
+The target folder must not exist yet; remove it to build it again.
 
 ## 7. adbd
 
-`gts9p-adbd` repackages an adbd built from Ubuntu's sources, in an arm64
-chroot, so this step runs as root:
+`gts9p-adbd` repackages an adbd built from Ubuntu's sources in an arm64
+Ubuntu chroot (the one step that still uses Ubuntu), so it runs as root:
 
 ```sh
 sudo UBUNTU_WORKDIR=$UBUNTU_WORKDIR bash scripts/build-gts9u-adbd.sh   # -> work/build/out/packages/
@@ -213,6 +213,7 @@ base needs the ZIP again, and flashing it erases Fedora.
 | Message | Cause |
 |---|---|
 | `no usr/lib/firmware in …/firmware-tree` | Step 6 has not run |
+| `make-firmware-tree: no persist-sensors.tar …` | Step 2 is incomplete: Magisk didn't grant root, or the tablet isn't on One UI |
 | `no local RPM repository` / `no gts9p-kernel or gts9p-device` | Step 8 has not run or failed |
 | `flash/vbmeta.img hash` | `flash/SHA256SUMS` doesn't match `vbmeta.img`: redo step 3 |
 | `missing tablet firmware …/vendor-firmware.tar` | Step 2 has not run, or Magisk didn't grant root to Shell |
