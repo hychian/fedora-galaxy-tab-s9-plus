@@ -2640,3 +2640,62 @@ denial for bluetooth_t or the helper, so SELinux is not the cause. Separately,
 the helper fails once on every boot with `org.bluez.Error.Failed: Invalid
 Index` (adapter not ready yet), and systemd restarts it. Both to look at with
 the S Pen.
+
+## 2026-12-03: reinstall, Galaxy Companion, reboot modes, splash, adbd
+
+**Reinstall.** The owner installed `fedora-45-sm-x810-c08b91a.zip` (wiping
+`linuxroot`). The first boot relabelled and `gts9p-selinux-enforce` switched
+to enforcing as designed; the image already carried gts9p-selinux, gts9p-device
+715 and fingerprint login. From now on changes reach the tablet as packages
+(`dnf`), not reinstalls.
+
+**Owner's parity tests** are in hardware-status (buttons, power off, suspend,
+S Pen, dual boot with the Magisk module keeping TWRP, charge limit, audio, USB,
+display, flashlight, vibration). Charging at 25 W with one charger only, as on
+Ubuntu. Apple Magic Keyboard still fails (later).
+
+**Galaxy Companion** (submodule `gts9p`, 31349a5..7af1120):
+- Dualboot: every other system offers *Restart now* and *On next restart*
+  (writes the set without rebooting); the running system then says which
+  system starts next and offers *Keep this system*. `boot-status` reports
+  `running` beside `current`.
+- *Restart into* Recovery / Download mode, through
+  `galaxy-companion-reboot-mode` (its own polkit action, no password). Shown
+  only for modes some driver lists in `/sys/class/reboot-mode/*/reboot_modes`.
+- Ubuntu wording removed (fingerprint page in six languages, system summary);
+  the Updates page and the weekly checks only on apt-based systems.
+- A Flashlight page (writes the LED, announces to the tiles' settings) and a
+  GNOME page, shown only where gnome-shell is installed: Shell extension
+  switches (Dual boot, Flashlight, S Pen dock tiles) and the on-screen
+  keyboard haptics. Checked with captures of every page on the tablet.
+
+**Reboot modes.** Samsung's `qpnp-power-on.h` (public kernel sources):
+`PON_RESTART_REASON_RECOVERY = 0x01`, `PON_RESTART_REASON_DOWNLOAD = 0x15`;
+`sec_debug.c` maps the "download" command to the PON reason only. The stock DT
+keeps that reason in PMK8550 SDAM 2 (`0x7100`) byte `0x48`, bits 1-7, which is
+exactly mainline's `nvmem-reboot-mode` cell in pmk8550.dtsi (recovery 0x01,
+bootloader 0x02). Added `mode-download = <0x15>` in the S9+ DTS and built
+`NVMEM_SPMI_SDAM` and `NVMEM_REBOOT_MODE` in (they were =m, and this port ships
+no such modules). Kernel build 35, gts9p-kernel 724 (owner approved): the
+`nvmem-reboot-mode` driver lists `recovery bootloader download`. Not yet
+exercised: leaving recovery or Download mode needs the owner.
+
+**Boot splash.** A Plymouth debug log showed `serial consoles detected,
+managing them with details forced`: `console=ttyMSM0` made Plymouth use its
+text details plugin on every display. `configs/vendor_boot/cmdline.txt` now
+has `plymouth.ignore-serial-consoles` (in gts9p-kernel 724). The panel is dark
+until the cold-boot recovery at about 29 s and GDM starts at about 32 s, so
+the splash can only show briefly.
+
+**adb.** `gts9p-adbd` repackages the adbd built by `build-gts9u-adbd.sh`
+(Ubuntu's android-platform-tools with authorization kept) with the five Ubuntu
+libraries Fedora lacks (Android libbase/libcutils/liblog, BoringSSL, protobuf
+3.21) in `/usr/libexec/gts9u-adbd/lib` (RUNPATH `$ORIGIN`, kept out of RPM's
+provides). The service and gadget scripts were already in gts9p-device. Test:
+`galaxy-companion-adb set 0 1` started `gts9u-adbd@novawolf`, adbd listened on
+5555, and `adb connect` from the PC was refused as `unauthorized` pending the
+on-tablet approval; switched off again. Added to the image.
+
+**Fingerprint unlock bug** (owner: a successful scan sometimes hides the
+fingerprint and password prompts without unlocking): the reinstall removed
+the earlier journals; needs a reproduction with a time.
