@@ -90,7 +90,7 @@ repository on the build host.
 **4. Galaxy Companion.** *Done 2026-12-02: an RPM from the submodule; its extensions on GNOME 51. Its apt-based updater stays unused (the S9+ profile has no port updates).* An RPM spec and Fedora paths in its repository; dual
 boot, the Battery, S Pen and Developer pages, and the polkit helpers.
 
-**5. SELinux.** *In progress 2026-12-02: the SELinux kernel (gts9p-kernel 703) is installed with the owner's approval; the tablet relabelled and runs permissive. Collecting denials.* Collect denials over normal use, write a policy module, then
+**5. SELinux.** *Done 2026-12-03: enforcing on the tablet with the gts9p-selinux module (packaging/selinux). New images boot permissive once to relabel, then gts9p-selinux-enforce.service switches to enforcing.* Collect denials over normal use, write a policy module, then
 switch to enforcing.
 
 **6. Installer.** *Done 2026-12-02: the install ZIP also carries the saved Android set across a reinstall.* The install ZIP writes the Fedora image to `linuxroot` and

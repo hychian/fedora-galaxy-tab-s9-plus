@@ -2615,3 +2615,28 @@ Installed with gts9p-device 713 and rebooted (still permissive): labels as
 intended (`/run/NetworkManager` and the drop-in `NetworkManager_var_run_t`),
 no denials since boot. Next: fingerprint at the greeter, lock screen and
 sudo, then enforcing.
+
+**Greeter fingerprint.** The owner: fingerprint works on the lock screen but
+not at the login screen, on Fedora from the start. GNOME Shell 51
+(`js/gdm/authServicesLegacy.js`) connects the fingerprint manager only when
+`_reauthOnly`: fingerprint is offered for unlocking, not for the first login
+(which also has to unlock the keyring). Upstream behaviour; left as is.
+Lock-screen unlock under the new labels: `pam_fprintd` granted, no denials.
+
+**Enforcing.** `SELINUX=enforcing` and a reboot: every port service active,
+Wi-Fi on the EFS address, audio, sensors, fingerprint broker; no denials.
+Images: `mkosi.postinst.chroot` keeps permissive, creates `/.autorelabel`
+and `/var/lib/gts9p-selinux/enforce-after-relabel`, and
+`gts9p-selinux-enforce.service` (in gts9p-selinux, preset-enabled) switches
+to enforcing on the boot after the relabel. gts9p-device requires
+gts9p-selinux. Both 715 installed on the tablet.
+
+**S Pen Bluetooth.** Soon after the enforcing boot the owner saw the S Pen
+not connecting. bluetoothd did not answer two `Connect` calls
+(`S Pen connect failed: org.freedesktop.DBus.Error.NoReply`, 18:00 and 18:01);
+galaxy-companion-spen-pairing then removed the bond and re-paired, and the
+pen has been connected since. With `semodule -DB` (dontaudit off) there was no
+denial for bluetooth_t or the helper, so SELinux is not the cause. Separately,
+the helper fails once on every boot with `org.bluez.Error.Failed: Invalid
+Index` (adapter not ready yet), and systemd restarts it. Both to look at with
+the S Pen.
