@@ -2773,3 +2773,52 @@ Follow-up (galaxy-companion 129-130):
   diagnostics, pairing).
 - The charge limit asks for no password (polkit allows the active session);
   that is intended.
+
+## 2026-12-04: charging screen for the charger boot (Roadmap item 6)
+
+Owner request: when the tablet is off and plugged in, show the battery
+instead of booting: a rounded bar at the bottom filled green to the charge,
+with the percentage; the screen off after two minutes; a press of the power
+button turns it back on; holding it starts the system. Later: the charge
+limit and the fast-charging choice must hold in this mode.
+
+Detection: Samsung's bootloader appends `sec_pon_alarm.lpcharge=0`,
+`pdic_notifier_module.pdic_param_lpcharge=0` and other `*_lpcharge=0`
+parameters to every boot's command line (seen in /proc/cmdline); on a
+charger boot they are expected to be `=1`. **Not yet seen on a real charger
+boot.** `androidboot.mode=charger` is accepted too.
+
+New package `gts9p-charger` (packaging/charger, packages/gts9p-charger):
+- `gts9p-charger-generator` links `default.target` to
+  `gts9p-charger.target` in the early generator directory and masks
+  `plymouth-start.service` when the command line says charger boot.
+- `gts9p-charger.target` pulls in the panel cold-boot recovery, the battery
+  scale, `galaxy-companion-charge-limit` (charge limit and fast charging,
+  applied at about 5 s, before the screen at about 22 s), and the audio DSP
+  boot and pd-mapper.
+- `gts9p-charger` (C, libdrm and cairo) draws on a DRM dumb buffer on the DSI
+  connector, grabs `pmic_pwrkey`, turns the panel off with DPMS after 120 s,
+  toggles it on a short press, continues to `graphical.target` (isolate, no
+  reboot) after 1.2 s held, and powers off 5 s after the charger is removed.
+  If it fails, `OnFailure=` isolates `graphical.target`.
+- The panel's mode is 2800x1752 (landscape), so the default rotation is 0
+  (`/etc/gts9p/charger.conf`).
+- `/etc/gts9p/charger-test-next-boot` makes the next boot a test charger
+  boot that continues to the desktop by itself after 1-2 minutes and keeps
+  its frame in `/run/gts9p-charger/frame.png`.
+- gts9p-device now requires gts9p-charger; the image installs it.
+
+Tests:
+- Run by hand with GDM stopped and a uinput power key: DPMS read back On →
+  Off after the 8 s test timeout, then On/Off/On on short presses, and the
+  long press started the system (`--test`).
+- Test charger boots: the screen drew and the owner saw it. Without the audio
+  DSP the tablet **reset by itself about 85-90 s into the boot, twice**,
+  with nothing in the journal (even with SyncIntervalSec=2s) and no watchdog
+  device. With `ubuntu-gts9u-adsp-boot` and pd-mapper in the target, two test
+  boots ran on and continued to the desktop. Cause of the reset not known
+  beyond that.
+
+Pending with the owner: a real charger boot (power off, plug in): the
+`lpcharge=1` detection, the bar, the power button, unplugging powering off,
+and whether the picture is the right way up (ROTATION=180 flips it).
