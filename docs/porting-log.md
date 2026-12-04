@@ -2756,6 +2756,20 @@ reference: `external/galaxy-companion/docs/dbus-api.md`.
 - Galaxy Companion no longer requires gnome-shell (recommends it, with
   gtk4-layer-shell and python3-cairo).
 
-To check with the owner: after login, `FingerprintTarget1.Owner` is
-`gnome-shell` and `DualBoot1.Systems` lists both systems; the new flashlight
-tile; the S Pen popup on docking.
+The owner confirmed after login: the flashlight tile, the S Pen popup,
+fingerprint unlock and `DualBoot1.Systems` listing both systems.
+
+Follow-up (galaxy-companion 129-130):
+- The Galaxy Companion window is an API client: the Flashlight page and the
+  charge-limit and fast-charging switches go through `Flashlight1` and
+  `Battery1` and follow changes made elsewhere (own modules without the
+  service); its S Pen readings come from `Pen1` and vibration from
+  `Haptics1`. The Dualboot page still reads the status itself (it shows
+  storage and the password setting, which `DualBoot1` does not).
+- The GNOME dual-boot tile reads and switches through `DualBoot1`. The owner
+  switched to One UI with it: switching through the service works.
+- The original `Hardware` interface lost its S Pen properties and `Vibrate`
+  and is now the window's private interface (button actions, LED, keyboard
+  diagnostics, pairing).
+- The charge limit asks for no password (polkit allows the active session);
+  that is intended.
