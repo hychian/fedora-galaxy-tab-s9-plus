@@ -1,0 +1,25 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+#
+# Make gts9p-adbd's sources for scripts/build-rpms.sh:
+#   prepare OUTDIR   copies the adbd built by scripts/build-gts9u-adbd.sh
+#                    (Ubuntu's android-platform-tools with authorization kept,
+#                    packaging/adbd) and the Ubuntu runtime packages it was
+#                    built against, from $PORT_DIR/work/build/out/packages.
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+port=${PORT_DIR:-$(dirname "$repo")}
+out=${1:?usage: prepare OUTDIR}
+packages=$port/work/build/out/packages
+
+deb=$(ls "$packages"/gts9u-adbd_*_arm64.deb | tail -1)
+cp "$deb" "$out/gts9u-adbd.deb"
+mkdir -p "$out/runtime"
+for name in android-libbase android-libcutils android-liblog android-libboringssl libprotobuf32t64; do
+	cp "$(ls "$packages"/adbd-runtime/"$name"_*_arm64.deb | tail -1)" "$out/runtime/"
+done
+tar -C "$out" -cf "$out/gts9p-adbd-sources.tar" gts9u-adbd.deb runtime
+rm -rf "$out/runtime" "$out/gts9u-adbd.deb"
+version=$(basename "$deb" | sed 's/^gts9u-adbd_\([^_]*\)_arm64.deb$/\1/; s/+gts9u.*//; s/build/_build/')
+printf 'adbd_version %s\n' "${version%%-*}" > "$out/defines"
