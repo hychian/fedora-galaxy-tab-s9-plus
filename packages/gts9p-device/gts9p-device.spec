@@ -36,6 +36,8 @@ Requires:       gts9p-fingerprint
 # Gts9uPresented, for the fingerprint overlay extension
 Requires:       gts9p-presented-bridge
 Requires:       dconf
+# The SELinux module for the confined daemons above (fprintd, iio-sensor-proxy)
+Requires:       gts9p-selinux
 # The camera stack (packages/libcamera, pipewire-plugin-libcamera,
 # v4l2-relayd); v4l2loopback is in gts9p-kernel.
 Requires:       libcamera >= 1:0.7.2

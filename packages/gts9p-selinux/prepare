@@ -10,6 +10,7 @@ out=${1:?usage: prepare OUTDIR}
 
 [ -z "$(git -C "$repo" status --porcelain -- packaging/selinux)" ] ||
 	{ echo "gts9p-selinux: uncommitted changes in packaging/selinux" >&2; exit 1; }
-cp "$repo"/packaging/selinux/gts9p.te "$repo"/packaging/selinux/gts9p.fc "$out/"
+cp "$repo"/packaging/selinux/gts9p.te "$repo"/packaging/selinux/gts9p.fc \
+	"$repo"/packaging/selinux/units/gts9p-selinux-enforce.service "$out/"
 printf 'gts9p_release %s.git%s\n' "$(git -C "$repo" rev-list --count HEAD)" \
 	"$(git -C "$repo" rev-parse --short HEAD)" > "$out/defines"

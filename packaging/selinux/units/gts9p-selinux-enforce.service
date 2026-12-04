@@ -1,0 +1,20 @@
+[Unit]
+Description=Switch SELinux to enforcing after a fresh image's first relabel
+Documentation=file:///usr/lib/systemd/system/gts9p-selinux-enforce.service
+# A new image is built without labels and starts permissive with /.autorelabel;
+# once that relabel has rebooted, this switches to enforcing, once.
+ConditionSecurity=selinux
+ConditionPathExists=/var/lib/gts9p-selinux/enforce-after-relabel
+ConditionPathExists=!/.autorelabel
+DefaultDependencies=no
+After=local-fs.target
+Before=sysinit.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/sed -i s/^SELINUX=permissive/SELINUX=enforcing/ /etc/selinux/config
+ExecStart=/usr/sbin/setenforce 1
+ExecStart=/usr/bin/rm -f /var/lib/gts9p-selinux/enforce-after-relabel
+
+[Install]
+WantedBy=sysinit.target

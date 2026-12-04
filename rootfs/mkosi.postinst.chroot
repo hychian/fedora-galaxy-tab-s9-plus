@@ -33,11 +33,19 @@ done < /usr/lib/systemd/system-preset/80-gts9p.preset
 # qrtr-ns is not needed and Fedora does not ship it.  Fedora's zram-generator
 # replaces Ubuntu's zram and swap file units.
 
-# SELinux permissive while its policy is checked on this hardware (phase 5).
+# SELinux (phase 5): enforcing with packages/gts9p-selinux, after the first relabel.
 # A kernel without SELinux in CONFIG_LSM ignores it; selinux-autorelabel-mark
 # flags the filesystem on such boots, and the first boot with an SELinux
 # kernel relabels it (the image is built without labels) and reboots once.
 sed -i 's/^SELINUX=.*/SELINUX=permissive/' /etc/selinux/config
+# The image is built without labels: the first boot relabels (permissive,
+# /.autorelabel) and reboots, and gts9p-selinux-enforce.service then switches
+# to enforcing once.
+semodule -l | grep -qx gts9p
+touch /.autorelabel
+mkdir -p /var/lib/gts9p-selinux
+touch /var/lib/gts9p-selinux/enforce-after-relabel
+systemctl is-enabled gts9p-selinux-enforce.service | grep -qx enabled
 
 # Fingerprint login (GNOME Settings shows its row only with this; see
 # gts9p-device's %post, which does the same once on installed systems).
