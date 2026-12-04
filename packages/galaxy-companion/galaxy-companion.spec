@@ -22,7 +22,11 @@ Requires:       python3-gobject
 Requires:       gtk4
 Requires:       libadwaita
 Requires:       dconf
-Requires:       gnome-shell
+# Desktop integrations and the generic fingerprint overlay (docs/dbus-api.md):
+# none is needed for the app itself.
+Recommends:     gnome-shell
+Recommends:     gtk4-layer-shell
+Recommends:     python3-cairo
 Requires:       util-linux
 Requires:       polkit
 Requires:       ca-certificates
