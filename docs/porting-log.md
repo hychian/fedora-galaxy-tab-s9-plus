@@ -2860,3 +2860,49 @@ The image itself was not rebuilt.
 `scripts/gts9p/gts9p-firmware-provision` reads the same files from the
 partitions on the tablet (tested into a scratch root: identical outside
 the sensor tree). Not packaged; see docs/public-build-notes.md.
+
+## 2026-12-04: charging with three adapters; safety limits (kernel 36)
+
+Owner's report: all three adapters charge a laptop at over 60 W, but the
+tablet fast-charges (25 W) only on one; the others give about 10 W; and under
+Ubuntu, nothing charged during sleep on the Framework adapter.
+
+Measured (logger of the supplies every 2 s, TCPM log per plug):
+
+| Adapter | Source capabilities | Before |
+|---|---|---|
+| Framework 240 W | 5/9/15 V 3 A, 20 V 5 A, **SPR AVS** 9-15 V 3 A / 15-20 V 5 A | fixed 9 V / 1.66 A; no PPS, and AVS starts at 9 V in 100 mV steps, which the 2:1 pump cannot follow |
+| Anker GaN wall charger | 5/9/15/20 V 3 A, **PPS 3.3-11 V 3 A** | `direct-charge start failed: -22` every 30 s: the request was 3400 mA and TCPM refuses more than the APDO offers |
+| Anker 20K 87 W power bank | 5/9/12/15 V 3 A, 20 V 3.25 A, **PPS 3.3-11 V 5 A** | direct charge, pack +5.6 A at 4.3 V (about 24 W), pump die 35 -> 52 C over ten minutes, pack 27-29 C |
+
+The switching charger (SM5714) caps the pack at 2.8 A (3.15 A hardware), so
+without PPS about 11-12 W is the most the pack can take; at 9 V / 1.66 A
+with the screen on, about 10 W.
+
+Sleep, 5 min each with an RTC wake: power bank 78 -> 81 % (the pump hands
+back to the switching charger on suspend and restarts 30 s after resume);
+Framework 86 -> 89 %. The Ubuntu-era failure does not reproduce. (The owner
+had switched the 85 % limit off for the tests.)
+
+Kernel build 36, gts9p-kernel 753 (owner approved):
+- sm5440: the PPS request is clamped to the APDO's maximum current and
+  voltage (TCPM reports them once PPS is active); below 2 A the pump stays
+  off. Die stop 90 C (was 110) with a five-minute cool-down after any
+  temperature stop; stop below 5 C pack; fuel-gauge cell voltage checked
+  against 4.40 V.
+- sm5714: no charging below 0 C (resume above 3 C), 1 A from 0 to 10 C (13 C
+  rising); three unreadable temperatures stop charging, and with the pack
+  thermistor fitted a failed reading no longer falls back to the fuel
+  gauge's die temperature; the pump only runs in the normal band.
+- Fixed PD asks for 9 V / 2.22 A (20 W; sink PDO and input limit), within the
+  SM5714's 3 A input rating; battery current unchanged at 2.8 A.
+
+Checked: kernel config identical to build 35; DTB sink PDO 9000 mV / 2220 mA,
+op-sink 20 W; the thermal-band function run off-device through a rising and
+falling path (all transitions as intended). After reboot the Framework
+adapter negotiated 9 V / 2220 mA (pack at 94 %, so tapering). Previous boot
+set saved in /var/lib/gts9p-kernel/previous.
+
+Pending with the owner: the wall charger (expect direct charge at 3 A), the
+Framework adapter at a lower charge (expect about 2.8 A to the pack), and
+long runs on each adapter until the temperatures level off.
