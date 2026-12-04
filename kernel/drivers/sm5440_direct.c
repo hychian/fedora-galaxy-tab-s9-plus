@@ -196,6 +196,29 @@ static int sm5440_request_ma(int target_mv)
  * was ample, because the drop was half.
  */
 #define SM5440_INITIAL_HEADROOM_MV	1100
+
+/*
+ * Safety limits (owner: safety before speed, 2026-12-04).
+ *
+ * The request never asks an adapter for more than its PPS APDO offers: TCPM
+ * rejects that with -EINVAL (a 3 A Anker charger never got past it while the
+ * request was 3400 mA), and the APDO is also how a source says what the
+ * cable can carry -- it only offers 5 A with a 5 A cable.  Below 2 A the
+ * pump is not worth running; the switching charger keeps the battery.
+ *
+ * The die limit was 110 C; the S9+ measured 52 C after ten minutes at about
+ * 3 A, so 90 C leaves the margin while never tripping in normal use.  After a
+ * temperature stop the pump waits five minutes before it tries again, so a
+ * hot tablet does not cycle between the two chargers.  The fuel gauge's own
+ * cell voltage is checked against the pack's 4.40 V rating as well as the
+ * pump's ADC.
+ */
+#define SM5440_MIN_APDO_MA		2000
+#define SM5440_DIE_STOP_DC		900
+#define SM5440_PACK_STOP_DC		450
+#define SM5440_PACK_COLD_STOP_DC	50
+#define SM5440_FG_VBAT_STOP_UV		4400000
+#define SM5440_COOLDOWN_MS		(5 * 60 * 1000)
 #define SM5440_VBATREG_MV		4400
 #define SM5440_FREQUENCY_KHZ		450
 
@@ -235,6 +258,8 @@ struct sm5440_direct {
 	int target_mv;
 	int target_ma;
 	unsigned int pps_ticks;
+	int apdo_max_ma;
+	int apdo_max_mv;
 	bool active;
 };
 
@@ -312,19 +337,48 @@ static int sm5440_psy_set(struct power_supply *psy,
 	return power_supply_set_property(psy, prop, &val);
 }
 
-static int sm5440_request_pps(struct sm5440_direct *sm, int mv, int ma)
+/* Keep a request inside the adapter's APDO (read when PPS was entered). */
+static void sm5440_clamp_request(struct sm5440_direct *sm, int *mv, int *ma)
 {
+	if (sm->apdo_max_ma > 0)
+		*ma = min(*ma, sm->apdo_max_ma);
+	if (sm->apdo_max_mv > 0)
+		*mv = min(*mv, sm->apdo_max_mv);
+}
+
+static int sm5440_request_pps(struct sm5440_direct *sm, int *mv, int *ma)
+{
+	int max_ua, max_uv;
 	int ret;
 
 	ret = sm5440_psy_set(sm->tcpm, POWER_SUPPLY_PROP_ONLINE, 2);
 	if (ret)
 		return ret;
+
+	/* With PPS active, TCPM reports the APDO's own limits. */
+	max_ua = sm5440_psy_get(sm->tcpm, POWER_SUPPLY_PROP_CURRENT_MAX);
+	max_uv = sm5440_psy_get(sm->tcpm, POWER_SUPPLY_PROP_VOLTAGE_MAX);
+	if (max_ua <= 0 || max_uv <= 0) {
+		ret = -ENODATA;
+		goto fixed;
+	}
+	sm->apdo_max_ma = rounddown(max_ua / 1000, 50);
+	sm->apdo_max_mv = rounddown(max_uv / 1000, 20);
+	if (sm->apdo_max_ma < SM5440_MIN_APDO_MA) {
+		dev_info_ratelimited(sm->dev,
+				     "PPS offers only %d mA; staying on the switching charger\n",
+				     sm->apdo_max_ma);
+		ret = -ERANGE;
+		goto fixed;
+	}
+	sm5440_clamp_request(sm, mv, ma);
+
 	ret = sm5440_psy_set(sm->tcpm, POWER_SUPPLY_PROP_CURRENT_NOW,
-			      ma * 1000);
+			      *ma * 1000);
 	if (ret)
 		goto fixed;
 	ret = sm5440_psy_set(sm->tcpm, POWER_SUPPLY_PROP_VOLTAGE_NOW,
-			      mv * 1000);
+			      *mv * 1000);
 	if (!ret)
 		return 0;
 
@@ -357,6 +411,8 @@ static void sm5440_restore_switching(struct sm5440_direct *sm)
 	sm5440_psy_set(sm->tcpm, POWER_SUPPLY_PROP_ONLINE, 1);
 	sm5714_battery_set_direct_charge(false);
 	sm->pps_ticks = 0;
+	sm->apdo_max_ma = 0;
+	sm->apdo_max_mv = 0;
 	sm->active = false;
 	WRITE_ONCE(active, false);
 }
@@ -465,7 +521,7 @@ static int sm5440_start(struct sm5440_direct *sm)
 	if (ret)
 		goto restore;
 
-	ret = sm5440_request_pps(sm, target_mv, target_ma);
+	ret = sm5440_request_pps(sm, &target_mv, &target_ma);
 	if (ret)
 		goto restore;
 
@@ -562,7 +618,8 @@ static void sm5440_work(struct work_struct *work)
 		container_of(to_delayed_work(work), struct sm5440_direct, work);
 	unsigned long delay = msecs_to_jiffies(SM5440_POLL_MS);
 	int capacity, die_temp, ibus, op_mode, pack_temp, status3;
-	int vbat, vbus;
+	int vbat, vbus, fg_uv;
+	bool too_hot;
 	int ret;
 
 	if (!sm->active) {
@@ -638,6 +695,7 @@ static void sm5440_work(struct work_struct *work)
 			 * session instead of only at the next start.
 			 */
 			sm->target_ma = sm5440_request_ma(sm->target_mv);
+			sm5440_clamp_request(sm, &sm->target_mv, &sm->target_ma);
 		}
 
 		ret = sm5440_refresh_pps(sm);
@@ -657,14 +715,17 @@ static void sm5440_work(struct work_struct *work)
 	ibus = sm5440_adc_ibus_ma(sm);
 	vbat = sm5440_adc_vbat_mv(sm);
 	die_temp = sm5440_adc_die_temp(sm);
+	fg_uv = sm5440_psy_get(sm->battery, POWER_SUPPLY_PROP_VOLTAGE_NOW);
+	too_hot = die_temp >= SM5440_DIE_STOP_DC || pack_temp >= SM5440_PACK_STOP_DC;
 
 	if (capacity < 0 || pack_temp < 0 || op_mode < 0 || status3 < 0 ||
-	    vbus < 0 || ibus < 0 || vbat < 0 || die_temp < 0 ||
-	    capacity >= 90 || pack_temp >= 450 ||
+	    vbus < 0 || ibus < 0 || vbat < 0 || die_temp < 0 || fg_uv < 0 ||
+	    capacity >= 90 || too_hot || pack_temp < SM5440_PACK_COLD_STOP_DC ||
+	    fg_uv >= SM5440_FG_VBAT_STOP_UV ||
 	    !READ_ONCE(fast_charge) || !sm5714_battery_charge_allowed() ||
 	    !(op_mode & SM5440_CNTL5_CHG_ON) ||
 	    !(status3 & SM5440_STATUS3_VBUSPOK) ||
-	    vbus > 10800 || vbat > 4450 || die_temp >= 1100) {
+	    vbus > 10800 || vbat > 4450) {
 		/*
 		 * The part clears CHG_ON on its own and the reason is latched in
 		 * the interrupt registers, which until now were only read once at
@@ -685,12 +746,12 @@ static void sm5440_work(struct work_struct *work)
 		dev_warn(sm->dev,
 			 "stopping direct charge: cap=%d temp=%d mode=%#x "
 			 "st1=%#x st3=%#x int=%#x/%#x/%#x/%#x "
-			 "vbus=%d ibus=%d vbat=%d die=%d\n",
+			 "vbus=%d ibus=%d vbat=%d die=%d fg=%d\n",
 			 capacity, pack_temp, op_mode, status1, status3,
 			 int1, int2, int3, int4,
-			 vbus, ibus, vbat, die_temp);
+			 vbus, ibus, vbat, die_temp, fg_uv / 1000);
 		sm5440_restore_switching(sm);
-		delay = msecs_to_jiffies(SM5440_RETRY_MS);
+		delay = msecs_to_jiffies(too_hot ? SM5440_COOLDOWN_MS : SM5440_RETRY_MS);
 		goto out;
 	}
 

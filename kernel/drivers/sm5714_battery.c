@@ -102,6 +102,7 @@ enum sm5714_charge_thermal_state {
 	SM5714_THERMAL_NORMAL,
 	SM5714_THERMAL_REDUCED,
 	SM5714_THERMAL_STOP,
+	SM5714_THERMAL_COLD,
 };
 
 struct sm5714_battery {
@@ -129,6 +130,7 @@ struct sm5714_battery {
 	unsigned int typec_mv;
 	unsigned int typec_ma;
 	enum sm5714_charge_thermal_state thermal_state;
+	unsigned int temp_failures;
 	bool direct_charging;
 	bool otg_active;
 	/*
@@ -152,7 +154,7 @@ bool sm5714_battery_charge_allowed(void);
 
 /*
  * For the SM5440 direct charger: may the pack take charge right now, given
- * the user's charge limit?
+ * the user's charge limit and the battery's temperature?
  */
 bool sm5714_battery_charge_allowed(void)
 {
@@ -163,7 +165,9 @@ bool sm5714_battery_charge_allowed(void)
 	sm = sm5714_primary;
 	if (sm)
 		allowed = !READ_ONCE(sm->limit_hold) &&
-			  sm->last_capacity < READ_ONCE(sm->charge_end);
+			  sm->last_capacity < READ_ONCE(sm->charge_end) &&
+			  /* The pump only runs in the normal thermal band. */
+			  sm->thermal_state == SM5714_THERMAL_NORMAL;
 	mutex_unlock(&sm5714_global_lock);
 
 	return allowed;
@@ -340,30 +344,56 @@ static u8 sm5714_fast_current_reg(unsigned int ma)
 static enum sm5714_charge_thermal_state
 sm5714_charge_thermal_state(struct sm5714_battery *sm, int temp)
 {
-	/*
-	 * The stock X910 battery data uses 50.0 C as the wired
-	 * warm/overheat boundary.  Add a conservative reduced-current band from
-	 * 46.0 C, matching the stock mixed-temperature threshold.  A hard stop
-	 * recovers into that reduced band below 46.0 C; full current returns
-	 * only below the stock warm/normal boundary of 42.0 C.
-	 */
-	if (sm->thermal_state == SM5714_THERMAL_STOP) {
-		if (temp >= 460)
-			return SM5714_THERMAL_STOP;
-		if (temp > 420)
-			return SM5714_THERMAL_REDUCED;
-	}
-	if (sm->thermal_state == SM5714_THERMAL_REDUCED && temp > 420) {
-		if (temp >= 500)
-			return SM5714_THERMAL_STOP;
-		return SM5714_THERMAL_REDUCED;
-	}
+	enum sm5714_charge_thermal_state prev = sm->thermal_state;
 
-	if (temp >= 500)
+	/*
+	 * Hot side: the stock X910 battery data uses 50.0 C as the wired
+	 * warm/overheat boundary.  A reduced-current band starts at 46.0 C,
+	 * matching the stock mixed-temperature threshold.  A hard stop recovers
+	 * into that reduced band below 46.0 C; full current returns only below
+	 * the stock warm/normal boundary of 42.0 C.
+	 *
+	 * Cold side (added 2026-12-04): a lithium-ion cell charged below 0 C
+	 * plates lithium, which costs capacity for good and can short the cell.
+	 * Nothing charges below 0.0 C, charging resumes above 3.0 C, and from
+	 * 0 to 10 C (13 C on the way back up) the current is reduced to about
+	 * a tenth of the pack's capacity per hour.
+	 */
+	if (temp < 0 || temp >= 500)
 		return SM5714_THERMAL_STOP;
+	if (prev == SM5714_THERMAL_STOP && (temp < 30 || temp >= 460))
+		return SM5714_THERMAL_STOP;
+	if (temp < 100 || (prev == SM5714_THERMAL_COLD && temp < 130))
+		return SM5714_THERMAL_COLD;
 	if (temp >= 460)
 		return SM5714_THERMAL_REDUCED;
+	if ((prev == SM5714_THERMAL_REDUCED || prev == SM5714_THERMAL_STOP) &&
+	    temp > 420)
+		return SM5714_THERMAL_REDUCED;
 	return SM5714_THERMAL_NORMAL;
+}
+
+/*
+ * Bring sm->thermal_state up to date.  Returns the temperature read, or
+ * INT_MIN when it could not be read: three failed readings in a row stop
+ * charging, because charging on a temperature nobody knows is not safe.
+ */
+static int sm5714_refresh_thermal(struct sm5714_battery *sm)
+{
+	int temp;
+
+	if (sm5714_get_temp(sm, &temp)) {
+		if (++sm->temp_failures >= 3 &&
+		    sm->thermal_state != SM5714_THERMAL_STOP) {
+			dev_warn(sm->dev,
+				 "battery temperature unreadable: charging stopped\n");
+			sm->thermal_state = SM5714_THERMAL_STOP;
+		}
+		return INT_MIN;
+	}
+	sm->temp_failures = 0;
+	sm->thermal_state = sm5714_charge_thermal_state(sm, temp);
+	return temp;
 }
 
 static int sm5714_configure_charging(struct sm5714_battery *sm)
@@ -389,16 +419,13 @@ static int sm5714_configure_charging(struct sm5714_battery *sm)
 		goto out_unlock;
 	}
 
+	temp = sm5714_refresh_thermal(sm);
 	thermal_state = sm->thermal_state;
-	if (!sm5714_get_temp(sm, &temp)) {
-		thermal_state = sm5714_charge_thermal_state(sm, temp);
-		sm->thermal_state = thermal_state;
-	}
 
 	if (thermal_state == SM5714_THERMAL_STOP) {
 		ret = sm5714_chg_update_bits(sm, SM5714_CHG_REG_CNTL1,
 					     SM5714_CHG_CNTL1_ENQ4FET, 0);
-		if (!ret)
+		if (!ret && temp != INT_MIN)
 			dev_warn(sm->dev,
 				 "charging suspended at battery temperature %d.%d C\n",
 				 temp / 10, abs(temp % 10));
@@ -414,10 +441,13 @@ static int sm5714_configure_charging(struct sm5714_battery *sm)
 	if (typec_mv >= 5000 && typec_ma >= 500) {
 		/*
 		 * Stock board data allows 3 A input, 3150 mA battery current and
-		 * 9 V on the switching charger.  The 15 W fixed-PD path uses
-		 * 9 V / 1.66 A; a Type-C Rp=3 A fallback may use 5 V / 3 A.
+		 * 9 V on the switching charger.  The fixed-PD path asks for
+		 * 9 V / 2.22 A (20 W; Samsung's own non-PPS limit is 15 W, which
+		 * left about 10 W for the battery with the screen on); a Type-C
+		 * Rp=3 A fallback may use 5 V / 3 A.  The battery current stays
+		 * at 2.8 A, and the thermal bands reduce it.
 		 */
-		input_ma = min(typec_ma, typec_mv > 5000 ? 1660U : 3000U);
+		input_ma = min(typec_ma, typec_mv > 5000 ? 2220U : 3000U);
 		fast_ma = 2800;
 
 	} else switch (usb_type) {
@@ -437,6 +467,9 @@ static int sm5714_configure_charging(struct sm5714_battery *sm)
 		fast_ma = 500;
 		break;
 	}
+
+	if (thermal_state == SM5714_THERMAL_COLD)
+		fast_ma = min(fast_ma, 1000U);
 
 	if (thermal_state == SM5714_THERMAL_REDUCED) {
 		/*
@@ -907,6 +940,12 @@ static int sm5714_get_temp(struct sm5714_battery *sm, int *val)
 					     "pack thermistor returned implausible %d mC\n",
 					     temp_mc);
 		}
+		/*
+		 * The fuel gauge's die temperature is not a battery safety
+		 * signal (above): with a thermistor fitted, a failed reading
+		 * is a failure, not a reason to trust the die.
+		 */
+		return -EIO;
 	}
 
 	raw = sm5714_fg_read_sram(sm, SM5714_FG_SRAM_TEMPERATURE);
@@ -1204,12 +1243,12 @@ static void sm5714_poll_work(struct work_struct *work)
 		capacity = sm->last_capacity;
 
 	old_thermal_state = sm->thermal_state;
-	if (online > 0 && !sm5714_get_temp(sm, &temp))
-		sm->thermal_state = sm5714_charge_thermal_state(sm, temp);
+	temp = online > 0 ? sm5714_refresh_thermal(sm) : 0;
 	if (online > 0 && sm->thermal_state != old_thermal_state) {
-		dev_info(sm->dev, "charging thermal state %d -> %d at %d.%d C\n",
-			 old_thermal_state, sm->thermal_state,
-			 temp / 10, abs(temp % 10));
+		if (temp != INT_MIN)
+			dev_info(sm->dev, "charging thermal state %d -> %d at %d.%d C\n",
+				 old_thermal_state, sm->thermal_state,
+				 temp / 10, abs(temp % 10));
 		sm5714_configure_charging(sm);
 		status = sm5714_get_status(sm);
 	}

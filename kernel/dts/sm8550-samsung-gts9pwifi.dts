@@ -1495,15 +1495,19 @@
 
 			/*
 			 * Samsung limits the switching-charger PD path to
-			 * 15 W and 9 V. PPS direct charging through SM5440
-			 * raises the programmable APDO only after Q4 is open.
+			 * 15 W and 9 V; this asks for 9 V / 2.22 A (20 W),
+			 * well inside the SM5714's 3 A input rating, so that a
+			 * charger without PPS leaves more than ~10 W for the
+			 * battery with the screen on.  PPS direct charging
+			 * through SM5440 raises the programmable APDO only
+			 * after Q4 is open.
 			 */
-			op-sink-microwatt = <15000000>;
+			op-sink-microwatt = <20000000>;
 			sink-pdos = <PDO_FIXED(5000, 3000,
 					       PDO_FIXED_DUAL_ROLE |
 					       PDO_FIXED_DATA_SWAP |
 					       PDO_FIXED_USB_COMM)
-				     PDO_FIXED(9000, 1660,
+				     PDO_FIXED(9000, 2220,
 					       PDO_FIXED_USB_COMM)>;
 			source-pdos = <PDO_FIXED(5000, 900,
 						 PDO_FIXED_DUAL_ROLE |
