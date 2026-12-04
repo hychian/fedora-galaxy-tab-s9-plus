@@ -42,6 +42,12 @@ const LIGHT_REQUEST = '/run/gts9u-fingerprint/light';
 const LIGHT_RELEASE = '/run/gts9u-fingerprint/last-release';
 const UI_BUS_NAME = 'io.github.agcarbajo.Gts9uFingerprintUI';
 const UI_PATH = '/io/github/agcarbajo/Gts9uFingerprintUI';
+// Galaxy Companion's D-Bus API (docs/dbus-api.md, FingerprintTarget1): this
+// overlay claims the target there so that no fallback overlay draws one too.
+// It keeps talking to the broker itself; the claim only says "GNOME draws".
+const COMPANION_BUS = 'io.github.agcarbajo.GalaxyCompanion.Hardware';
+const COMPANION_PATH = '/io/github/agcarbajo/GalaxyCompanion/Hardware';
+const TARGET_INTERFACE = 'io.github.agcarbajo.GalaxyCompanion.FingerprintTarget1';
 const INTERFACE = `
 <node>
   <interface name="io.github.agcarbajo.Gts9uFingerprintOverlay">
@@ -90,6 +96,7 @@ export default class Gts9uFingerprintOverlay extends Extension {
             ? new KeyboardEventGuard(Main.keyboard, event => global.stage.get_event_actor(event))
             : null;
         this._enableAuthKeyboard();
+        this._claimTarget();
         const lifetime = this._displayCancellable;
         getLoginManager().getCurrentSessionProxy().then(session => {
             if (this._displayCancellable === lifetime)
@@ -193,7 +200,39 @@ export default class Gts9uFingerprintOverlay extends Extension {
         this._startPanelPoll();
     }
 
+    _companionCall(method, args) {
+        // The greeter has no Galaxy Companion session service; nothing else
+        // could draw there either.  Elsewhere, a missing or older service
+        // (without FingerprintTarget1) is not an error.
+        if (Main.sessionMode.isGreeter)
+            return;
+        Gio.DBus.session.call(COMPANION_BUS, COMPANION_PATH, TARGET_INTERFACE, method,
+            args, null, Gio.DBusCallFlags.NONE, 2000, null, (connection, result) => {
+                try {
+                    connection.call_finish(result);
+                } catch (error) {
+                    console.debug(`GTS9U fingerprint target ${method}: ${error.message}`);
+                }
+            });
+    }
+
+    _claimTarget() {
+        if (Main.sessionMode.isGreeter)
+            return;
+        // Claim again whenever the service (re)starts: a claim dies with the
+        // service, and a fallback must never draw beside this overlay.
+        this._companionWatch = Gio.bus_watch_name(Gio.BusType.SESSION, COMPANION_BUS,
+            Gio.BusNameWatcherFlags.NONE,
+            () => this._companionCall('ClaimTarget', new GLib.Variant('(s)', ['gnome-shell'])),
+            null);
+    }
+
     disable() {
+        if (this._companionWatch) {
+            Gio.bus_unwatch_name(this._companionWatch);
+            this._companionWatch = 0;
+        }
+        this._companionCall('ReleaseTarget', null);
         this._cancelLightPresentation();
         this._keyboardEventGuard?.destroy();
         this._keyboardEventGuard = null;
