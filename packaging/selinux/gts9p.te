@@ -1,0 +1,65 @@
+# SELinux policy additions for the Galaxy Tab S9+ (SM-X810) port on Fedora.
+# Written from the denials of a permissive run over normal use (fingerprint
+# enrolment and unlock, cameras, suspend, Bluetooth, sensors, Galaxy
+# Companion): docs/porting-log.md, 2026-12-03.  The port's own services run as
+# unconfined_service_t; only Fedora's confined daemons need rules here.
+policy_module(gts9p, 1.0)
+
+gen_require(`
+	type fprintd_t;
+	type xdm_t;
+	type iiosensorproxy_t;
+	type NetworkManager_t;
+	type systemd_nsresourced_t;
+	type systemd_oomd_t;
+	type syslogd_t;
+	type sysfs_t;
+	type var_run_t;
+')
+
+# /run/gts9u-fingerprint and /run/gts9u-fingerprint-ui: the EL721 driver's
+# light/lease files, shared with the fingerprint overlay in GNOME Shell.
+type gts9p_fingerprint_runtime_t;
+files_pid_file(gts9p_fingerprint_runtime_t)
+
+# /var/lib/gts9u-fingerprint and the provisioned firmware in
+# /var/lib/ubuntu-gts9u/fingerprint.
+type gts9p_fingerprint_state_t;
+files_type(gts9p_fingerprint_state_t)
+
+# /dev/tee0 (QTEE) and /dev/k250a (secure element).
+type gts9p_secure_device_t;
+dev_node(gts9p_secure_device_t)
+
+# fprintd with the EL721 driver
+manage_dirs_pattern(fprintd_t, gts9p_fingerprint_runtime_t, gts9p_fingerprint_runtime_t)
+manage_files_pattern(fprintd_t, gts9p_fingerprint_runtime_t, gts9p_fingerprint_runtime_t)
+manage_dirs_pattern(fprintd_t, gts9p_fingerprint_state_t, gts9p_fingerprint_state_t)
+manage_files_pattern(fprintd_t, gts9p_fingerprint_state_t, gts9p_fingerprint_state_t)
+allow fprintd_t gts9p_secure_device_t:chr_file { rw_chr_file_perms map };
+# Touch FOD (fod_rect, fod_enable, fod_state), panel fod_mode and the EL721's
+# sensor_power: writes to existing sysfs attributes.  The driver opens them
+# with O_CREAT, which SELinux checks as a create in the directory.
+dev_rw_sysfs(fprintd_t)
+allow fprintd_t sysfs_t:dir { write add_name };
+allow fprintd_t sysfs_t:file create;
+
+# The greeter's GNOME Shell (xdm_t) runs the fingerprint overlay, which reads
+# and watches the runtime files.  (The user session's Shell is unconfined.)
+list_dirs_pattern(xdm_t, gts9p_fingerprint_runtime_t, gts9p_fingerprint_runtime_t)
+read_files_pattern(xdm_t, gts9p_fingerprint_runtime_t, gts9p_fingerprint_runtime_t)
+allow xdm_t gts9p_fingerprint_runtime_t:dir watch;
+allow xdm_t gts9p_fingerprint_runtime_t:file watch;
+
+# iio-sensor-proxy with SSC (libssc, hexagonrpc): user lookup, journal.
+auth_read_passwd(iiosensorproxy_t)
+allow iiosensorproxy_t self:capability dac_read_search;
+allow iiosensorproxy_t syslogd_t:unix_dgram_socket sendto;
+
+# NetworkManager: the Wi-Fi address drop-in.  ubuntu-gts9u-wifi-address
+# relabels it; this covers a boot where restorecon is missing.
+allow NetworkManager_t var_run_t:file read_file_perms;
+
+# Journal logging that Fedora's policy misses for these systemd daemons.
+allow systemd_nsresourced_t syslogd_t:unix_dgram_socket sendto;
+allow systemd_oomd_t syslogd_t:unix_dgram_socket sendto;

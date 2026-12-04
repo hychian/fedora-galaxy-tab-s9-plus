@@ -46,3 +46,9 @@ printf '[connection.90-gts9u-wifi-address]\nmatch-device=type:wifi\nwifi.cloned-
 chmod 0644 "$tmp"
 mv -f -- "$tmp" "$target"
 tmp=
+# This runs before NetworkManager creates /run/NetworkManager, so the
+# directories and file would keep /run's generic label, which SELinux does not
+# let NetworkManager read.  Give them their policy labels.
+if command -v restorecon >/dev/null 2>&1; then
+	restorecon /run/NetworkManager /run/NetworkManager/conf.d "$target" || :
+fi
