@@ -2699,3 +2699,16 @@ on-tablet approval; switched off again. Added to the image.
 **Fingerprint unlock bug** (owner: a successful scan sometimes hides the
 fingerprint and password prompts without unlocking): the reinstall removed
 the earlier journals; needs a reproduction with a time.
+
+**Owner, evening.** The splash shows. *Restart into* failed with "too many
+arguments": systemd 262 dropped `systemctl reboot ARG`; the helper uses
+`--reboot-argument=` now (galaxy-companion 120). Fingerprint: "failed to claim
+fingerprint device". fprintd logged `no provisioned calibration` and fell back
+to the development unit's: on the fresh install provisioning had written
+`/var/lib/ubuntu-gts9u/fingerprint` after the first-boot relabel, as
+`var_lib_t`, and enforcing SELinux denied fprintd `getattr` on `calib.dat`
+(the old install ran permissive then). `restorecon` fixed it; the provision
+unit now relabels after writing (gts9p-device 728). USB adb showed no prompt:
+when the laptop was plugged in (20:46:55) the tablet took the host role (OTG
+boost, xHCI started) although the connector has `try-power-role = "sink"`,
+so the adb gadget never attached. To be looked at with the cable plugged in.
