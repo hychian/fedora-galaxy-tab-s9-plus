@@ -15,7 +15,9 @@ dest=${1:?usage: stage-device-tree.sh DEST}
 mkdir -p "$dest"
 
 tar -C "$repo/packaging/ubuntu-gts9u-device" -c \
-	--exclude=./DEBIAN --exclude=./etc/initramfs-tools --exclude=./usr/share/initramfs-tools . |
+	--exclude=./DEBIAN --exclude=./etc/initramfs-tools --exclude=./usr/share/initramfs-tools \
+	--exclude=./usr/share/gnome-shell/extensions/flashlight@ubuntu-gts9u \
+	--exclude=./usr/libexec/ubuntu-gts9u-enable-flashlight . |
 	tar -C "$dest" -x
 tar -C "$repo/packaging/gts9p" -c --exclude=./etc/apt --exclude=./README.md . | tar -C "$dest" -x
 
@@ -27,6 +29,11 @@ if [ -d "$dest/usr/share/gdm/dconf" ]; then
 	mv "$dest"/usr/share/gdm/dconf/* "$dest/etc/dconf/db/gdm.d/"
 	rmdir "$dest/usr/share/gdm/dconf" "$dest/usr/share/gdm" 2>/dev/null || :
 fi
+
+# The S9+ uses Galaxy Companion's flashlight tile, a client of its D-Bus API
+# (Flashlight1); the X910's own tile is left out above.
+override=$dest/usr/share/glib-2.0/schemas/90_ubuntu-gts9u-flashlight.gschema.override
+[ ! -f "$override" ] || sed -i "s/'flashlight@ubuntu-gts9u'/'flashlight@agcarbajo.github.io'/" "$override"
 
 # git keeps only the x bit, and most of these scripts are 0644 in it; the
 # Debian build set the modes (build-device-package.sh), so set them the same
