@@ -4,4 +4,7 @@ Documentation=file:///usr/libexec/gts9p-charger
 Requires=sysinit.target
 After=sysinit.target
 Wants=gts9p-charger.service
+# Without the audio DSP booted the tablet resets by itself about 90 s into
+# a boot (seen twice in charger mode, 2026-12-04; not with these two).
+Wants=ubuntu-gts9u-adsp-boot.service pd-mapper.service
 AllowIsolate=yes
