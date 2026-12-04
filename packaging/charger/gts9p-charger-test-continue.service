@@ -1,0 +1,6 @@
+[Unit]
+Description=End a test charging screen: start the system
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl --no-block isolate graphical.target

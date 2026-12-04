@@ -1,0 +1,7 @@
+[Unit]
+Description=Charging screen (switched on by the charger)
+Documentation=file:///usr/libexec/gts9p-charger
+Requires=sysinit.target
+After=sysinit.target
+Wants=gts9p-charger.service
+AllowIsolate=yes

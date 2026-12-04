@@ -1,0 +1,6 @@
+[Unit]
+Description=End a test charging screen after a minute
+Documentation=file:///usr/lib/systemd/system-generators/gts9p-charger-generator
+
+[Timer]
+OnActiveSec=60

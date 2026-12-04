@@ -1,0 +1,12 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+out=${1:?usage: prepare OUTDIR}
+[ -z "$(git -C "$repo" status --porcelain -- packaging/charger)" ] ||
+	{ echo "gts9p-charger: uncommitted changes in packaging/charger" >&2; exit 1; }
+tar -C "$repo/packaging/charger" -cf "$out/gts9p-charger.tar" \
+	gts9p-charger.c gts9p-charger-generator gts9p-charger.target gts9p-charger.service \
+	gts9p-charger-test-continue.timer gts9p-charger-test-continue.service charger.conf
+printf 'gts9p_release %s.git%s\n' "$(git -C "$repo" rev-list --count HEAD)" \
+	"$(git -C "$repo" rev-parse --short HEAD)" > "$out/defines"

@@ -1,0 +1,20 @@
+[Unit]
+Description=Charging screen
+Documentation=file:///usr/libexec/gts9p-charger
+# The panel is dead after a cold boot until this cycle (a charger boot is
+# one); the battery scale and the charge limit apply while charging too.
+Wants=ubuntu-gts9u-panel-coldboot-recover.service ubuntu-gts9u-battery-capacity.service galaxy-companion-charge-limit.service
+After=ubuntu-gts9u-panel-coldboot-recover.service ubuntu-gts9u-battery-capacity.service galaxy-companion-charge-limit.service systemd-udev-settle.service
+# Without a charging screen, start the system rather than stay black.
+OnFailure=graphical.target
+OnFailureJobMode=isolate
+
+[Service]
+Type=simple
+Environment=ROTATION=90 GTS9P_CHARGER_ARGS=
+EnvironmentFile=-/etc/gts9p/charger.conf
+RuntimeDirectory=gts9p-charger
+RuntimeDirectoryPreserve=yes
+# A test boot happens once.
+ExecStartPre=-/usr/bin/rm -f /etc/gts9p/charger-test-next-boot
+ExecStart=/usr/libexec/gts9p-charger --rotation ${ROTATION} $GTS9P_CHARGER_ARGS

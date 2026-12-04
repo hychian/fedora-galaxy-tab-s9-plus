@@ -1,0 +1,50 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+# Boots gts9p-charger.target instead of the desktop when the tablet was
+# switched on by plugging in a charger.
+#
+# Samsung's bootloader says so on the kernel command line: on a normal boot
+# it passes sec_pon_alarm.lpcharge=0 and pdic_notifier_module.pdic_param_lpcharge=0
+# (and the other *_lpcharge=0 parameters), on a charger boot =1.  Android's
+# androidboot.mode=charger is accepted as well.
+#
+# /etc/gts9p/charger-test-next-boot makes the next boot a charger boot once,
+# for testing over SSH: the charging screen then continues to the desktop on
+# its own after a minute (gts9p-charger-test-continue.timer) and keeps its
+# last frame in /run/gts9p-charger/frame.png.
+#
+# systemd runs this with its three generator directories; the early one is
+# the only one that overrides /etc's default.target.
+set -eu
+
+early=${2:-${1:?usage: gts9p-charger-generator NORMAL EARLY LATE}}
+cmdline=$(cat "${GTS9P_CMDLINE:-/proc/cmdline}" 2>/dev/null || true)
+test_flag=${GTS9P_CHARGER_TEST_FLAG:-/etc/gts9p/charger-test-next-boot}
+units=/usr/lib/systemd/system
+
+mode=
+for word in $cmdline; do
+	case $word in
+	*lpcharge=1 | androidboot.mode=charger) mode=charger ;;
+	esac
+done
+if [ -z "$mode" ] && [ -e "$test_flag" ]; then
+	mode=test
+fi
+[ -n "$mode" ] || exit 0
+
+mkdir -p "$early"
+ln -sf "$units/gts9p-charger.target" "$early/default.target"
+# No boot splash: the charging screen is the first thing shown.
+ln -sf /dev/null "$early/plymouth-start.service"
+
+if [ "$mode" = test ]; then
+	mkdir -p "$early/gts9p-charger.target.wants" "$early/gts9p-charger.service.d"
+	ln -sf "$units/gts9p-charger-test-continue.timer" \
+		"$early/gts9p-charger.target.wants/gts9p-charger-test-continue.timer"
+	cat > "$early/gts9p-charger.service.d/test.conf" <<'CONF'
+[Service]
+Environment="GTS9P_CHARGER_ARGS=--test --screenshot /run/gts9p-charger/frame.png"
+CONF
+fi
