@@ -7,6 +7,11 @@
 # the gts9p-device RPM installs.
 #
 #   stage-device-tree.sh DEST
+#
+# 62-gts9p-sensor-mount-matrix.rules stays out: it turns the X910 matrix by
+# 180 degrees for the X910 sensor registry the Ubuntu image runs, while
+# Fedora's sensor tree is the S9+'s own (make-firmware-tree.py), for which
+# the X910 matrix is right (owner's rotation test, 2026-12-04).
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/../.." && pwd)
@@ -17,7 +22,8 @@ mkdir -p "$dest"
 tar -C "$repo/packaging/ubuntu-gts9u-device" -c \
 	--exclude=./DEBIAN --exclude=./etc/initramfs-tools --exclude=./usr/share/initramfs-tools \
 	--exclude=./usr/share/gnome-shell/extensions/flashlight@ubuntu-gts9u \
-	--exclude=./usr/libexec/ubuntu-gts9u-enable-flashlight . |
+	--exclude=./usr/libexec/ubuntu-gts9u-enable-flashlight \
+	--exclude=./usr/lib/udev/rules.d/62-gts9p-sensor-mount-matrix.rules . |
 	tar -C "$dest" -x
 tar -C "$repo/packaging/gts9p" -c --exclude=./etc/apt --exclude=./README.md . | tar -C "$dest" -x
 

@@ -1,0 +1,394 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: MIT
+"""Install this tablet's firmware from its own partitions, read-only.
+
+NOT SHIPPED YET: a draft for a public image without firmware
+(docs/public-build-notes.md).  scripts/gts9p/make-firmware-tree.py uses its
+collection code at build time, on the archives collect-device-info.sh read.
+
+The image and the packages carry no Samsung or Qualcomm firmware: every
+SM-X810 already holds it, and part of it (the sensor calibration) belongs
+to that one unit.  This reads it where One UI keeps it and installs it where
+Linux looks for it:
+
+  apnhlos (vfat)           image/adsp*, cdsp*        /usr/lib/firmware/qcom/sm8550/
+  super: vendor (EROFS)    firmware/a740_zap.*, a740_sqe.fw, gmu_gen70200.bin
+                                                     /usr/lib/firmware/qcom/
+                           firmware/cs35l45-dsp1-spk-prot*   /usr/lib/firmware/
+                           firmware/keyboard_stm/    /usr/lib/firmware/keyboard_stm/
+                           firmware/hpbtfw21.tlv, hpnv21*    /usr/lib/firmware/qca/
+                           firmware/qca6490/         Wi-Fi calibration (below)
+                           etc/sensors/config/, sns_reg_config   the sensor tree
+  persist (ext4)           sensors/registry/         the sensor tree
+  dsp (ext4)               cdsp/, adsp/libsns_*, adsp/sns_tppe.so   the DSP trees
+
+The sensor tree (/usr/share/qcom/sm8550/Samsung/gts9uwifi, read by
+hexagonrpcd) is One UI's own: the registry One UI generated on this unit,
+with its factory calibration, and the matching config files.
+
+Wi-Fi: the target firmware is linux-firmware's (package gts9p-firmware);
+the calibration is Samsung's bdwlang.elf, as board.bin and, with the
+reference 5 GHz front-end field (porting log 2026-11-15), as board-2.bin.
+The tablet's own target firmware goes to gts9p-wlan-samsung/ for
+gts9p-wlan-samsung-dump.
+
+Nothing is ever written to the source partitions: ext4 is read through
+mount -o ro,noload, vfat ro, the vendor partition through a read-only loop
+device over its extent of super.
+
+    gts9p-firmware-provision [--root DIR] [--check] [--force]
+
+--root installs under DIR instead of / (tests).  --check reports what would
+change and writes nothing.  Without --force, an installation whose recorded
+files are all present is left alone, so the firmware stays what it was
+validated with even after a One UI update; --force reads it again.
+"""
+import argparse
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+FINGERPRINT_PROVISION = Path('/usr/libexec/ubuntu-gts9u-fingerprint-provision')
+PUBLIC = Path('/usr/share/gts9p-firmware')
+STATE = Path('/var/lib/gts9p-firmware/provenance.json')
+SENSOR_TREE = 'usr/share/qcom/sm8550/Samsung/gts9uwifi'
+FW = 'usr/lib/firmware'
+
+GPU = ('a740_zap.mdt', 'a740_zap.b00', 'a740_zap.b01', 'a740_zap.b02',
+       'a740_sqe.fw', 'gmu_gen70200.bin')
+ADSP_SENSOR_LIBS = ('libsns_device_mode_skel.so', 'libsns_direct_channel_skel.so',
+                    'libsns_dynamic_loader_skel.so', 'libsns_remote_proc_state_skel.so',
+                    'sns_tppe.so')
+
+# ath11k's board name for this unit (porting log M4 step 1: chip 0x12,
+# board id 0xff).
+BOARD_NAME = ('bus=pci,vendor=17cb,device=1103,subsystem-vendor=17cb,'
+              'subsystem-device=0108,qmi-chip-id=18,qmi-board-id=255')
+
+
+class ProvisionError(RuntimeError):
+    pass
+
+
+def log(message):
+    print(f'gts9p-firmware-provision: {message}', flush=True)
+
+
+def load_partition_helpers(path=FINGERPRINT_PROVISION):
+    """The read-only LP-metadata and mount helpers of the fingerprint
+    provisioner, which does the same for the fingerprint stack."""
+    loader = importlib.machinery.SourceFileLoader('gts9u_fingerprint_provision', str(path))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    module.MOUNT_ROOT = Path('/run/gts9p-firmware-provision')
+    return module
+
+
+# --- Wi-Fi board data -----------------------------------------------------------
+
+def board2(name, data):
+    """A one-entry ath11k board-2.bin: magic, then one BOARD IE holding a
+    NAME and a DATA sub-IE (drivers/net/wireless/ath/ath11k/hw.h)."""
+    def ie(ie_id, payload):
+        pad = (-len(payload)) % 4
+        return struct.pack('<II', ie_id, len(payload)) + payload + b'\0' * pad
+    magic = b'QCA-ATH11K-BOARD\0'
+    magic += b'\0' * ((-len(magic)) % 4)
+    return magic + ie(0, ie(0, name.encode()) + ie(1, data))
+
+
+def board2_entries(blob):
+    """name -> data for every BOARD IE of an ath11k board-2.bin."""
+    magic = b'QCA-ATH11K-BOARD\0'
+    if not blob.startswith(magic):
+        raise ProvisionError('board-2.bin: bad magic')
+    pos = len(magic) + (-len(magic)) % 4
+    out = {}
+    while pos + 8 <= len(blob):
+        ie_id, length = struct.unpack_from('<II', blob, pos)
+        body = blob[pos + 8:pos + 8 + length]
+        pos += 8 + length + (-length) % 4
+        if ie_id != 0:
+            continue
+        q, names, data = 0, [], None
+        while q + 8 <= len(body):
+            sid, sl = struct.unpack_from('<II', body, q)
+            value = body[q + 8:q + 8 + sl]
+            q += 8 + sl + (-sl) % 4
+            if sid == 0:
+                names.append(value.decode())
+            elif sid == 1:
+                data = value
+        for n in names:
+            out.setdefault(n, data)
+    return out
+
+
+# Qualcomm BDF payload (the ELF's single .data segment) and its checksum:
+# the XOR of all u16 words is 0xffff; the word at payload offset 0x0a makes
+# it so.  The 5 GHz front-end field: Samsung's switches the external
+# front-end path on, which receives well but whose transmit fails under
+# ath11k; the reference one transmits.  Byte 0xcc77 in it (reference 0x6f)
+# set to 0 gives Samsung-level 5 GHz receive with the reference transmit.
+BDF_OFF, BDF_LEN, BDF_CSUM = 0x400, 0xE344, 0x0A
+FEM_FIELD = (0xCC67, 24)
+FEM_RX_BYTE = 0xCC77
+
+
+def gts9p_bdf(samsung, reference):
+    for name, blob in (('bdwlang.elf', samsung), ('reference BDF', reference)):
+        if (len(blob) < BDF_OFF + BDF_LEN
+                or blob[BDF_OFF + 0x10:BDF_OFF + 0x14] != bytes.fromhex('7f123456')):
+            raise ProvisionError(f'{name}: not the expected QCA6490 BDF layout')
+    start, length = FEM_FIELD
+    if reference[BDF_OFF + FEM_RX_BYTE] != 0x6F:
+        raise ProvisionError('reference BDF: unexpected front-end field')
+    out = bytearray(samsung)
+    p = BDF_OFF
+    out[p + start:p + start + length] = reference[p + start:p + start + length]
+    out[p + FEM_RX_BYTE] = 0
+    out[p + BDF_CSUM:p + BDF_CSUM + 2] = b'\0\0'
+    x = 0
+    for (word,) in struct.iter_unpack('<H', bytes(out[p:p + BDF_LEN])):
+        x ^= word
+    struct.pack_into('<H', out, p + BDF_CSUM, x ^ 0xFFFF)
+    return bytes(out)
+
+
+# --- collecting ------------------------------------------------------------
+
+class Stage:
+    """Files to install: destination (relative to the root) -> bytes."""
+
+    def __init__(self):
+        self.files = {}
+        self.sources = {}
+
+    def add(self, dest, data, source):
+        self.files[dest] = data
+        self.sources[dest] = source
+
+    def copy(self, src, dest, source):
+        self.add(dest, Path(src).read_bytes(), source)
+
+
+def need(path, what):
+    if not Path(path).is_file():
+        raise ProvisionError(f'{what}: {path} is missing')
+    return Path(path)
+
+
+def collect_apnhlos(root, stage):
+    image = root / 'image'
+    names = sorted(p.name for p in image.iterdir()
+                   if p.is_file() and p.name.lower().startswith(('adsp', 'cdsp')))
+    lowered = {n.lower(): n for n in names}
+    if 'adsp.mdt' not in lowered or 'cdsp.mdt' not in lowered:
+        raise ProvisionError('apnhlos has no adsp.mdt or cdsp.mdt')
+    for name in names:
+        # vfat may report upper case; Linux asks for the names in lower case.
+        stage.copy(image / name, f'{FW}/qcom/sm8550/{name.lower()}', f'apnhlos:image/{name}')
+
+
+def collect_vendor(root, stage, public):
+    fw = root / 'firmware'
+    for name in GPU:
+        stage.copy(need(fw / name, 'GPU firmware'), f'{FW}/qcom/{name}', f'vendor:firmware/{name}')
+    speaker = sorted(p.name for p in fw.glob('cs35l45-dsp1-spk-prot*') if p.is_file())
+    if not speaker:
+        raise ProvisionError('vendor has no cs35l45 speaker-protection files')
+    for name in speaker:
+        stage.copy(fw / name, f'{FW}/{name}', f'vendor:firmware/{name}')
+    keyboard = fw / 'keyboard_stm' / 'stm32_gts9family.bin'
+    if keyboard.is_file():
+        stage.copy(keyboard, f'{FW}/keyboard_stm/stm32_gts9family.bin',
+                   'vendor:firmware/keyboard_stm/stm32_gts9family.bin')
+    bluetooth = sorted(p.name for p in fw.iterdir()
+                       if p.is_file() and p.name.startswith(('hpbtfw21', 'hpnv21')))
+    if 'hpbtfw21.tlv' not in bluetooth:
+        raise ProvisionError('vendor has no hpbtfw21.tlv')
+    for name in bluetooth:
+        stage.copy(fw / name, f'{FW}/qca/{name}', f'vendor:firmware/{name}')
+
+    # Wi-Fi.
+    qca = fw / 'qca6490'
+    bdf = need(qca / 'bdwlang.elf', 'Wi-Fi calibration').read_bytes()
+    reference = board2_entries(need(public / 'ath11k-WCN6855-board-2.bin',
+                                    'reference board-2.bin').read_bytes()).get(BOARD_NAME)
+    if reference is None:
+        raise ProvisionError('the reference board-2.bin has no entry for this board')
+    hybrid = board2(BOARD_NAME, gts9p_bdf(bdf, reference))
+    samsung = board2(BOARD_NAME, bdf)
+    for hw in ('hw2.0', 'hw2.1'):
+        base = f'{FW}/ath11k/WCN6855/{hw}'
+        stage.add(f'{base}/board.bin', bdf, 'vendor:firmware/qca6490/bdwlang.elf')
+        stage.add(f'{base}/board-2.bin', hybrid,
+                  'vendor:firmware/qca6490/bdwlang.elf + reference 5 GHz front end')
+        dump = f'{FW}/gts9p-wlan-samsung/ath11k/WCN6855/{hw}'
+        for src, dest in (('amss20.bin', 'amss.bin'), ('m3.bin', 'm3.bin'),
+                          ('regdb.bin', 'regdb.bin')):
+            stage.copy(need(qca / src, 'Wi-Fi firmware'), f'{dump}/{dest}',
+                       f'vendor:firmware/qca6490/{src}')
+        stage.add(f'{dump}/board-2.bin', samsung, 'vendor:firmware/qca6490/bdwlang.elf')
+
+    sensors = root / 'etc' / 'sensors'
+    config = sensors / 'config'
+    if not config.is_dir():
+        raise ProvisionError('vendor has no etc/sensors/config')
+    for p in sorted(config.iterdir()):
+        if p.is_file():
+            stage.copy(p, f'{SENSOR_TREE}/sensors/config/{p.name}',
+                       f'vendor:etc/sensors/config/{p.name}')
+    stage.copy(need(sensors / 'sns_reg_config', 'sensor registry index'),
+               f'{SENSOR_TREE}/sensors/sns_reg.conf', 'vendor:etc/sensors/sns_reg_config')
+
+
+def registry_index(blob):
+    """One UI's sns_reg_config with every config file's timestamp set to 0.
+
+    The DSP compares each entry with the config file's mtime and rebuilds
+    the whole registry on a mismatch, which cannot complete under
+    hexagonrpcd: no sensors at all (seen 2026-12-04).  One UI records the
+    vendor files' 2022-01-01 timestamp; ubuntu-gts9u-sensor-registry sets
+    every file of the tree to 0 at boot, so the index has to say 0.
+    """
+    data = json.loads(blob)
+    for key, entry in data['sns_reg_config'].items():
+        if isinstance(entry, dict) and key.startswith('/vendor/etc/sensors/config/'):
+            entry['data'] = '0'
+    return json.dumps(data, separators=(',', ':')).encode()
+
+
+def collect_persist(root, stage):
+    registry = root / 'sensors' / 'registry'
+    entries = registry / 'registry'
+    if not (entries / 'sns_reg_config').is_file():
+        raise ProvisionError('persist has no sensor registry (sensors/registry/registry)')
+    for p in sorted(entries.iterdir()):
+        if p.is_file():
+            stage.copy(p, f'{SENSOR_TREE}/sensors/registry/{p.name}',
+                       f'persist:sensors/registry/registry/{p.name}')
+    stage.add(f'{SENSOR_TREE}/sensors/registry/sns_reg_config',
+              registry_index((entries / 'sns_reg_config').read_bytes()),
+              'persist:sensors/registry/registry/sns_reg_config, timestamps 0')
+    # The registry service's completion marker (empty); without it the DSP
+    # rebuilds the registry.
+    stage.add(f'{SENSOR_TREE}/sensors/registry/sensors_registry', b'',
+              'empty completion marker')
+    stage.copy(need(registry / 'sns_reg_version', 'sensor registry version'),
+               f'{SENSOR_TREE}/sensors/sns_reg_version', 'persist:sensors/registry/sns_reg_version')
+
+
+def collect_dsp(root, stage):
+    cdsp = root / 'cdsp'
+    if not (cdsp / 'fastrpc_shell_3').is_file():
+        raise ProvisionError('dsp has no cdsp/fastrpc_shell_3')
+    for p in sorted(cdsp.iterdir()):
+        if p.is_file():
+            stage.copy(p, f'{SENSOR_TREE}/cdsp/{p.name}', f'dsp:cdsp/{p.name}')
+    for name in ADSP_SENSOR_LIBS:
+        stage.copy(need(root / 'adsp' / name, 'sensor DSP library'),
+                   f'{SENSOR_TREE}/dsp/adsp/{name}', f'dsp:adsp/{name}')
+
+
+def collect(helpers, public):
+    stage = Stage()
+    with helpers.Mount('apnhlos', 'vfat') as root:
+        collect_apnhlos(root, stage)
+    with helpers.Mount('dsp', 'ext4', 'ro,noload') as root:
+        collect_dsp(root, stage)
+    with helpers.Mount('persist', 'ext4', 'ro,noload') as root:
+        collect_persist(root, stage)
+    with helpers.Mount('super', extent=helpers.super_extent('vendor')) as root:
+        collect_vendor(root, stage, public)
+    return stage
+
+
+# --- installing ----------------------------------------------------------------
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def installed_complete(root, state):
+    try:
+        recorded = json.loads(state.read_text())['files']
+    except (OSError, ValueError, KeyError):
+        return False
+    return all((root / dest).is_file() and (root / dest).stat().st_size == entry['size']
+               for dest, entry in recorded.items())
+
+
+def install(stage, root, state, check):
+    changed = []
+    for dest, data in sorted(stage.files.items()):
+        target = root / dest
+        if target.is_file() and target.read_bytes() == data:
+            continue
+        changed.append(dest)
+        if check:
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        for parent in target.relative_to(root).parents:
+            if str(parent) != '.':
+                os.chmod(root / parent, 0o755)
+        fd, tmp = tempfile.mkstemp(dir=target.parent, prefix='.' + target.name + '.')
+        with os.fdopen(fd, 'wb') as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, target)
+    if not check:
+        state.parent.mkdir(parents=True, exist_ok=True)
+        record = {
+            'time': time.strftime('%Y-%m-%dT%H:%M:%S%z'),
+            'files': {dest: {'sha256': digest(data), 'size': len(data), 'from': stage.sources[dest]}
+                      for dest, data in sorted(stage.files.items())},
+        }
+        tmp = state.with_suffix('.new')
+        tmp.write_text(json.dumps(record, indent=1, sort_keys=True) + '\n')
+        os.replace(tmp, state)
+    return changed
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    parser.add_argument('--root', type=Path, default=Path('/'))
+    parser.add_argument('--check', action='store_true')
+    parser.add_argument('--force', action='store_true')
+    parser.add_argument('--public', type=Path, default=PUBLIC)
+    args = parser.parse_args(argv)
+    state = args.root / STATE.relative_to('/')
+
+    if not args.force and not args.check and installed_complete(args.root, state):
+        return 0
+    helpers = load_partition_helpers()
+    try:
+        stage = collect(helpers, args.public)
+        changed = install(stage, args.root, state, args.check)
+    except (ProvisionError, helpers.ProvisionError) as error:
+        log(f'not installed: {error}')
+        return 1
+    log(f'{len(stage.files)} files from this tablet; '
+        f'{len(changed)} {"would change" if args.check else "installed"}')
+    for dest in changed[:20]:
+        log(f'  {dest}')
+    if changed and not args.check and args.root == Path('/') and shutil.which('restorecon'):
+        subprocess.run(['restorecon', '-R', '-i', '/usr/lib/firmware', '/usr/share/qcom',
+                        str(STATE.parent)], check=False)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
