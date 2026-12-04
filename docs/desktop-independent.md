@@ -40,7 +40,8 @@ Agreed with the owner on 2026-12-03.
 
 ## Order
 
-1. Write down the D-Bus interface: names, properties and signals.
+1. Write down the D-Bus interface: names, properties and signals
+   (`external/galaxy-companion/docs/dbus-api.md`).
 2. Make the existing service provide the flashlight, charge limit and S Pen
    events through it, and move the Companion window over to it.
 3. Switch the GNOME extensions (flashlight tile, S Pen dock) to the API.

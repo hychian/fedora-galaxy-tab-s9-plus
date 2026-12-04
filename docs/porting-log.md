@@ -2712,3 +2712,17 @@ unit now relabels after writing (gts9p-device 728). USB adb showed no prompt:
 when the laptop was plugged in (20:46:55) the tablet took the host role (OTG
 boost, xHCI started) although the connector has `try-power-role = "sink"`,
 so the adb gadget never attached. To be looked at with the cable plugged in.
+
+**Fingerprint unlock that hid the prompts.** Reproduced by the owner at
+21:39:39: the scan matched and PAM succeeded (`grantors=pam_fprintd`), then
+GNOME Shell logged `Exception in callback for signal: Unlock: TypeError:
+verifier.finishMessageQueue is not a function` from the overlay's
+`authParallel.js` (`finishPasswordImmediately`, wrapping the unlock dialog's
+`finish`). GNOME 51 renamed the method `_finishMessageQueue`; the path runs only
+while a password conversation and fingerprint messages are both pending, hence
+"sometimes". The wrapper now uses whichever name exists and always runs GNOME's
+own finish; the node test covers both (gts9p-device 731).
+
+The owner confirmed fingerprint enrolment, Recovery/Download restarts and adb
+over USB and wireless. The D-Bus API draft is
+`external/galaxy-companion/docs/dbus-api.md`.
