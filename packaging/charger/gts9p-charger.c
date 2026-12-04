@@ -15,7 +15,8 @@
  * graphical one.
  *
  * Options (the service passes none but --rotation; the rest are for tests):
- *   --rotation 0|90|180|270  how the picture is turned on the portrait panel
+ *   --rotation 0|90|180|270  how the picture is turned (the panel's mode is
+ *                            landscape: 0 and 180 are landscape)
  *   --screen-off SECONDS     default 120
  *   --key-device PATH        the power key's evdev node (default: found by name)
  *   --screenshot PATH        write every frame drawn to PATH as PNG
@@ -440,7 +441,7 @@ static void start_system(bool test)
 
 int main(int argc, char **argv)
 {
-	int rotation = 90, screen_off_s = 120, exit_after_s = 0;
+	int rotation = 0, screen_off_s = 120, exit_after_s = 0;
 	const char *key_path = NULL, *screenshot = NULL, *no_display = NULL;
 	bool test = false;
 
@@ -468,7 +469,7 @@ int main(int argc, char **argv)
 		}
 	}
 	if (rotation != 0 && rotation != 90 && rotation != 180 && rotation != 270)
-		rotation = 90;
+		rotation = 0;
 
 	signal(SIGTERM, on_signal);
 	signal(SIGINT, on_signal);
@@ -567,8 +568,6 @@ int main(int argc, char **argv)
 		cairo_paint(cr);
 		cairo_destroy(cr);
 		display_flush(&d);
-		if (screenshot)
-			cairo_surface_write_to_png(d.surface, screenshot);
 		if (d.fd >= 0)
 			drmDropMaster(d.fd);
 		start_system(test);

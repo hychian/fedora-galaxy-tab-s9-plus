@@ -11,7 +11,7 @@ OnFailureJobMode=isolate
 
 [Service]
 Type=simple
-Environment=ROTATION=90 GTS9P_CHARGER_ARGS=
+Environment=ROTATION=0 GTS9P_CHARGER_ARGS=
 EnvironmentFile=-/etc/gts9p/charger.conf
 RuntimeDirectory=gts9p-charger
 RuntimeDirectoryPreserve=yes
