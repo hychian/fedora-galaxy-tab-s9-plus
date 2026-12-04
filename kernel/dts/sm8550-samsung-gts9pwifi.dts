@@ -1362,6 +1362,17 @@
  * SM5714 fuel-gauge die temperature.  The stock DT exposes it as PMK8550 ADC5
  * Gen3 virtual channel 0x144 (PM8550 SID 1, AMUX1 with 100 kOhm pull-up).
  */
+/*
+ * Restart reasons Samsung's bootloader reads from the PMK8550 SDAM cell
+ * (pmk8550.dtsi: nvmem-reboot-mode, mode-recovery = 0x01): 0x15 is
+ * PON_RESTART_REASON_DOWNLOAD in Samsung's qpnp-power-on.h, so
+ * `systemctl reboot download` enters Download mode as `adb reboot download`
+ * does on One UI.
+ */
+&{/reboot-mode} {
+	mode-download = <0x15>;
+};
+
 &pmk8550 {
 	pmk8550_vadc: adc@9000 {
 		compatible = "qcom,spmi-adc5-gen3";
