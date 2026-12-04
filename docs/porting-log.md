@@ -2822,3 +2822,41 @@ Tests:
 Pending with the owner: a real charger boot (power off, plug in): the
 `lpcharge=1` detection, the bar, the power button, unplugging powering off,
 and whether the picture is the right way up (ROTATION=180 flips it).
+
+## 2026-12-04: firmware tree without the Ubuntu build; the S9+'s own sensor registry
+
+The build guide's firmware step used to build the whole Ubuntu bundle and
+extract the tree from its root filesystem. `scripts/gts9p/make-firmware-tree.py`
+now builds it directly from the collected archives (device-info), the X910
+v2.0.0 release (compute DSP tree, sensor DSP libraries, socinfo, topology)
+and linux-firmware. Inventory of the old tree: 384 files, 253 from this
+tablet, 119 only in the X910 release, 12 generated or downloaded. Every
+X910-only file the S9+ uses is on the S9+'s own partitions (`dsp`,
+`apnhlos`); the 27 DSP libraries are byte-identical.
+
+Sensor tree: the old one was the X910's registry with the S9+ light entries
+added, so the S9+ ran with the X910's motion calibration and placement. The
+new one is One UI's registry from this unit's `persist` and the configs
+from `vendor`. Installed on the tablet (old tree saved root-only in
+`/var/lib/gts9p-firmware/ultra-based-sensors-backup.tar`):
+
+1. No sensors: the index records the config files' One UI mtime
+   (1640995200) while `ubuntu-gts9u-sensor-registry` sets the tree to 0, so
+   the DSP started a registry rebuild that hexagonrpcd cannot complete.
+   Fixed by writing 0 into the index entries (and the `sensors_registry`
+   marker).
+2. Owner: screen always upside down with auto-rotate. The 180° override
+   `62-gts9p-sensor-mount-matrix.rules` had compensated the X910 placement;
+   without it (the X910 matrix) the owner confirmed rotation and automatic
+   brightness. gts9p-device 750 no longer installs the override; the Ubuntu
+   build keeps it.
+
+`make-firmware-tree.py` output against the tablet: 373 of 382 files
+identical; the 9 others are calibration the DSP rewrites while running.
+Left out: the X910's ath12k and WCN7850 Bluetooth firmware, its topology
+under its own name and its fingerprint TAs (a fallback the S9+ never uses).
+The image itself was not rebuilt.
+
+`scripts/gts9p/gts9p-firmware-provision` reads the same files from the
+partitions on the tablet (tested into a scratch root: identical outside
+the sensor tree). Not packaged; see docs/public-build-notes.md.
