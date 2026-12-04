@@ -2726,3 +2726,36 @@ own finish; the node test covers both (gts9p-device 731).
 The owner confirmed fingerprint enrolment, Recovery/Download restarts and adb
 over USB and wireless. The D-Bus API draft is
 `external/galaxy-companion/docs/dbus-api.md`.
+
+## 2026-12-03/04: Galaxy Companion D-Bus API (version 1)
+
+Built while the owner was away, as agreed in docs/desktop-independent.md;
+reference: `external/galaxy-companion/docs/dbus-api.md`.
+
+- `api.py` adds versioned interfaces beside the old `Hardware` one on the
+  session service: `Device1`, `Flashlight1`, `Battery1` (charge limit and
+  fast charge through the polkit helper), `Pen1` (silo, tip direction, charge,
+  `DockChanged`, `Button` for every S Pen gesture), `Haptics1`, `DualBoot1`
+  (systems, running/next, reboot modes, switch) and `FingerprintTarget1`.
+  `scripts/test-dbus-api.py` runs them on a private bus (9 tests).
+- On the tablet: every interface reads correctly; `Haptics1.KeyPress`
+  vibrated; a polkit-gated `SetFastCharge` from the user service was allowed
+  (polkit treats the user manager as the active session when there is one).
+  At the greeter the session-only reads (`DualBoot1`) are refused, so the
+  service retries every 30 s until the owner logs in.
+- GNOME: the S Pen dock popup reads `Pen1`; the flashlight tile is Galaxy
+  Companion's, driving `Flashlight1` (the port's own `flashlight@ubuntu-gts9u`
+  is no longer staged, and the user's list was switched by the login step).
+  The fingerprint overlay claims `FingerprintTarget1` (re-claiming when the
+  service restarts) and still talks to the broker itself; not at the greeter.
+- `galaxy-companion-fingerprint-overlay`: the generic layer-shell target for
+  desktops without an integration, started by the service when the target is
+  needed, unclaimed and allowed (Fingerprint page: "Show the target on other
+  desktops"); relaunches at most every 10 s. Geometry and the presentation
+  handshake are unit-tested; it has not run on a layer-shell desktop yet.
+- Galaxy Companion no longer requires gnome-shell (recommends it, with
+  gtk4-layer-shell and python3-cairo).
+
+To check with the owner: after login, `FingerprintTarget1.Owner` is
+`gnome-shell` and `DualBoot1.Systems` lists both systems; the new flashlight
+tile; the S Pen popup on docking.
