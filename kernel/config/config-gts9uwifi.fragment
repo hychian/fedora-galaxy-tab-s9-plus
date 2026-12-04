@@ -242,6 +242,11 @@ CONFIG_GPIO_SHARED_PROXY=y
 CONFIG_KEYBOARD_GPIO=y
 CONFIG_INPUT_PM8941_PWRKEY=y
 CONFIG_POWER_RESET_QCOM_PON=y
+# Restart reasons for Samsung's bootloader (recovery, Download mode) live in
+# the PMK8550 SDAM cell that pmk8550.dtsi gives nvmem-reboot-mode; both are
+# =m by default and this port ships no such modules.  Built-in.
+CONFIG_NVMEM_SPMI_SDAM=y
+CONFIG_NVMEM_REBOOT_MODE=y
 
 # Battery gauge and charger status.  SM8550 normally reports these over
 # pmic_glink/qcom_battmgr, but that path needs a charger_pd protection domain on
