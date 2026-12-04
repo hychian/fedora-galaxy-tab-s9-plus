@@ -1,63 +1,49 @@
-# Desktop-independent S Pen popup and fingerprint target
+# Desktop-independent tablet features
 
-Goal (owner, 2026-12-03): the S Pen dock popup and the on-screen fingerprint
-target should work on any desktop, not only as GNOME Shell extensions.
-GNOME-only conveniences (quick settings tiles such as the flashlight) stay
-extensions.
+Agreed with the owner on 2026-12-03.
 
-## What the two extensions do today
+## Design
 
-- **S Pen dock popup** (`spen-dock@agcarbajo.github.io`, 422 lines): when the
-  pen goes into its silo it shows the pen and its charge at the screen edge it
-  went into. It reads the silo state and battery from sysfs/UPower, so its
-  logic is not GNOME-specific; only the drawing is.
-- **Fingerprint target** (`gts9u-fingerprint-overlay@agcarbajo`, about 1,000
-  lines in the device package): draws the target over the sensor at the greeter,
-  on the lock screen and in polkit/Settings dialogs. It also darkens the rest
-  of the panel while the DDIC is in global HBM. The driver waits for the
-  compositor to confirm that the darkening frame was *presented* before it
-  raises HBM. That confirmation comes from `gts9p-presented-bridge`, a Mutter
-  API. It is the hard part: without it the whole panel flashes bright.
+1. **One D-Bus API for the tablet.** Galaxy Companion's session service
+   publishes everything that is about the hardware, not about a desktop, on one
+   bus name:
+   - the fingerprint lease, target request and presentation handshake;
+   - S Pen silo, charge and remote button events;
+   - the charge limit and fast-charge mode;
+   - the flashlight (on/off, brightness);
+   - room for more (haptics, sleep mode, dual boot).
 
-## The constraint
+   The Galaxy Companion window is just one client of that API.
+2. **Each desktop gets its own integration.** These are clients of the same
+   API: the GNOME Shell extensions now, Hyprland and others later. They draw
+   whatever that desktop is good at, such as quick-settings tiles, the S Pen
+   dock popup or the fingerprint target, and hold no hardware logic of their
+   own.
+3. **Fallback for the fingerprint target only.** If no supported desktop
+   integration is running when the target is needed, a generic overlay shows
+   it instead: GTK 4 with `gtk4-layer-shell`, which works on wlroots
+   compositors (Hyprland, Sway…) and KDE Plasma, with presentation feedback
+   through `wp_presentation`. A setting turns this fallback off; when it is off
+   nothing is drawn without a desktop integration. Other features have no
+   fallback: a desktop without an integration simply lacks that UI.
+4. **Detection.** The fallback starts only when no integration has claimed
+   the fingerprint target on the bus. Integrations claim it by owning a
+   well-known name, so whichever is running wins and a second one never draws.
 
-A window that floats above everything, at a fixed place, on top of the lock
-screen, needs compositor support:
+## Limits
 
-| Desktop | Overlay surfaces | Above the lock screen | Presentation feedback |
-|---|---|---|---|
-| Hyprland, Sway, other wlroots | `wlr-layer-shell` (overlay layer) | Lock screens use `ext-session-lock`; nothing else can draw over them | `wp_presentation` |
-| KDE Plasma | layer-shell | Plasma's own lock screen | `wp_presentation` |
-| GNOME | **no layer-shell**; only extensions can do this | only extensions | only through Mutter (the bridge) |
+- GNOME has no layer-shell, so on GNOME only the extension can draw the target
+  or reach the lock screen.
+- Lock screens on wlroots (hyprlock, swaylock) own the whole screen through
+  `ext-session-lock`; showing the target there needs support in the locker.
+  That belongs to the Hyprland work.
 
-So "remove the extensions" cannot mean one program for every desktop: on
-GNOME only an extension can draw an overlay or reach the lock screen.
+## Order
 
-## Proposal
-
-1. **One backend, any desktop.** Move the logic both extensions share out of
-   GNOME into Galaxy Companion's existing session service
-   (`galaxy-companion-hardware`):
-   - S Pen silo and charge events;
-   - the fingerprint lease, light request and presentation handshake.
-
-   It publishes them over D-Bus.
-2. **Thin front ends.**
-   - **GNOME:** the two extensions become small renderers of that D-Bus state.
-   - **wlroots and Plasma:** a small GTK 4 + `gtk4-layer-shell` program draws
-     the same popup and target as overlay surfaces, and answers the
-     presentation handshake through `wp_presentation`.
-3. **Lock screen and greeter.** On Hyprland the lock screen is a separate
-   program (hyprlock, swaylock) that owns the screen. The fingerprint target
-   there needs either a patched locker or a locker that supports it. That is
-   its own step, together with the Hyprland work.
-
-Order: the S Pen popup first, since it's simpler and has no timing requirement.
-Then the fingerprint target in the session (dialogs, sudo). The lock screen
-comes last, with the Hyprland work.
-
-## Needed from the owner
-
-- Agree that GNOME keeps a (thinner) extension for each, since nothing else
-  can draw there.
-- Which desktop to target first after GNOME (Hyprland per the roadmap).
+1. Write down the D-Bus interface: names, properties and signals.
+2. Make the existing service provide the flashlight, charge limit and S Pen
+   events through it, and move the Companion window over to it.
+3. Switch the GNOME extensions (flashlight tile, S Pen dock) to the API.
+4. The fingerprint handshake on the API, the GNOME overlay as its client.
+5. The generic layer-shell fallback, with its on/off setting in Galaxy
+   Companion.
