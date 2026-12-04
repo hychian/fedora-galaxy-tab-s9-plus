@@ -57,4 +57,30 @@ const fingerprintPrompt = {
 finishPasswordImmediately(function () {
     assert.equal(this._userVerifier._messageQueue.length, 1);
 }).call(fingerprintPrompt, () => {});
+// GNOME 51: the queue flush is private (_finishMessageQueue).
+const gnome51Prompt = {
+    _queryingService: PASSWORD,
+    _userVerifier: {
+        _messageQueue: [{serviceName: FINGERPRINT}],
+        _finishMessageQueue() { this._messageQueue = []; },
+    },
+};
+finish.call(gnome51Prompt, () => finished++);
+assert.equal(finished, 2);
+// Whatever the flush does, GNOME's own finish still runs: an exception here
+// left a successful fingerprint unlock with the screen locked.
+const brokenPrompt = {
+    _queryingService: PASSWORD,
+    _userVerifier: {
+        _messageQueue: [{serviceName: FINGERPRINT}],
+        _finishMessageQueue() { throw new Error('broken flush'); },
+    },
+};
+const savedError = console.error;
+console.error = () => {};
+let nativeFinished = 0;
+finishPasswordImmediately(function (done) { nativeFinished++; done(); })
+    .call(brokenPrompt, () => {});
+console.error = savedError;
+assert.equal(nativeFinished, 1);
 console.log('PASS password and fingerprint conversations remain independent');

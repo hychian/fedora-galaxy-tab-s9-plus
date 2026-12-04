@@ -36,9 +36,19 @@ export function beginPasswordImmediately(original) {
 export function finishPasswordImmediately(original) {
     return function (onComplete) {
         const verifier = this._userVerifier;
-        if (this._queryingService === PASSWORD &&
-            verifier?._messageQueue?.some(message => message.serviceName === FINGERPRINT))
-            verifier.finishMessageQueue();
+        // GNOME 51 made finishMessageQueue private.  Whatever happens here,
+        // GNOME's own finish must still run: an exception before it left a
+        // successful fingerprint unlock with the prompts hidden and the
+        // screen still locked.
+        try {
+            if (this._queryingService === PASSWORD &&
+                verifier?._messageQueue?.some(message => message.serviceName === FINGERPRINT)) {
+                const flush = verifier.finishMessageQueue ?? verifier._finishMessageQueue;
+                flush?.call(verifier);
+            }
+        } catch (error) {
+            console.error(`GTS9U fingerprint: could not flush the message queue: ${error.message}`);
+        }
         return original.call(this, onComplete);
     };
 }
