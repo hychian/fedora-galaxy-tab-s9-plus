@@ -2585,3 +2585,33 @@ needs for fprintd (`fprintd_t`): `/run/gts9u-fingerprint*` (`var_run_t`,
 create/rename/unlink, ~500 dir writes), `/var/lib/gts9u-fingerprint`
 (`var_lib_t`), sysfs writes (`fod_mode`, `fod_rect`) and a `device_t`
 character device (`/dev/tee0` or `/dev/k250a`).
+
+## 2026-12-03: SELinux policy module
+
+The owner exercised the tablet under permissive SELinux (cameras, suspend,
+Bluetooth audio, Wi-Fi, Galaxy Companion, fingerprint, S Pen, rotation,
+light). The audit log held denials for only four confined domains; the
+port's own services (hexagonrpcd, pd-mapper, v4l2-relayd, the gts9u
+helpers) run as `unconfined_service_t`, WirePlumber as `unconfined_t`,
+bluetoothd confined but without denials:
+
+- `fprintd_t`: `/run/gts9u-fingerprint` (lease/light files, ~800 dir writes),
+  `/run/gts9u-fingerprint-ui/ready`, `/var/lib/gts9u-fingerprint`, the
+  provisioned firmware in `/var/lib/ubuntu-gts9u/fingerprint`, `/dev/tee0`
+  (`device_t`), and sysfs (`fod_rect` on 13-0049, `sensor_power` on
+  egis-el721; checked as create because of O_CREAT).
+- `iiosensorproxy_t`: `/etc/passwd`, `dac_read_search`, journal.
+- `NetworkManager_t`: the Wi-Fi drop-in was `var_run_t`, because the helper
+  creates `/run/NetworkManager` before NetworkManager does.
+- `systemd_nsresourced_t`, `systemd_oomd_t`: journal `sendto` (Fedora's
+  policy).
+
+`gts9p-selinux` (packaging/selinux, packages/gts9p-selinux) adds types for
+the fingerprint runtime and state directories and the secure devices
+(`/dev/tee*`, `/dev/k250a`), the fprintd rules, read and watch for the
+greeter's Shell (`xdm_t`, which runs the overlay), and the small allows
+above. `ubuntu-gts9u-wifi-address` now runs `restorecon` on what it creates.
+Installed with gts9p-device 713 and rebooted (still permissive): labels as
+intended (`/run/NetworkManager` and the drop-in `NetworkManager_var_run_t`),
+no denials since boot. Next: fingerprint at the greeter, lock screen and
+sudo, then enforcing.
