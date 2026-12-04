@@ -9,6 +9,9 @@ Type=oneshot
 # Reads apnhlos, efs and super read-only; writes only under
 # /var/lib/ubuntu-gts9u/fingerprint and the empty Ubuntu-local NVM directories.
 ExecStart=/usr/libexec/ubuntu-gts9u-fingerprint-provision --boot
+# Files written here would keep /var/lib's generic label, which SELinux does
+# not let fprintd read (gts9p-selinux labels them for it).
+ExecStartPost=-/usr/sbin/restorecon -R -i /var/lib/ubuntu-gts9u/fingerprint /var/lib/gts9u-fingerprint
 TimeoutStartSec=180
 UMask=0077
 RuntimeDirectory=ubuntu-gts9u-fingerprint-provision
