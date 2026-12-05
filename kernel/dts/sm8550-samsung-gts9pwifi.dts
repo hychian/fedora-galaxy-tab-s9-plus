@@ -2072,3 +2072,20 @@
 &hub_i2c6_data_clk {
 	drive-strength = <8>;
 };
+
+/*
+ * The SM8550-AC ("Snapdragon 8 Gen 2 for Galaxy") prime core's 3.36 GHz.
+ * qcom-cpufreq-hw builds the frequency table from the CPU's own hardware
+ * LUT and only uses DT OPPs that are in it, with the LUT's voltage; the top
+ * entry, available with fewer cores, becomes a boost frequency, so it is
+ * used only while /sys/devices/system/cpu/cpufreq/boost is 1 (GNOME's
+ * Performance mode, gts9p-device's tuned profile).  The bandwidth votes are
+ * those of the 2.96 GHz entry, as in the X910 port's overlay
+ * (gts9u-performance.dtso), where the same OPP is in daily use.
+ */
+&cpu7_opp_table {
+	opp-3360000000 {
+		opp-hz = /bits/ 64 <3360000000>;
+		opp-peak-kBps = <(933000 * 16) (3686000 * 4) (1689600 * 32)>;
+	};
+};
