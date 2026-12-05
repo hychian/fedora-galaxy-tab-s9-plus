@@ -2903,6 +2903,6 @@ falling path (all transitions as intended). After reboot the Framework
 adapter negotiated 9 V / 2220 mA (pack at 94 %, so tapering). Previous boot
 set saved in /var/lib/gts9p-kernel/previous.
 
-Pending with the owner: the wall charger (expect direct charge at 3 A), the
-Framework adapter at a lower charge (expect about 2.8 A to the pack), and
-long runs on each adapter until the temperatures level off.
+Owner, the same evening: the wall charger now fast-charges, and the
+Framework adapter reaches about 2.9 A to the pack. Still pending: long runs
+on each adapter until the temperatures level off.

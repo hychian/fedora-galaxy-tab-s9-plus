@@ -883,6 +883,9 @@ if [ "${BUILD_WIFI_MODULES:-1}" = 1 ]; then
 	# signed module in the image for the same reason TUN does.
 	bash "$repo/scripts/build-erofs-module.sh" \
 		"$kernel_tree" "$build_dir" "$release_dir/updates"
+	# The SoC's sleep statistics, which the sleep measurements read.
+	bash "$repo/scripts/build-qcom-stats.sh" \
+		"$kernel_tree" "$build_dir" "$release_dir/updates"
 	# Containers need the modular NAT/filter stack too, not just ath11k.
 	# Without these modules Waydroid fails before Android starts, with
 	# "can't initialize iptables table filter" from waydroid-net.sh.
