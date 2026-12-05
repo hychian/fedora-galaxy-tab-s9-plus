@@ -2932,3 +2932,24 @@ to /usr/lib/tuned/profiles):
 Tested live through GNOME's D-Bus switch: each mode sets these values and
 switching away restores them. Prime-core SHA-256 loop: Power Saver 0.24 s,
 Balanced and Performance 0.19 s. Not yet measured: battery life per mode.
+
+## 2026-12-04: prime core 3.36 GHz (kernel 37)
+
+Kernel build 37 (gts9p-kernel 757, owner approved; same Image.gz as 36, DTB
+only) adds the SM8550-AC 3.36 GHz OPP to `cpu7_opp_table`, with the 2.96 GHz
+entry's bandwidth votes as the X910's `gts9u-performance.dtso`. qcom_stats is
+now in the kernel package and loads by itself.
+
+Result: qcom-cpufreq-hw lists `3360000` in `scaling_boost_frequencies`, so the
+hardware LUT has it. tuned's `boost=1` does not reach the generic
+`cpufreq/boost` switch here; written by hand, `cpuinfo_max_freq` becomes
+3360000, and after also raising `scaling_max_freq` (tuned's rollback from
+Power Saver leaves an explicit 2956800) the requested frequency reads
+3360000. **The hardware does not follow:** `cpuinfo_cur_freq` stays at
+2956800 under a single-threaded load on CPU 7, the request falls back to
+2956800, a CPU-bound loop takes the same time (1.87 s) at both maxima, and
+the LMh/DCVSH interrupts do not fire (not thermal; 36-50 C). The X910's
+notes show only the policy values, never the hardware frequency, so the
+X910 may be in the same state. How Samsung's firmware path grants the top
+entry is not known; the OPP stays (harmless), and Performance mode is
+otherwise as before. Restored: Power Saver, boost 0.
