@@ -2906,3 +2906,29 @@ set saved in /var/lib/gts9p-kernel/previous.
 Owner, the same evening: the wall charger now fast-charges, and the
 Framework adapter reaches about 2.9 A to the pack. Still pending: long runs
 on each adapter until the temperatures level off.
+
+## 2026-12-04: power modes (tuned profiles)
+
+Fedora's GNOME power-mode switch goes to tuned through tuned-ppd
+(power-saver -> powersave, balanced -> balanced or balanced-battery,
+performance -> throughput-performance). Measured on the tablet: the stock
+profiles only touch laptop hardware (Intel/ACPI preferences, Radeon, SATA),
+so Power Saver and Balanced were identical, and Performance set
+governor=performance, holding every core at maximum. The X910's CPU boost
+service exits on the S9+ (no 3.36 GHz prime OPP in the S9+ DT).
+
+gts9p-device now ships `/etc/tuned/profiles/{powersave,balanced,
+balanced-battery,throughput-performance}`, each including the stock profile
+of the same name (tuned skips a file already loaded, so the include resolves
+to /usr/lib/tuned/profiles):
+
+- Power Saver: big cores max 1.92 GHz, prime 1.98 GHz, GPU 475 MHz; the stock
+  Wi-Fi power save and audio power-down stay; no panel dimming (owner).
+- Balanced and Balanced on battery: the stock behaviour, schedutil over the
+  full range.
+- Performance: schedutil kept, rate_limit_us 1000 -> 500, minimums little
+  0.79, big 1.17, prime 1.36 GHz, GPU 401 MHz.
+
+Tested live through GNOME's D-Bus switch: each mode sets these values and
+switching away restores them. Prime-core SHA-256 loop: Power Saver 0.24 s,
+Balanced and Performance 0.19 s. Not yet measured: battery life per mode.
