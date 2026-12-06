@@ -50,6 +50,8 @@ Requires:       v4l2-relayd
 Requires:       pipewire-module-filter-chain-lv2
 Requires:       lsp-plugins-lv2
 Requires:       lv2-bankstown
+# pw-cli: Galaxy Companion's equalizer changes the running graph with it
+Requires:       pipewire-utils
 # The fingerprint and other GTK helpers
 Requires:       python3-gobject
 Requires:       gtk4

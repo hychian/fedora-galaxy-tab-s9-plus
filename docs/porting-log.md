@@ -3138,3 +3138,26 @@ so the bass deficit is not a polarity problem.
   the LV2 plugins it uses for the same reason.
 - gts9p-device requires pipewire-module-filter-chain-lv2, lsp-plugins-lv2
   and lv2-bankstown.
+
+Second phone recording with the graph (same spot, "Speakers" at 50 %),
+normalised as above, One UI minus Fedora: within 1 dB at 500-2000 Hz; 6-8 dB
+less bass at 125-400 Hz (half of One UI's lift, as intended); 4-6 dB more at
+3-4 kHz; within about 2 dB above 8 kHz except 12.5 kHz. The owner: louder,
+and bass, voices and treble "all good". Kept as Balanced.
+
+Equalizer, the same day (owner's request, presets as in One UI):
+
+- The graph has eight user bands `u1`-`u8` (peaking, Q 1.41, 125 Hz to
+  16 kHz), flat unless set, placed before the 120 Hz high-pass so that no
+  setting brings back sub-bass; the bass compressor and limiter follow.
+- Galaxy Companion -> Sound: Balanced (the tuning above), Bass boost, Smooth,
+  Dynamic, Clear, Treble boost, Custom; eight sliders, -10..+6 dB; moving one
+  switches to Custom from what was playing. It saves
+  `~/.config/gts9p-audio/equalizer.json` and sets the running sink with
+  `pw-cli set-param gts9p-speakers Props` (no privileges: the user's own
+  PipeWire). Shown only where `/usr/share/gts9p-audio/speakers.conf` exists.
+- `gts9p-speaker-eq.lua` (WirePlumber) applies the file's `gains` whenever
+  the sink appears, clamped to the same range. Checked: a preset set from the
+  app's code is live at once and still applied after a WirePlumber restart.
+- Tests: external/galaxy-companion/scripts/test-equalizer.py (the page test
+  needs GALAXY_COMPANION_GTK_TEST=1 in a session; passed on the tablet).
