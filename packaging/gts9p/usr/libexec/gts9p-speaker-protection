@@ -40,6 +40,7 @@ status.json, which Galaxy Companion's Developer page shows:
 """
 import json
 import os
+import threading
 from pathlib import Path
 import re
 import subprocess
@@ -52,6 +53,15 @@ STATUS = Path('/run/gts9p-speaker-protection/status.json')
 # The UCM profile routes the speakers through their DSP only while this
 # exists (GTS9P/HiFi.conf): created last, after all four are set up.
 ACTIVE = Path('/run/gts9p-speaker-protection/active')
+# Until this exists, 79-gts9p-speaker-protection.rules keeps the card from
+# the sound servers (no SOUND_INITIALIZED), so they read the UCM profile
+# only once, after the decision.  Always created, whatever the outcome.
+DONE = Path('/run/gts9p-speaker-protection/done')
+# Created first: the udev rule only holds the card back while this exists,
+# so a disabled or missing service can never leave the card withheld.
+PENDING = Path('/run/gts9p-speaker-protection/pending')
+CARD_ID = 'SamsungGalaxyTa'
+CARD_WAIT_S = 120
 CARD = '0'
 
 # The amplifiers (sound-name-prefix in the DT), the suffix of their files in
@@ -250,16 +260,56 @@ def write_status(state, detail, cal=None):
     os.replace(tmp, STATUS)
 
 
+def wait_for_card():
+    """The card registers once the audio DSP is up, about 30 s into a boot."""
+    if not wait_for(lambda: f'{AMPS[0][0]} DSP1 Preload Switch' in control_names(), CARD_WAIT_S):
+        raise Failure('error', f'the sound card did not appear within {CARD_WAIT_S} s')
+
+
+def apply_all(cal):
+    """The four amplifiers at once: each is independent, and the sound
+    servers wait for the result."""
+    errors = []
+
+    def one(amp, slot):
+        try:
+            apply_amp(amp, slot, cal[amp])
+        except Failure as failure:
+            errors.append(failure)
+
+    threads = [threading.Thread(target=one, args=(amp, slot)) for amp, _s, slot in AMPS]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    if errors:
+        raise errors[0]
+
+
+def release_card():
+    """Let the sound servers have the card: they now read the profile."""
+    DONE.parent.mkdir(parents=True, exist_ok=True)
+    DONE.touch()
+    for card in Path('/sys/class/sound').glob('card*'):
+        try:
+            if (card / 'id').read_text().strip() == CARD_ID:
+                subprocess.run(['udevadm', 'trigger', '--action=change', str(card)], check=False)
+        except OSError:
+            pass
+
+
 def apply():
     cal = None
     ACTIVE.unlink(missing_ok=True)
+    PENDING.parent.mkdir(parents=True, exist_ok=True)
+    PENDING.touch()
     try:
         if not FIRMWARE.is_file():
             raise Failure('firmware-missing', f'{FIRMWARE} is missing')
         cal = read_calibration()
         check_calibration(cal)
-        for amp, _suffix, slot in AMPS:
-            apply_amp(amp, slot, cal[amp])
+        wait_for_card()
+        apply_all(cal)
     except Failure as failure:
         log(f'{failure.state}: {failure.detail}; the speakers stay unprotected and capped')
         for amp, _suffix, slot in AMPS:
@@ -268,10 +318,12 @@ def apply():
             except Failure:
                 pass
         write_status(failure.state, failure.detail, cal)
+        release_card()
         return 0
     write_status('active', 'calibration applied to all four amplifiers', cal)
     ACTIVE.touch()
     log('calibration applied to all four amplifiers')
+    release_card()
     return 0
 
 

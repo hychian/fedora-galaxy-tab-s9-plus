@@ -1,0 +1,11 @@
+# Galaxy Tab S9+: keep the built-in card from the sound servers until
+# gts9p-speaker-protection has decided how the speakers are routed, so that
+# PipeWire reads the UCM profile (GTS9P/HiFi.conf) only once, with the final
+# choice.  78-sound-card.rules sets SOUND_INITIALIZED on the card's change
+# event; this takes it back while the service is at work: it creates
+# .../pending first thing (a disabled service never holds the card) and
+# .../done at the end, whatever the outcome, then triggers a change event
+# (also when it fails, through ExecStopPost).
+SUBSYSTEM=="sound", ACTION=="change", KERNEL=="card*", ATTR{id}=="SamsungGalaxyTa", \
+  TEST=="/run/gts9p-speaker-protection/pending", \
+  TEST!="/run/gts9p-speaker-protection/done", ENV{SOUND_INITIALIZED}=""

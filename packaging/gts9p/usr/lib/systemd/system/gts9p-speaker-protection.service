@@ -1,18 +1,21 @@
 [Unit]
 Description=Speaker protection with this tablet's factory calibration
 Documentation=file:///usr/libexec/gts9p-speaker-protection
-# The amplifiers and their firmware, after ALSA's saved state is restored
-# (which could otherwise put the routing back), and before any session's
-# sound server reads the UCM profile, which looks for the result.
-After=sound.target alsa-restore.service alsa-state.service local-fs.target
-Before=systemd-user-sessions.service display-manager.service
-ConditionPathExists=/dev/disk/by-partlabel/sec_efs
+# After ALSA's saved state is restored (which could otherwise put the
+# routing back).  The card itself appears later, once the audio DSP is up;
+# the service waits for it, and 79-gts9p-speaker-protection.rules keeps the
+# sound servers off the card while it works (no sec_efs, no firmware: it
+# says so in its status and releases the card at once).
+# Early, so it holds the card (pending) before the card appears.
+After=alsa-restore.service alsa-state.service local-fs.target
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/gts9p-speaker-protection apply
-TimeoutStartSec=90
+# Whatever happens, never leave the card withheld from the sound servers.
+ExecStopPost=/bin/sh -c 'mkdir -p /run/gts9p-speaker-protection && touch /run/gts9p-speaker-protection/done && udevadm trigger --action=change --subsystem-match=sound'
+TimeoutStartSec=180
 
 [Install]
 WantedBy=multi-user.target
