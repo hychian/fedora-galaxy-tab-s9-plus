@@ -3,9 +3,9 @@
 The state of suspend on the Galaxy Tab S9+ Wi-Fi. This page is a summary;
 the measurements behind it are in [porting-log.md](porting-log.md).
 
-Last updated 2026-12-01, image `8be297b` (kernel 7.2.9).
+Last updated 2026-12-05, Fedora 45, kernel build 37.
 
-**Status: paused.** Light sleep is reliable and in daily use. The remaining
+**Status: resumed on Fedora (2026-12-05).** Light sleep is reliable and in daily use. The remaining
 drain is still above Android's, but the battery gauge cannot measure it well
 enough to chase the last parts; work stops here until it is picked up again.
 
@@ -75,6 +75,7 @@ To disable every fix at once:
 | 2026-11-25 evening, 6 h | ~0.9 %/h (82–89 mA) | `8be297b`: S Pen charging and touch off in sleep |
 | Night of 2026-11-29 | ~1.4 %/h (~135 mA) | Same settings; fresh boot, 40 % → 29 % |
 | 2026-11-30, 9 h over two boots | ~0.6 %/h (~60 mA) | Same settings; 53 % → 47 % |
+| **Fedora**, 2026-12-04/05, 18 h 39 min | **0.92 %/h (~90 mA)** | Kernel 37, one uninterrupted sleep: raw SOC 18738 → 14325 (73 % → 56 %). CXSD, AOSD and DDR self-refresh 67 153 s of 67 156 s; ADSP asleep throughout (mostly island); no wakeup until the power button |
 
 CX collapse did not improve the overnight figure, so the remaining drain is
 outside the SoC. One UI on the same tablet drains much less.
@@ -106,6 +107,16 @@ the touch IRQ firing into its suspended I2C controller.
 
 Both switches were tested live on the flashed kernel, and `gts9p-sleep-power`
 turns them on since `8be297b`. Together they halved the sleep drain.
+
+### Fedora baseline (2026-12-05)
+
+Measured with a temporary `system-sleep` hook logging, before and after each
+sleep, the gauge's raw SOC, the qcom_stats counters and the wake IRQ (the
+hook and `gts9p_fgsleep` are diagnostics, not shipped; qcom_stats is in the
+kernel package since build 37). The SoC side is complete: every subsystem
+slept for the whole 18.7 h and nothing woke the tablet, so the sensor DSP is
+ruled out too. The ~90 mA left is the same "unexplained" drain as on Ubuntu,
+outside the SoC. One UI's figure on the same tablet is the next measurement.
 
 ### Unexplained
 

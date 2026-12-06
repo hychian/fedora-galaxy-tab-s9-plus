@@ -2953,3 +2953,14 @@ notes show only the policy values, never the hardware frequency, so the
 X910 may be in the same state. How Samsung's firmware path grants the top
 entry is not known; the OPP stays (harmless), and Performance mode is
 otherwise as before. Restored: Power Saver, boost 0.
+
+## 2026-12-05: Fedora sleep baseline
+
+18 h 39 min in one s2idle sleep (21:49 -> 16:29, kernel 37, Power Saver,
+Wi-Fi and Bluetooth as used, S Pen docked, charger out): raw SOC 18738 ->
+14325 (-17.2 %, 73 -> 56 %), **0.92 %/h, about 90 mA**. qcom_stats: CXSD,
+AOSD and DDR self-refresh one entry each, 67 153 s of 67 156 s; ADSP asleep
+67 682 s since boot (island 67 161 s); APSS 67 206 s. Wake IRQ 22 (the power
+button); no other wakeup. The SoC, the DSPs and DDR slept the whole time, so
+the drain is outside the SoC, as on Ubuntu (docs/sleep.md). Next: One UI on
+the same tablet for the target, then the rails one night at a time.
