@@ -1249,6 +1249,56 @@
 	status = "okay";
 };
 
+/*
+ * CS35L45 brownout prevention, as One UI configures all four amplifiers
+ * (Samsung's device tree, SM-X810). The cs35l45-brownout patch reads these
+ * Cirrus downstream nodes; nothing is written until the amplifier's
+ * "Brownout Protection Switch" is turned on.
+ */
+#define GTS9P_CS35L45_BPE						\
+	cirrus,bpe-misc-config {					\
+		bpe-inst-bpe-byp = <0>;					\
+		bpe-inst-inf-hold-rls = <0>;				\
+		bpe-inst-l3-byp = <1>;					\
+		bpe-inst-l2-byp = <1>;					\
+		bpe-inst-l1-byp = <0>;					\
+		bpe-mode-sel = <0>;					\
+		bpe-filt-sel = <0>;					\
+	};								\
+	cirrus,bpe-inst-config {					\
+		bpe-inst-thld = <0x1e 0x28 0x46 0x5a>;			\
+		bpe-inst-attn = <0x0a 0x06 0x0c 0x06>;			\
+		bpe-inst-atk-rate = <0x00 0x01 0x06 0x06>;		\
+		bpe-inst-hold-time = <0x02 0x02 0x02 0x02>;		\
+		bpe-inst-rls-rate = <0x0a 0x08 0x05 0x05>;		\
+	};								\
+	cirrus,bst-bpe-il-lim-config {					\
+		bst-bpe-il-lim-thld-del1 = <0x10>;			\
+		bst-bpe-il-lim-thld-del2 = <0x00>;			\
+		bst-bpe-il-lim1-thld = <0x2c>;				\
+		bst-bpe-il-lim-thld-hyst = <0x00>;			\
+		bst-bpe-il-lim-dly-hyst = <0x00>;			\
+		bst-bpe-il-lim2-dly = <0x04>;				\
+		bst-bpe-il-lim1-dly = <0x04>;				\
+	};								\
+	cirrus,bst-bpe-misc-config {					\
+		bst-bpe-inst-inf-hold-rls = <0>;			\
+		bst-bpe-il-lim-mode = <0>;				\
+		bst-bpe-out-opmode-sel = <0>;				\
+		bst-bpe-inst-l3-byp = <1>;				\
+		bst-bpe-inst-l2-byp = <1>;				\
+		bst-bpe-inst-l1-byp = <0>;				\
+		bst-bpe-filt-sel = <0>;					\
+	};								\
+	cirrus,bst-bpe-inst-config {					\
+		bst-bpe-inst-thld = <0x1e 0x28 0x46 0x5a 0x00>;		\
+		bst-bpe-inst-ilim = <0x00 0x04 0x0c 0x14 0x3c>;		\
+		bst-bpe-inst-ss-ilim = <0x00 0x00 0x04 0x08 0x1c>;	\
+		bst-bpe-inst-atk-rate = <0x00 0x03 0x06 0x06 0x00>;	\
+		bst-bpe-inst-hold-time = <0x02 0x02 0x02 0x02 0x00>;	\
+		bst-bpe-inst-rls-rate = <0x06 0x06 0x06 0x06 0x00>;	\
+	}
+
 &i2c_hub_6 {
 	/*
 	 * 400 kHz, not the 1 MHz the downstream stack uses.  Under mainline the
@@ -1285,6 +1335,8 @@
 		cirrus,gpio-ctrl2 {
 			gpio-ctrl = <2>;
 		};
+
+		GTS9P_CS35L45_BPE;
 	};
 
 	cs35l45_fl: amplifier@31 {
@@ -1308,6 +1360,8 @@
 		cirrus,gpio-ctrl2 {
 			gpio-ctrl = <2>;
 		};
+
+		GTS9P_CS35L45_BPE;
 	};
 
 	cs35l45_rr: amplifier@32 {
@@ -1331,6 +1385,8 @@
 		cirrus,gpio-ctrl2 {
 			gpio-ctrl = <2>;
 		};
+
+		GTS9P_CS35L45_BPE;
 	};
 
 	cs35l45_fr: amplifier@33 {
@@ -1354,6 +1410,8 @@
 		cirrus,gpio-ctrl2 {
 			gpio-ctrl = <2>;
 		};
+
+		GTS9P_CS35L45_BPE;
 	};
 };
 

@@ -269,6 +269,10 @@ apply_unless "Samsung's SM8550 driver cancels first" \
 	qcom-geni-cancel-before-abort.patch
 apply_unless 'sc8280xp_snd_startup' \
 	sound/soc/qcom/sc8280xp.c set-mi2s-codec-dai-format.patch
+# CS35L45 brownout prevention (battery and boost BPE) from Samsung's
+# device-tree settings, behind an opt-in "Brownout Protection Switch".
+apply_unless 'Brownout Protection Switch' \
+	sound/soc/codecs/cs35l45.c cs35l45-brownout.patch
 apply_unless 'ret != -ENODEV && ret != -EPROBE_DEFER' \
 	drivers/gpu/drm/msm/dp/dp_display.c \
 	msm-dp-allow-unresolved-usbc-bridge.patch

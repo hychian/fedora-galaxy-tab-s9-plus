@@ -1,0 +1,325 @@
+diff --git a/sound/soc/codecs/cs35l45-tables.c b/sound/soc/codecs/cs35l45-tables.c
+index 764dbaa35..6bb655602 100644
+--- a/sound/soc/codecs/cs35l45-tables.c
++++ b/sound/soc/codecs/cs35l45-tables.c
+@@ -114,6 +114,23 @@ static const struct reg_default cs35l45_defaults[] = {
+ 	{ CS35L45_DSP1_TX6_RATE,		0x00000001 },
+ 	{ CS35L45_DSP1_TX7_RATE,		0x00000001 },
+ 	{ CS35L45_DSP1_TX8_RATE,		0x00000001 },
++	{ CS35L45_BST_BPE_INST_THLD,		0x5A46321E },
++	{ CS35L45_BST_BPE_INST_ILIM,		0x3C140C04 },
++	{ CS35L45_BST_BPE_INST_SS_ILIM,		0x1C080400 },
++	{ CS35L45_BST_BPE_INST_ATK_RATE,	0x06060600 },
++	{ CS35L45_BST_BPE_INST_HOLD_TIME,	0x02020202 },
++	{ CS35L45_BST_BPE_INST_RLS_RATE,	0x06060606 },
++	{ CS35L45_BST_BPE_MISC_CONFIG,		0x00000000 },
++	{ CS35L45_BST_BPE_IL_LIM_THLD,		0x0006022C },
++	{ CS35L45_BST_BPE_IL_LIM_DLY,		0x0000040C },
++	{ CS35L45_BST_BPE_IL_LIM_ATK_RATE,	0x00000000 },
++	{ CS35L45_BST_BPE_IL_LIM_RLS_RATE,	0x00000000 },
++	{ CS35L45_BPE_INST_THLD,		0x5A46321E },
++	{ CS35L45_BPE_INST_ATTN,		0x060C1218 },
++	{ CS35L45_BPE_INST_ATK_RATE,		0x06060606 },
++	{ CS35L45_BPE_INST_HOLD_TIME,		0x02020202 },
++	{ CS35L45_BPE_INST_RLS_RATE,		0x05050505 },
++	{ CS35L45_BPE_MISC_CONFIG,		0x00008000 },
+ };
+ 
+ static bool cs35l45_readable_reg(struct device *dev, unsigned int reg)
+@@ -124,6 +141,14 @@ static bool cs35l45_readable_reg(struct device *dev, unsigned int reg)
+ 	case CS35L45_GLOBAL_ENABLES:
+ 	case CS35L45_BLOCK_ENABLES:
+ 	case CS35L45_BLOCK_ENABLES2:
++	case CS35L45_BST_BPE_INST_THLD ... CS35L45_BST_BPE_INST_RLS_RATE:
++	case CS35L45_BST_BPE_MISC_CONFIG ... CS35L45_BST_BPE_IL_LIM_RLS_RATE:
++	case CS35L45_BPE_INST_THLD:
++	case CS35L45_BPE_INST_ATTN:
++	case CS35L45_BPE_INST_ATK_RATE:
++	case CS35L45_BPE_INST_HOLD_TIME:
++	case CS35L45_BPE_INST_RLS_RATE:
++	case CS35L45_BPE_MISC_CONFIG:
+ 	case CS35L45_ERROR_RELEASE:
+ 	case CS35L45_SYNC_GPIO1:
+ 	case CS35L45_INTB_GPIO2_MCLK_REF:
+diff --git a/sound/soc/codecs/cs35l45.c b/sound/soc/codecs/cs35l45.c
+index a032bb23b..c4ef00096 100644
+--- a/sound/soc/codecs/cs35l45.c
++++ b/sound/soc/codecs/cs35l45.c
+@@ -7,6 +7,7 @@
+ // Author: James Schulman <james.schulman@cirrus.com>
+ 
+ #include <linux/gpio/consumer.h>
++#include <linux/bitfield.h>
+ #include <linux/module.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/property.h>
+@@ -591,9 +592,185 @@ static SOC_ENUM_SINGLE_DECL(amplifier_mode_enum, SND_SOC_NOPM, 0,
+ static DECLARE_TLV_DB_SCALE(amp_gain_tlv, 1000, 300, 0);
+ static const DECLARE_TLV_DB_SCALE(cs35l45_dig_pcm_vol_tlv, -10225, 25, true);
+ 
++/*
++ * Brownout prevention. Samsung's device trees describe it as Cirrus's
++ * downstream driver reads it ("cirrus,bpe-inst-config" and friends): one
++ * entry per value, from the downstream driver's register maps. Values are
++ * read at probe and written only while the "Brownout Protection Switch" is
++ * on, so the behaviour is opt-in.
++ */
++struct cs35l45_bpe_of_field {
++	const char *node;
++	const char *prop;
++	u8 index;
++	unsigned int reg;
++	u8 shift;
++	u8 width;
++};
++
++#define BPE_LEVELS(_node, _prop, _reg, _width, _first, _last, _shift0)		\
++	{ _node, _prop, _first, _reg, (_shift0) + 8 * 0, _width },		\
++	{ _node, _prop, (_first) + 1, _reg, (_shift0) + 8 * 1, _width },	\
++	{ _node, _prop, (_first) + 2, _reg, (_shift0) + 8 * 2, _width },	\
++	{ _node, _prop, (_first) + 3, _reg, (_shift0) + 8 * 3, _width }
++
++static const struct cs35l45_bpe_of_field cs35l45_bpe_of_fields[] = {
++	/* Battery (amplifier) BPE: levels L0..L3, one byte each */
++	BPE_LEVELS("cirrus,bpe-inst-config", "bpe-inst-thld", CS35L45_BPE_INST_THLD, 8, 0, 3, 0),
++	BPE_LEVELS("cirrus,bpe-inst-config", "bpe-inst-attn", CS35L45_BPE_INST_ATTN, 5, 0, 3, 0),
++	BPE_LEVELS("cirrus,bpe-inst-config", "bpe-inst-atk-rate", CS35L45_BPE_INST_ATK_RATE, 4, 0, 3, 0),
++	BPE_LEVELS("cirrus,bpe-inst-config", "bpe-inst-hold-time", CS35L45_BPE_INST_HOLD_TIME, 4, 0, 3, 0),
++	BPE_LEVELS("cirrus,bpe-inst-config", "bpe-inst-rls-rate", CS35L45_BPE_INST_RLS_RATE, 4, 0, 3, 0),
++	{ "cirrus,bpe-misc-config", "bpe-inst-bpe-byp", 0, CS35L45_BPE_MISC_CONFIG, 24, 1 },
++	{ "cirrus,bpe-misc-config", "bpe-inst-inf-hold-rls", 0, CS35L45_BPE_MISC_CONFIG, 16, 1 },
++	{ "cirrus,bpe-misc-config", "bpe-inst-l3-byp", 0, CS35L45_BPE_MISC_CONFIG, 10, 1 },
++	{ "cirrus,bpe-misc-config", "bpe-inst-l2-byp", 0, CS35L45_BPE_MISC_CONFIG, 9, 1 },
++	{ "cirrus,bpe-misc-config", "bpe-inst-l1-byp", 0, CS35L45_BPE_MISC_CONFIG, 8, 1 },
++	{ "cirrus,bpe-misc-config", "bpe-mode-sel", 0, CS35L45_BPE_MISC_CONFIG, 4, 2 },
++	{ "cirrus,bpe-misc-config", "bpe-filt-sel", 0, CS35L45_BPE_MISC_CONFIG, 0, 2 },
++	/*
++	 * Boost BPE: the properties hold five values, L0..L4; thresholds,
++	 * hold and release times use L0..L3, current limits L1..L4 and attack
++	 * rates L1..L3 (each level's byte in the register).
++	 */
++	BPE_LEVELS("cirrus,bst-bpe-inst-config", "bst-bpe-inst-thld", CS35L45_BST_BPE_INST_THLD, 8, 0, 3, 0),
++	BPE_LEVELS("cirrus,bst-bpe-inst-config", "bst-bpe-inst-ilim", CS35L45_BST_BPE_INST_ILIM, 7, 1, 4, 0),
++	BPE_LEVELS("cirrus,bst-bpe-inst-config", "bst-bpe-inst-ss-ilim", CS35L45_BST_BPE_INST_SS_ILIM, 7, 1, 4, 0),
++	{ "cirrus,bst-bpe-inst-config", "bst-bpe-inst-atk-rate", 1, CS35L45_BST_BPE_INST_ATK_RATE, 8, 3 },
++	{ "cirrus,bst-bpe-inst-config", "bst-bpe-inst-atk-rate", 2, CS35L45_BST_BPE_INST_ATK_RATE, 16, 3 },
++	{ "cirrus,bst-bpe-inst-config", "bst-bpe-inst-atk-rate", 3, CS35L45_BST_BPE_INST_ATK_RATE, 24, 3 },
++	BPE_LEVELS("cirrus,bst-bpe-inst-config", "bst-bpe-inst-hold-time", CS35L45_BST_BPE_INST_HOLD_TIME, 4, 0, 3, 0),
++	BPE_LEVELS("cirrus,bst-bpe-inst-config", "bst-bpe-inst-rls-rate", CS35L45_BST_BPE_INST_RLS_RATE, 5, 0, 3, 0),
++	{ "cirrus,bst-bpe-misc-config", "bst-bpe-inst-inf-hold-rls", 0, CS35L45_BST_BPE_MISC_CONFIG, 16, 1 },
++	{ "cirrus,bst-bpe-misc-config", "bst-bpe-il-lim-mode", 0, CS35L45_BST_BPE_MISC_CONFIG, 15, 1 },
++	{ "cirrus,bst-bpe-misc-config", "bst-bpe-out-opmode-sel", 0, CS35L45_BST_BPE_MISC_CONFIG, 12, 2 },
++	{ "cirrus,bst-bpe-misc-config", "bst-bpe-inst-l3-byp", 0, CS35L45_BST_BPE_MISC_CONFIG, 10, 1 },
++	{ "cirrus,bst-bpe-misc-config", "bst-bpe-inst-l2-byp", 0, CS35L45_BST_BPE_MISC_CONFIG, 9, 1 },
++	{ "cirrus,bst-bpe-misc-config", "bst-bpe-inst-l1-byp", 0, CS35L45_BST_BPE_MISC_CONFIG, 8, 1 },
++	{ "cirrus,bst-bpe-misc-config", "bst-bpe-filt-sel", 0, CS35L45_BST_BPE_MISC_CONFIG, 0, 2 },
++	{ "cirrus,bst-bpe-il-lim-config", "bst-bpe-il-lim-thld-hyst", 0, CS35L45_BST_BPE_IL_LIM_THLD, 24, 5 },
++	{ "cirrus,bst-bpe-il-lim-config", "bst-bpe-il-lim-thld-del2", 0, CS35L45_BST_BPE_IL_LIM_THLD, 16, 8 },
++	{ "cirrus,bst-bpe-il-lim-config", "bst-bpe-il-lim-thld-del1", 0, CS35L45_BST_BPE_IL_LIM_THLD, 8, 8 },
++	{ "cirrus,bst-bpe-il-lim-config", "bst-bpe-il-lim1-thld", 0, CS35L45_BST_BPE_IL_LIM_THLD, 0, 8 },
++	{ "cirrus,bst-bpe-il-lim-config", "bst-bpe-il-lim-dly-hyst", 0, CS35L45_BST_BPE_IL_LIM_DLY, 16, 7 },
++	{ "cirrus,bst-bpe-il-lim-config", "bst-bpe-il-lim2-dly", 0, CS35L45_BST_BPE_IL_LIM_DLY, 8, 8 },
++	{ "cirrus,bst-bpe-il-lim-config", "bst-bpe-il-lim1-dly", 0, CS35L45_BST_BPE_IL_LIM_DLY, 0, 8 },
++};
++
++/* The chip's reset values, written back when the switch is turned off. */
++static const struct reg_sequence cs35l45_bpe_reset[] = {
++	{ CS35L45_BST_BPE_INST_THLD,		0x5A46321E },
++	{ CS35L45_BST_BPE_INST_ILIM,		0x3C140C04 },
++	{ CS35L45_BST_BPE_INST_SS_ILIM,		0x1C080400 },
++	{ CS35L45_BST_BPE_INST_ATK_RATE,	0x06060600 },
++	{ CS35L45_BST_BPE_INST_HOLD_TIME,	0x02020202 },
++	{ CS35L45_BST_BPE_INST_RLS_RATE,	0x06060606 },
++	{ CS35L45_BST_BPE_MISC_CONFIG,		0x00000000 },
++	{ CS35L45_BST_BPE_IL_LIM_THLD,		0x0006022C },
++	{ CS35L45_BST_BPE_IL_LIM_DLY,		0x0000040C },
++	{ CS35L45_BPE_INST_THLD,		0x5A46321E },
++	{ CS35L45_BPE_INST_ATTN,		0x060C1218 },
++	{ CS35L45_BPE_INST_ATK_RATE,		0x06060606 },
++	{ CS35L45_BPE_INST_HOLD_TIME,		0x02020202 },
++	{ CS35L45_BPE_INST_RLS_RATE,		0x05050505 },
++	{ CS35L45_BPE_MISC_CONFIG,		0x00008000 },
++};
++
++static void cs35l45_parse_bpe(struct cs35l45_private *cs35l45)
++{
++	struct device_node *node = cs35l45->dev->of_node;
++	const struct cs35l45_bpe_of_field *f;
++	struct device_node *child;
++	unsigned int val, mask;
++	int i;
++
++	cs35l45->bpe_num_fields = 0;
++	if (!node)
++		return;
++
++	for (i = 0; i < ARRAY_SIZE(cs35l45_bpe_of_fields); i++) {
++		f = &cs35l45_bpe_of_fields[i];
++		child = of_get_child_by_name(node, f->node);
++		if (!child)
++			continue;
++		if (of_property_read_u32_index(child, f->prop, f->index, &val)) {
++			of_node_put(child);
++			continue;
++		}
++		of_node_put(child);
++
++		mask = GENMASK(f->shift + f->width - 1, f->shift);
++		if (val > (mask >> f->shift)) {
++			dev_warn(cs35l45->dev, "%s/%s[%u] = %u is out of range, ignored\n",
++				 f->node, f->prop, f->index, val);
++			continue;
++		}
++		if (cs35l45->bpe_num_fields >= CS35L45_BPE_MAX_FIELDS)
++			break;
++		cs35l45->bpe_fields[cs35l45->bpe_num_fields++] =
++			(struct cs35l45_bpe_field){ f->reg, mask, val << f->shift };
++	}
++
++	if (cs35l45->bpe_num_fields)
++		dev_info(cs35l45->dev, "brownout prevention: %d settings from the device tree (off until enabled)\n",
++			 cs35l45->bpe_num_fields);
++}
++
++static int cs35l45_bpe_get(struct snd_kcontrol *kcontrol,
++			   struct snd_ctl_elem_value *ucontrol)
++{
++	struct snd_soc_component *component = snd_kcontrol_chip(kcontrol);
++	struct cs35l45_private *cs35l45 = snd_soc_component_get_drvdata(component);
++
++	ucontrol->value.integer.value[0] = cs35l45->bpe_enabled;
++
++	return 0;
++}
++
++static int cs35l45_bpe_put(struct snd_kcontrol *kcontrol,
++			   struct snd_ctl_elem_value *ucontrol)
++{
++	struct snd_soc_component *component = snd_kcontrol_chip(kcontrol);
++	struct cs35l45_private *cs35l45 = snd_soc_component_get_drvdata(component);
++	bool enable = !!ucontrol->value.integer.value[0];
++	int i;
++
++	if (enable == cs35l45->bpe_enabled)
++		return 0;
++
++	/*
++	 * While the amplifier is runtime suspended these go to the register
++	 * cache, which is synced when it resumes.
++	 */
++	if (enable) {
++		for (i = 0; i < cs35l45->bpe_num_fields; i++)
++			regmap_update_bits(cs35l45->regmap, cs35l45->bpe_fields[i].reg,
++					   cs35l45->bpe_fields[i].mask,
++					   cs35l45->bpe_fields[i].val);
++		/* As Samsung's "Boost BPE Output Mode": "Voltage based BBPE" */
++		regmap_update_bits(cs35l45->regmap, CS35L45_BST_BPE_MISC_CONFIG,
++				   CS35L45_BST_BPE_OUT_OPMODE_SEL_MASK,
++				   FIELD_PREP(CS35L45_BST_BPE_OUT_OPMODE_SEL_MASK,
++					      CS35L45_BST_BPE_OUT_OPMODE_VOLTAGE));
++		regmap_set_bits(cs35l45->regmap, CS35L45_BLOCK_ENABLES2,
++				CS35L45_ABPE_EN_MASK | CS35L45_BBPE_EN_MASK);
++	} else {
++		regmap_clear_bits(cs35l45->regmap, CS35L45_BLOCK_ENABLES2,
++				  CS35L45_ABPE_EN_MASK | CS35L45_BBPE_EN_MASK);
++		for (i = 0; i < ARRAY_SIZE(cs35l45_bpe_reset); i++)
++			regmap_write(cs35l45->regmap, cs35l45_bpe_reset[i].reg,
++				     cs35l45_bpe_reset[i].def);
++	}
++	cs35l45->bpe_enabled = enable;
++
++	return 1;
++}
++
+ static const struct snd_kcontrol_new cs35l45_controls[] = {
+ 	SOC_ENUM_EXT("Amplifier Mode", amplifier_mode_enum,
+ 		     cs35l45_amplifier_mode_get, cs35l45_amplifier_mode_put),
++	SOC_SINGLE_BOOL_EXT("Brownout Protection Switch", 0,
++			    cs35l45_bpe_get, cs35l45_bpe_put),
+ 	SOC_SINGLE_TLV("Analog PCM Volume", CS35L45_AMP_GAIN,
+ 			CS35L45_AMP_GAIN_PCM_SHIFT,
+ 			CS35L45_AMP_GAIN_PCM_MASK >> CS35L45_AMP_GAIN_PCM_SHIFT,
+@@ -1134,6 +1311,8 @@ static int cs35l45_apply_property_config(struct cs35l45_private *cs35l45)
+ 				   val << CS35L45_ASP_DOUT_HIZ_CTRL_SHIFT);
+ 	}
+ 
++	cs35l45_parse_bpe(cs35l45);
++
+ 	return 0;
+ }
+ 
+diff --git a/sound/soc/codecs/cs35l45.h b/sound/soc/codecs/cs35l45.h
+index 7a790d2ac..ed009c310 100644
+--- a/sound/soc/codecs/cs35l45.h
++++ b/sound/soc/codecs/cs35l45.h
+@@ -38,6 +38,17 @@
+ #define CS35L45_BOOST_CCM_CFG			0x00003808
+ #define CS35L45_BOOST_DCM_CFG			0x0000380C
+ #define CS35L45_BOOST_OV_CFG			0x0000382C
++#define CS35L45_BST_BPE_INST_THLD		0x00003C00
++#define CS35L45_BST_BPE_INST_ILIM		0x00003C04
++#define CS35L45_BST_BPE_INST_SS_ILIM		0x00003C08
++#define CS35L45_BST_BPE_INST_ATK_RATE		0x00003C0C
++#define CS35L45_BST_BPE_INST_HOLD_TIME		0x00003C10
++#define CS35L45_BST_BPE_INST_RLS_RATE		0x00003C14
++#define CS35L45_BST_BPE_MISC_CONFIG		0x00003C20
++#define CS35L45_BST_BPE_IL_LIM_THLD		0x00003C24
++#define CS35L45_BST_BPE_IL_LIM_DLY		0x00003C28
++#define CS35L45_BST_BPE_IL_LIM_ATK_RATE		0x00003C2C
++#define CS35L45_BST_BPE_IL_LIM_RLS_RATE		0x00003C30
+ #define CS35L45_ASP_ENABLES1			0x00004800
+ #define CS35L45_ASP_CONTROL1			0x00004804
+ #define CS35L45_ASP_CONTROL2			0x00004808
+@@ -61,6 +72,12 @@
+ #define CS35L45_DSP1RX6_INPUT			0x00004C54
+ #define CS35L45_DSP1RX7_INPUT			0x00004C58
+ #define CS35L45_DSP1RX8_INPUT			0x00004C5C
++#define CS35L45_BPE_INST_THLD			0x00006064
++#define CS35L45_BPE_INST_ATTN			0x00006068
++#define CS35L45_BPE_INST_ATK_RATE		0x00006074
++#define CS35L45_BPE_INST_HOLD_TIME		0x00006080
++#define CS35L45_BPE_INST_RLS_RATE		0x00006084
++#define CS35L45_BPE_MISC_CONFIG			0x00006090
+ #define CS35L45_HVLV_CONFIG			0x00006400
+ #define CS35L45_LDPM_CONFIG			0x00006404
+ #define CS35L45_AMP_PCM_CONTROL			0x00007000
+@@ -180,6 +197,8 @@
+ #define CS35L45_BST_ENABLE			0x02
+ 
+ /* BLOCK_ENABLES2 */
++#define CS35L45_BBPE_EN_MASK			BIT(13)
++#define CS35L45_ABPE_EN_MASK			BIT(12)
+ #define CS35L45_ASP_EN_SHIFT			27
+ #define CS35L45_AMP_DRE_EN_SHIFT		20
+ #define CS35L45_AMP_DRE_EN_MASK		BIT(20)
+@@ -484,6 +503,16 @@ enum mbox3_events {
+ 	EVENT_BOOT_DONE = 0x67,
+ };
+ 
++#define CS35L45_BST_BPE_OUT_OPMODE_SEL_MASK	GENMASK(13, 12)
++#define CS35L45_BST_BPE_OUT_OPMODE_VOLTAGE	1
++#define CS35L45_BPE_MAX_FIELDS			64
++
++struct cs35l45_bpe_field {
++	unsigned int reg;
++	unsigned int mask;
++	unsigned int val;
++};
++
+ struct cs35l45_private {
+ 	struct wm_adsp dsp; /* needs to be first member */
+ 	struct device *dev;
+@@ -501,6 +530,13 @@ struct cs35l45_private {
+ 	unsigned int i2c_addr;
+ 	enum control_bus_type bus_type;
+ 	struct regmap_irq_chip_data *irq_data;
++	/*
++	 * Brownout prevention (battery and boost BPE): the vendor settings
++	 * from the device tree, written by the "Brownout Protection Switch".
++	 */
++	struct cs35l45_bpe_field bpe_fields[CS35L45_BPE_MAX_FIELDS];
++	int bpe_num_fields;
++	bool bpe_enabled;
+ };
+ 
+ extern const struct dev_pm_ops cs35l45_pm_ops;
