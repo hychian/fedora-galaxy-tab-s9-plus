@@ -104,7 +104,7 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | Component | Ubuntu | Fedora | Notes |
 | --- | --- | --- | --- |
 | Speakers (4× CS35L45) | 🟡 | 🟡 | All four play, with correct left/right and volume control. Capped about 14 dB below full because speaker protection is not loaded. A burst of static on the first sound once, and loud music sometimes sounds thin (no Samsung tuning)<br>**Fedora:** Owner: sound plays. Same limits as Ubuntu assumed (no speaker protection); not compared. PipeWire's AirPlay discovery (`50-raop.conf`, on by default in Fedora) also lists AirPlay receivers on the network, such as a Mac, as speakers |
-| Speaker DSP protection | ❌ | ❌ | Not loaded, as on the X910 (no validated per-amplifier calibration). Hence the volume cap |
+| Speaker DSP protection | ❌ | 🟡 | **Fedora (gts9p-device 765):** each amplifier's Cirrus protection firmware (Samsung's S9+ tuning) runs with the tablet's own factory calibration from `sec_efs:/cirrus` (`gts9p-speaker-protection`); all four report the calibration applied (CAL_SET_STATUS 2), coil-temperature and excursion estimates move with the signal, and it survives sleep. Missing or implausible calibration: no firmware, the old direct routing. Galaxy Companion → Developer shows the state. The volume cap is unchanged until it is lifted step by step |
 | Microphones (DMIC) | ✅ | ✅ | **Fedora:** Recording works (owner, 2026-12-03) |
 | Bluetooth audio | ✅ | ✅ | **Fedora:** A Bluetooth speaker works; no headphones to test (owner, 2026-12-03) |
 | DisplayPort / HDMI audio | ❔ | ❔ | Video works; audio over DP/HDMI not tried yet |

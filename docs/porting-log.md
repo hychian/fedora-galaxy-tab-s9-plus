@@ -3046,3 +3046,40 @@ Next: the same check on the other three amps, then a boot service that reads
 sec_efs read-only, checks the values (range, the four close together, VIMON
 bounds), applies them in this order and falls back to bypass when anything is
 missing or the firmware does not report 2.
+
+All four amplifiers, then packaged (gts9p-device 765, Galaxy Companion 131):
+
+- Per amp, Samsung's DSP routing with the amp's own slot (left ASP_RX1, right
+  ASP_RX2; Samsung uses ASP_RX1 everywhere because its amps pick their own TDM
+  slot), soft noise at 20 % and 50 %: all four CAL_SET_STATUS 2 with their own
+  ReDC, VIMON 2, 26-31 C at 50 %, attenuation 1.000. (A first run copied Rear
+  Left's routing back onto the right amps, so they played the left channel
+  until put back on ASP_RX2; the test then restored each amp's own slot.)
+- `gts9p-speaker-protection` (gts9p-device): reads sec_efs:/cirrus read-only
+  (debugfs), checks it (ReDC codes 5000-12000 and within 10 % of their median,
+  calibration temperature 5-45 C, |VSC|, |ISC| <= 0x8000), loads the four amps
+  in parallel in the working order, sets the DSP inputs, writes
+  /run/gts9p-speaker-protection/status.json and, only after all four,
+  .../active. Control names are resolved by their tail (ALSA cuts them to 44
+  characters, differently per amp). `resume` rewrites VIMON after sleep if
+  lost (it was not: a 30 s suspend kept everything).
+- UCM (GTS9P/HiFi.conf, Syntax 6): the speaker EnableSequence plays DSP_TX1
+  only while .../active exists (Condition Type Path), otherwise ASP_RX1/2 as
+  before; a stopped DSP would output silence.
+- Boot order: the card registers about 30 s into a boot (after GDM) and
+  PipeWire reads the profile when it takes the card, which a udev change event
+  does not repeat. The service starts early and creates .../pending;
+  79-gts9p-speaker-protection.rules withholds SOUND_INITIALIZED from the card
+  while pending exists and done does not; the service always ends with done and
+  a change event (ExecStopPost too, on a crash). From a reboot: finished at
+  about 40 s, speakers through their DSPs with CAL_SET_STATUS 2 on all four.
+  The speaker sink appears about 10 s later than before.
+- Galaxy Companion -> Developer -> Speaker protection: working / loaded
+  (confirmed after the first sound) / default calibration / not found / not
+  plausible / not running, and each amp's live state; read-only, no D-Bus.
+- Tests: scripts/test-speaker-protection.py (decisions, names),
+  external/galaxy-companion/scripts/test-speaker-protection-status.py.
+
+Still to do: BBPE and Samsung's gain settings (One UI: BBPE on, AMP PCM Gain
+10 dB), then lifting the volume cap in steps while watching the firmware's
+estimates.
