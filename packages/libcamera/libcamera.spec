@@ -1,6 +1,6 @@
 # libcamera for the SM-X810 cameras (HI1337 front and rear, HI847 ultra-wide
 # on Qualcomm CAMSS): the commit the Ubuntu port validated (0.7.2 plus 53
-# commits: the GPU software ISP) with its seven patches (packaging/libcamera)
+# commits: the GPU software ISP) with its ten patches (packaging/libcamera)
 # and the tablet's tuning files.  Only the simple pipeline and its IPA.
 # Replaces Fedora's libcamera, libcamera-ipa and libcamera-tools; Epoch 1 so
 # Fedora's builds never replace it.
@@ -10,7 +10,7 @@
 Name:    libcamera
 Epoch:   1
 Version: 0.7.2^53.g%{shortcommit}
-Release: 1.gts9p1%{?dist}
+Release: 1.gts9p3%{?dist}
 Summary: A library to support complex camera ISPs
 License: LGPL-2.1-or-later
 URL:     http://libcamera.org/
@@ -26,6 +26,9 @@ Patch4:  0004-simple-reset-qcom-camss-links-before-configure.patch
 Patch5:  0005-release-gpu-context-on-camera-stop.patch
 Patch6:  0006-center-gpu-metering-and-track-focus.patch
 Patch7:  0007-reduce-noise-in-software-focus-metric.patch
+Patch8:  0008-tuned-tone-saturation-and-lens-shading.patch
+Patch9:  0009-hold-focus-until-the-scene-changes.patch
+Patch10: 0010-bound-white-balance-gains.patch
 
 BuildRequires: gcc-c++
 BuildRequires: meson

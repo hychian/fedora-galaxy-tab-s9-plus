@@ -3216,3 +3216,55 @@ at 39.35 s, during the calibration writes (done 39.36 s), and put back the
 saved controls; on the good one at 35.4 s. `gts9p-speaker-protection` now
 waits, after the card appears, for alsa-state to be active plus 3 s. Next
 boot: alsa-state 36.5 s, calibration applied 45.1 s, all four at 2.
+
+## 2026-12-06: camera picture quality (libcamera gts9p3)
+
+Goal agreed with the owner: good enough, not One UI's quality. Test scene
+from the owner: a checkerboard, marker colour patches and Lego, daylight
+indoors, one setup for the rear cameras and one for the front.
+
+What was wrong (all three cameras): no tone curve beyond gamma 2.2, so
+shadows looked grey and the picture flat; an identity colour matrix, so
+colours were faded; corners at 30-40 % of the centre's brightness on flat
+white paper, with red falling off faster (cyan corners); and the rear AF
+re-checking nearby positions every 45 statistics (~1.5 s) after it locked.
+The black level (64 at 10 bits from the sensor helper) was not the cause:
+the black marker measured 1/30 of the paper in linear terms, and higher
+black levels in the tuning file changed nothing visible.
+
+One UI's colour data: `/vendor/lib64/camera/com.samsung.tuned.*.bin`
+(chromatix) hold `cc13_ife_v2` matrices behind colour-temperature
+triggers 2500 / 2650-3100 / 3300-4500 / 4700-5500 / 5900-9500 K. Found by
+scanning for nine float32 values whose rows sum to 1. Three of the five
+are the same in every module's file (defaults); the 2650-3100 and
+5900-9500 K ones differ per module. The soft ISP's grey-world AWB gives no
+calibrated colour temperature, so only the daylight matrix is used.
+
+libcamera patches (packaging/libcamera/patches):
+- 0008: Adjust reads `gamma`, `contrast` and `saturation` defaults from the
+  tuning file (controls still override them). The GPU shaders apply the
+  contrast S-curve after gamma, so it centres on displayed mid-grey (it was
+  applied to linear values). A new `LensShading` algorithm passes a per
+  channel radial gain 1 + k1 r^2 + k2 r^4 (r = 1 in the corners) to both
+  GPU shaders; the CPU debayer ignores it.
+- 0009: after AF locks, focus holds until the focus score changes by over
+  30 % for 10 statistics (was 25 % for 3), and the periodic nearby probe
+  is gone.
+- 0010: `redGainRange` / `blueGainRange` bound the grey-world gains. The
+  front camera, facing a mostly red cushion, had red gain 1.0 (clamped)
+  against 1.41 for the rear in the same light, and the picture was cyan.
+- `packages/libcamera/prepare` copied only `000*.patch`; it now copies
+  every numbered patch.
+
+Tuning (packaging/libcamera/tuning): One UI's daylight matrix per sensor
+(rear HI1337 for both HI1337 cameras, which share a tuning file; HI847 for
+the ultra-wide), contrast 1.25, saturation 1.15, partial shading
+correction (HI1337 k1 0.90/0.75/0.75, k2 0.80/0.65/0.65; HI847 k2
+1.45/1.30/1.30), and gain ranges red 1.25-2.30 / blue 1.50-3.00 (HI847
+1.20-2.30 / 1.50-3.10) around the measured 1.41/2.26 (rear) and
+1.36/2.65 (ultra-wide) in the test room. Parameters were chosen on the
+captured frames with an offline model of the shader, then checked live.
+
+Left: noise (no denoise in the soft ISP), lens distortion, and warm light
+may stay slightly warm because of the red gain floor. The focus change
+needs the owner to confirm the breathing and clicking are gone.

@@ -1,4 +1,17 @@
 # SPDX-License-Identifier: CC0-1.0
+#
+# HI847: the rear ultra-wide camera.
+#
+# Ccm: the daylight colour-correction matrix from One UI's tuning file
+# (com.samsung.tuned.hynix_hi847_uw.bin, cc13, the 5900-9500 K region), as the
+# daylight reference for the soft ISP.  The grey-world AWB here gives no
+# usable colour temperature, so a single matrix is used for all light.
+# LensShading: radial gain 1 + k1 r^2 + k2 r^4 (R, G, B; r = 1 in the
+# corners), measured from flat white paper and corrected only partly, as
+# phones do, so the corners don't get noisy.  Red falls off faster.
+# Awb: grey world, with the red and blue gains held to the range these
+# sensors need indoors and out, so a scene of one colour gets no cast.
+# Adjust: an S-curve on the gamma-encoded picture and a little saturation.
 %YAML 1.1
 ---
 version: 1
@@ -6,6 +19,8 @@ algorithms:
   - BlackLevel:
   - Awb:
       algorithm: grey
+      redGainRange: [ 1.20, 2.30 ]
+      blueGainRange: [ 1.50, 3.10 ]
       colourGains:
         - ct: 2500
           gains: [ 1.0, 4.0 ]
@@ -14,10 +29,15 @@ algorithms:
   - Ccm:
       ccms:
         - ct: 6500
-          ccm: [ 1.00,  0.00,  0.00,
-                 0.00,  1.00,  0.00,
-                 0.00,  0.00,  1.05 ]
+          ccm: [  1.571, -0.558, -0.012,
+                 -0.136,  1.303, -0.166,
+                  0.047, -0.689,  1.643 ]
           offsets: [ 0, 0, 0 ]
+  - LensShading:
+      k1: [ 0.90, 0.75, 0.75 ]
+      k2: [ 1.45, 1.30, 1.30 ]
   - Adjust:
+      contrast: 1.25
+      saturation: 1.15
   - Agc:
 ...

@@ -1,0 +1,364 @@
+diff --git a/include/libcamera/internal/software_isp/debayer_params.h b/include/libcamera/internal/software_isp/debayer_params.h
+index 1074720..239e4ac 100644
+--- a/include/libcamera/internal/software_isp/debayer_params.h
++++ b/include/libcamera/internal/software_isp/debayer_params.h
+@@ -25,6 +25,12 @@ struct DebayerParams {
+ 	float gamma = 1.0;
+ 	float contrastExp = 1.0;
+ 	RGB<double> gains = RGB<double>({ 1.0, 1.0, 1.0 });
++	/*
++	 * Radial lens shading gain per channel: 1 + k1 r^2 + k2 r^4, with r = 1
++	 * in the image corners.  All zero means no correction.
++	 */
++	RGB<float> lscK1 = RGB<float>({ 0.0f, 0.0f, 0.0f });
++	RGB<float> lscK2 = RGB<float>({ 0.0f, 0.0f, 0.0f });
+ };
+ 
+ } /* namespace libcamera */
+diff --git a/src/ipa/simple/algorithms/adjust.cpp b/src/ipa/simple/algorithms/adjust.cpp
+index 8bf39c4..39a5021 100644
+--- a/src/ipa/simple/algorithms/adjust.cpp
++++ b/src/ipa/simple/algorithms/adjust.cpp
+@@ -8,6 +8,8 @@
+ 
+ #include "adjust.h"
+ 
++#include <algorithm>
++
+ #include <libcamera/base/log.h>
+ #include <libcamera/base/utils.h>
+ 
+@@ -24,24 +26,31 @@ constexpr float kDefaultSaturation = 1.0f;
+ 
+ LOG_DEFINE_CATEGORY(IPASoftAdjust)
+ 
+-int Adjust::init(IPAContext &context, [[maybe_unused]] const ValueNode &tuningData)
++int Adjust::init(IPAContext &context, const ValueNode &tuningData)
+ {
++	/* Defaults for the sensor, from the tuning file; the controls still override them. */
++	gamma_ = std::clamp(tuningData["gamma"].get<float>(kDefaultGamma), 0.1f, 10.0f);
++	if (auto c = tuningData["contrast"].get<float>())
++		contrast_ = std::clamp(*c, 0.0f, 2.0f);
++	if (auto s = tuningData["saturation"].get<float>())
++		saturation_ = std::clamp(*s, 0.0f, 2.0f);
++
+ 	context.ctrlMap[&controls::Gamma] =
+-		ControlInfo(0.1f, 10.0f, kDefaultGamma);
++		ControlInfo(0.1f, 10.0f, gamma_);
+ 	context.ctrlMap[&controls::Contrast] =
+-		ControlInfo(0.0f, 2.0f, kDefaultContrast);
++		ControlInfo(0.0f, 2.0f, contrast_.value_or(kDefaultContrast));
+ 	if (context.ccmEnabled)
+ 		context.ctrlMap[&controls::Saturation] =
+-			ControlInfo(0.0f, 2.0f, kDefaultSaturation);
++			ControlInfo(0.0f, 2.0f, saturation_.value_or(kDefaultSaturation));
+ 	return 0;
+ }
+ 
+ int Adjust::configure(IPAContext &context,
+ 		      [[maybe_unused]] const IPAConfigInfo &configInfo)
+ {
+-	context.activeState.knobs.gamma = kDefaultGamma;
+-	context.activeState.knobs.contrast = std::optional<float>();
+-	context.activeState.knobs.saturation = std::optional<float>();
++	context.activeState.knobs.gamma = gamma_;
++	context.activeState.knobs.contrast = contrast_;
++	context.activeState.knobs.saturation = saturation_;
+ 
+ 	return 0;
+ }
+diff --git a/src/ipa/simple/algorithms/adjust.h b/src/ipa/simple/algorithms/adjust.h
+index 49c1f26..b5b6e50 100644
+--- a/src/ipa/simple/algorithms/adjust.h
++++ b/src/ipa/simple/algorithms/adjust.h
+@@ -7,6 +7,8 @@
+ 
+ #pragma once
+ 
++#include <optional>
++
+ #include "libcamera/internal/matrix.h"
+ 
+ #include <libipa/interpolator.h>
+@@ -43,6 +45,10 @@ public:
+ 
+ private:
+ 	void applySaturation(Matrix<float, 3, 3> &ccm, float saturation);
++
++	float gamma_ = kDefaultGamma;
++	std::optional<float> contrast_;
++	std::optional<float> saturation_;
+ };
+ 
+ } /* namespace ipa::soft::algorithms */
+diff --git a/src/ipa/simple/algorithms/lsc.cpp b/src/ipa/simple/algorithms/lsc.cpp
+new file mode 100644
+index 0000000..3712a4d
+--- /dev/null
++++ b/src/ipa/simple/algorithms/lsc.cpp
+@@ -0,0 +1,73 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/*
++ * Radial lens shading correction for the GPU software ISP
++ *
++ * The tuning file gives, per colour channel (R, G, B), the coefficients of
++ * the gain 1 + k1 r^2 + k2 r^4 applied after black level subtraction, where
++ * r is the distance from the image centre scaled to 1 in the corners:
++ *
++ *   - LensShading:
++ *       k1: [ 0.9, 0.75, 0.75 ]
++ *       k2: [ 0.8, 0.65, 0.65 ]
++ *
++ * Only the GPU debayer applies it; the CPU debayer ignores it.
++ */
++
++#include "lsc.h"
++
++#include <algorithm>
++#include <errno.h>
++#include <vector>
++
++#include <libcamera/base/log.h>
++
++namespace libcamera {
++
++namespace ipa::soft::algorithms {
++
++LOG_DEFINE_CATEGORY(IPASoftLsc)
++
++static int readCoefficients(const ValueNode &node, const char *name, RGB<float> &out)
++{
++	if (!node.contains(name))
++		return 0;
++
++	auto values = node[name].get<std::vector<float>>();
++	if (!values || values->size() != 3) {
++		LOG(IPASoftLsc, Error) << "'" << name << "' must list three values (R, G, B)";
++		return -EINVAL;
++	}
++
++	for (unsigned int i = 0; i < 3; i++)
++		out[i] = std::clamp((*values)[i], -1.0f, 8.0f);
++
++	return 0;
++}
++
++int LensShading::init([[maybe_unused]] IPAContext &context, const ValueNode &tuningData)
++{
++	int ret = readCoefficients(tuningData, "k1", k1_);
++	if (ret)
++		return ret;
++	ret = readCoefficients(tuningData, "k2", k2_);
++	if (ret)
++		return ret;
++
++	LOG(IPASoftLsc, Debug) << "k1 " << k1_ << " k2 " << k2_;
++	return 0;
++}
++
++void LensShading::prepare([[maybe_unused]] IPAContext &context,
++			  [[maybe_unused]] const uint32_t frame,
++			  [[maybe_unused]] IPAFrameContext &frameContext,
++			  DebayerParams *params)
++{
++	params->lscK1 = k1_;
++	params->lscK2 = k2_;
++}
++
++REGISTER_IPA_ALGORITHM(LensShading, "LensShading")
++
++} /* namespace ipa::soft::algorithms */
++
++} /* namespace libcamera */
+diff --git a/src/ipa/simple/algorithms/lsc.h b/src/ipa/simple/algorithms/lsc.h
+new file mode 100644
+index 0000000..88a54ca
+--- /dev/null
++++ b/src/ipa/simple/algorithms/lsc.h
+@@ -0,0 +1,35 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/*
++ * Radial lens shading correction for the GPU software ISP
++ */
++
++#pragma once
++
++#include "libcamera/internal/vector.h"
++
++#include "algorithm.h"
++
++namespace libcamera {
++
++namespace ipa::soft::algorithms {
++
++class LensShading : public Algorithm
++{
++public:
++	LensShading() = default;
++	~LensShading() = default;
++
++	int init(IPAContext &context, const ValueNode &tuningData) override;
++	void prepare(IPAContext &context,
++		     const uint32_t frame,
++		     IPAFrameContext &frameContext,
++		     DebayerParams *params) override;
++
++private:
++	RGB<float> k1_ = RGB<float>({ 0.0f, 0.0f, 0.0f });
++	RGB<float> k2_ = RGB<float>({ 0.0f, 0.0f, 0.0f });
++};
++
++} /* namespace ipa::soft::algorithms */
++
++} /* namespace libcamera */
+diff --git a/src/ipa/simple/algorithms/meson.build b/src/ipa/simple/algorithms/meson.build
+index 73c6372..c9f6e55 100644
+--- a/src/ipa/simple/algorithms/meson.build
++++ b/src/ipa/simple/algorithms/meson.build
+@@ -6,4 +6,5 @@ soft_simple_ipa_algorithms = files([
+     'agc.cpp',
+     'blc.cpp',
+     'ccm.cpp',
++    'lsc.cpp',
+ ])
+diff --git a/src/libcamera/shaders/bayer_1x_packed.frag b/src/libcamera/shaders/bayer_1x_packed.frag
+index 0b641a5..1908d1f 100644
+--- a/src/libcamera/shaders/bayer_1x_packed.frag
++++ b/src/libcamera/shaders/bayer_1x_packed.frag
+@@ -70,6 +70,9 @@ uniform mat3 ccm;
+ uniform vec3 blacklevel;
+ uniform float gamma;
+ uniform float contrastExp;
++uniform vec3 lsc_k1;
++uniform vec3 lsc_k2;
++uniform vec2 lsc_size;
+ 
+ float apply_contrast(float value)
+ {
+@@ -232,24 +235,27 @@ void main(void)
+ 	 */
+ 	rgb = (rgb - blacklevel) / (1.0 - blacklevel);
+ 
++	/* Radial lens shading correction, r = 1 in the corners */
++	vec2 lsc_d = (center_pixel + 0.5) / lsc_size - 0.5;
++	float lsc_aspect = lsc_size.y / lsc_size.x;
++	lsc_d.y *= lsc_aspect;
++	float lsc_r2 = dot(lsc_d, lsc_d) / (0.25 * (1.0 + lsc_aspect * lsc_aspect));
++	rgb *= vec3(1.0) + lsc_k1 * lsc_r2 + lsc_k2 * (lsc_r2 * lsc_r2);
++
+ 	/* Apply AWB gains, and saturate each channel at sensor range */
+ 	rgb = clamp(rgb * awb, vec3(0.0), vec3(1.0));
+ 
+ 	/* Colour Correction Matrix */
+ 	rgb = ccm * rgb;
+ 
+-	/*
+-	 * Contrast
+-	 * contrastExp 0..2 contrast to 0..infinity; avoid actual infinity at tan(pi/2)
+-	 */
++	/* Gamma after colour correction, then the contrast S-curve on the
++	 * gamma-encoded values, so it centres on mid-grey as displayed. */
+ 	rgb = clamp(rgb, 0.0, 1.0);
++	rgb = pow(rgb, vec3(gamma));
+ 	rgb.r = apply_contrast(rgb.r);
+ 	rgb.g = apply_contrast(rgb.g);
+ 	rgb.b = apply_contrast(rgb.b);
+ 
+-	/* Apply gamma after colour correction */
+-	rgb = pow(rgb, vec3(gamma));
+-
+ #if defined (SWAP_BLUE)
+ 	gl_FragColor = vec4(rgb.bgr, 1.0);
+ #else
+diff --git a/src/libcamera/shaders/bayer_unpacked.frag b/src/libcamera/shaders/bayer_unpacked.frag
+index 10c5e94..e3f6476 100644
+--- a/src/libcamera/shaders/bayer_unpacked.frag
++++ b/src/libcamera/shaders/bayer_unpacked.frag
+@@ -29,6 +29,9 @@ uniform mat3            ccm;
+ uniform vec3            blacklevel;
+ uniform float           gamma;
+ uniform float           contrastExp;
++uniform vec3            lsc_k1;
++uniform vec3            lsc_k2;
++uniform vec2            lsc_size;
+ 
+ float apply_contrast(float value)
+ {
+@@ -135,23 +138,27 @@ void main(void) {
+      */
+     rgb = (rgb - blacklevel) / (1.0 - blacklevel);
+ 
++    /* Radial lens shading correction, r = 1 in the corners */
++    vec2 lsc_d = center.zw / lsc_size - 0.5;
++    float lsc_aspect = lsc_size.y / lsc_size.x;
++    lsc_d.y *= lsc_aspect;
++    float lsc_r2 = dot(lsc_d, lsc_d) / (0.25 * (1.0 + lsc_aspect * lsc_aspect));
++    rgb *= vec3(1.0) + lsc_k1 * lsc_r2 + lsc_k2 * (lsc_r2 * lsc_r2);
++
+     /* Apply AWB gains, and saturate each channel at sensor range */
+     rgb = clamp(rgb * awb, vec3(0.0), vec3(1.0));
+ 
+     /* Colour Correction Matrix */
+     rgb = ccm * rgb;
+ 
+-    /*
+-     * Contrast
+-     */
++    /* Gamma after colour correction, then the contrast S-curve on the
++     * gamma-encoded values, so it centres on mid-grey as displayed. */
+     rgb = clamp(rgb, 0.0, 1.0);
++    rgb = pow(rgb, vec3(gamma));
+     rgb.r = apply_contrast(rgb.r);
+     rgb.g = apply_contrast(rgb.g);
+     rgb.b = apply_contrast(rgb.b);
+ 
+-    /* Apply gamma after colour correction */
+-    rgb = pow(rgb, vec3(gamma));
+-
+ #if defined (SWAP_BLUE)
+     gl_FragColor = vec4(rgb.bgr, 1.0);
+ #else
+diff --git a/src/libcamera/software_isp/debayer_egl.cpp b/src/libcamera/software_isp/debayer_egl.cpp
+index 82d1b80..aae43ab 100644
+--- a/src/libcamera/software_isp/debayer_egl.cpp
++++ b/src/libcamera/software_isp/debayer_egl.cpp
+@@ -108,6 +108,9 @@ int DebayerEGL::getShaderVariableLocations(void)
+ 	blackLevelUniformDataIn_ = glGetUniformLocation(programId_, "blacklevel");
+ 	gammaUniformDataIn_ = glGetUniformLocation(programId_, "gamma");
+ 	contrastExpUniformDataIn_ = glGetUniformLocation(programId_, "contrastExp");
++	lscK1UniformDataIn_ = glGetUniformLocation(programId_, "lsc_k1");
++	lscK2UniformDataIn_ = glGetUniformLocation(programId_, "lsc_k2");
++	lscSizeUniformDataIn_ = glGetUniformLocation(programId_, "lsc_size");
+ 
+ 	textureUniformStep_ = glGetUniformLocation(programId_, "tex_step");
+ 	textureUniformSize_ = glGetUniformLocation(programId_, "tex_size");
+@@ -486,6 +489,13 @@ void DebayerEGL::setShaderVariableValues(eGLImage &eglImageIn, const DebayerPara
+ 	glUniform1f(contrastExpUniformDataIn_, params.contrastExp);
+ 	LOG(Debayer, Debug) << " contrastExpUniformDataIn_ " << contrastExpUniformDataIn_ << " data " << params.contrastExp;
+ 
++	/*
++	 * Lens shading
++	 */
++	glUniform3f(lscK1UniformDataIn_, params.lscK1[0], params.lscK1[1], params.lscK1[2]);
++	glUniform3f(lscK2UniformDataIn_, params.lscK2[0], params.lscK2[1], params.lscK2[2]);
++	glUniform2fv(lscSizeUniformDataIn_, 1, imgSize);
++
+ 	return;
+ }
+ 
+diff --git a/src/libcamera/software_isp/debayer_egl.h b/src/libcamera/software_isp/debayer_egl.h
+index 30e51a4..96a0bf2 100644
+--- a/src/libcamera/software_isp/debayer_egl.h
++++ b/src/libcamera/software_isp/debayer_egl.h
+@@ -110,6 +110,11 @@ private:
+ 	/* Contrast */
+ 	GLint contrastExpUniformDataIn_;
+ 
++	/* Lens shading */
++	GLint lscK1UniformDataIn_;
++	GLint lscK2UniformDataIn_;
++	GLint lscSizeUniformDataIn_;
++
+ 	Size nativeOutputSize_;
+ 	Rectangle window_;
+ 	std::unique_ptr<SwStatsCpu> stats_;

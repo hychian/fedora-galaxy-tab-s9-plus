@@ -3,4 +3,4 @@
 # Patches and tuning files live in packaging/libcamera.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
-cp "$repo"/packaging/libcamera/patches/000*.patch "$repo"/packaging/libcamera/tuning/*.yaml "${1:?OUTDIR}/"
+cp "$repo"/packaging/libcamera/patches/[0-9][0-9][0-9][0-9]-*.patch "$repo"/packaging/libcamera/tuning/*.yaml "${1:?OUTDIR}/"

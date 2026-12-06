@@ -1,0 +1,87 @@
+diff --git a/src/ipa/simple/algorithms/awb.cpp b/src/ipa/simple/algorithms/awb.cpp
+index 0bd6b66..b295515 100644
+--- a/src/ipa/simple/algorithms/awb.cpp
++++ b/src/ipa/simple/algorithms/awb.cpp
+@@ -7,7 +7,11 @@
+ 
+ #include "awb.h"
+ 
++#include <algorithm>
++#include <array>
++#include <errno.h>
+ #include <numeric>
++#include <vector>
+ #include <stdint.h>
+ 
+ #include <libcamera/base/log.h>
+@@ -74,8 +78,36 @@ private:
+ /**
+  * \copydoc libcamera::ipa::Algorithm::init
+  */
++static int readGainRange(const ValueNode &tuningData, const char *name,
++			 std::array<double, 2> &range)
++{
++	if (!tuningData.contains(name))
++		return 0;
++
++	auto values = tuningData[name].get<std::vector<double>>();
++	if (!values || values->size() != 2 || (*values)[0] > (*values)[1]) {
++		LOG(IPASoftAwb, Error) << "'" << name << "' must be [ min, max ]";
++		return -EINVAL;
++	}
++
++	range = { (*values)[0], (*values)[1] };
++	return 0;
++}
++
+ int Awb::init(IPAContext &context, const ValueNode &tuningData)
+ {
++	/*
++	 * The grey-world estimate takes a scene dominated by one colour for a
++	 * colour cast.  The optional red and blue gain ranges hold the gains to
++	 * what the sensor needs under real light.
++	 */
++	int ret = readGainRange(tuningData, "redGainRange", redGainRange_);
++	if (ret)
++		return ret;
++	ret = readGainRange(tuningData, "blueGainRange", blueGainRange_);
++	if (ret)
++		return ret;
++
+ 	return awbAlgo_.init(tuningData, context.ctrlMap);
+ }
+ 
+@@ -155,6 +187,10 @@ void Awb::process(IPAContext &context, [[maybe_unused]] const uint32_t frame,
+ 
+ 	awbAlgo_.process(context.activeState.awb, frameContext.awb, awbStats,
+ 			 kDefaultLux, metadata);
++
++	RGB<double> &gains = context.activeState.awb.automatic.gains;
++	gains.r() = std::clamp(gains.r(), redGainRange_[0], redGainRange_[1]);
++	gains.b() = std::clamp(gains.b(), blueGainRange_[0], blueGainRange_[1]);
+ }
+ 
+ REGISTER_IPA_ALGORITHM(Awb, "Awb")
+diff --git a/src/ipa/simple/algorithms/awb.h b/src/ipa/simple/algorithms/awb.h
+index ff0a7a2..45769be 100644
+--- a/src/ipa/simple/algorithms/awb.h
++++ b/src/ipa/simple/algorithms/awb.h
+@@ -7,6 +7,8 @@
+ 
+ #pragma once
+ 
++#include <array>
++
+ #include <libcamera/controls.h>
+ 
+ #include "libcamera/internal/software_isp/debayer_params.h"
+@@ -57,6 +59,9 @@ private:
+ 	 * reasonable.
+ 	 */
+ 	AwbAlgorithm<UQ<2, 8>> awbAlgo_;
++
++	std::array<double, 2> redGainRange_ = { 0.0, 4.0 };
++	std::array<double, 2> blueGainRange_ = { 0.0, 4.0 };
+ };
+ 
+ } /* namespace ipa::soft::algorithms */
