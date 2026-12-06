@@ -3097,3 +3097,44 @@ comments say so now. BBPE (brownout prevention, on in One UI): mainline's
 cs35l45 has no support (no controls, registers or binding); it would need the
 register map from Samsung's module. The protection firmware does get the
 battery and boost voltages on its inputs (DSP_RX5/6/8), as in One UI.
+
+## 2026-12-05: speaker tuning
+
+Measured with the owner's phone in the same spot, playing the same test
+signal (1 kHz tone, 20 Hz-20 kHz sweep, pink noise) in One UI and Fedora,
+pink noise in third-octave bands, normalised at 500-2000 Hz. One UI minus
+Fedora: +17 to +23 dB at 80-250 Hz (+15 at 315, +9 at 400), -1 to -3.5 dB at
+500-1000 Hz, +2.5 to +3 dB at 1.25-2 kHz, -3 dB at 3.15 kHz, +7 to +14 dB at
+5-12.5 kHz; overall level the same. One UI's bass comes from Samsung's own
+processing (its amplifier gain is 6.75 dB lower than Fedora's).
+
+Both speakers of a side together play in phase (the tablet's microphones,
+each amp alone and in pairs: +2 to +3 dB over the power sum at 250-800 Hz),
+so the bass deficit is not a polarity problem.
+
+- `/usr/share/gts9p-audio/speakers.conf`: the filter graph. bankstown
+  (psychoacoustic bass), a 120 Hz high-pass, about half of One UI's bass
+  lift (+7 dB at 160 Hz, +4 dB at 280 Hz), -3 dB at 700 Hz, +2 dB at 1.5 kHz,
+  -2 dB at 3.15 kHz, a +6 dB shelf above 5 kHz, then an LSP multiband
+  compressor on the band below 250 Hz and an LSP limiter at -1 dBFS.
+  Measured at the tablet's microphones against plain playback: bass +11 to
+  +14 dB at 160-250 Hz, midrange unchanged, +5 to +7 dB above 6 kHz.
+- `53-gts9p-speakers.conf` (WirePlumber software DSP): creates the graph as
+  the "Speakers" sink when the speaker sink appears and hides the raw sink
+  from applications; `gts9p-speaker-volume.lua` (after asahi-audio's) keeps
+  the raw sink's route at 100 %. With two volumes in a row, the first test
+  ran with one of them left at 40 %: the owner heard it "way quieter" and
+  the phone measured 25 dB less.
+- Loud input does not duck the voices: a full-scale test track through a
+  copy of the graph into a null sink kept the 500-2000 Hz band within 0.1 dB
+  of the input at 90 % volume; the bass compressor holds the boosted bass
+  back before the limiter.
+- The graph never sends more than full scale, so peak excursion stays within
+  what plain playback at 100 % could already send; the protection firmware
+  runs behind it.
+- WirePlumber reads `filter-path` as one object: the file must start with
+  `{`, comments inside. Otherwise it logs "Unable to load filter graph" and
+  the raw sink is still hidden (no speakers at all); the package requires
+  the LV2 plugins it uses for the same reason.
+- gts9p-device requires pipewire-module-filter-chain-lv2, lsp-plugins-lv2
+  and lv2-bankstown.

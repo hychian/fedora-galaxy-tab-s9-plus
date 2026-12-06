@@ -46,6 +46,10 @@ Requires:       libcamera >= 1:0.7.2
 Requires:       libcamera-ipa >= 1:0.7.2
 Requires:       pipewire-plugin-libcamera >= 1:1.6.12
 Requires:       v4l2-relayd
+# The speaker tuning graph (/usr/share/gts9p-audio/speakers.conf)
+Requires:       pipewire-module-filter-chain-lv2
+Requires:       lsp-plugins-lv2
+Requires:       lv2-bankstown
 # The fingerprint and other GTK helpers
 Requires:       python3-gobject
 Requires:       gtk4
