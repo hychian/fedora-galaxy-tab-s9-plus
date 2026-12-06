@@ -16,7 +16,7 @@ enough to chase the last parts; work stops here until it is picked up again.
 | Light sleep (s2idle) | ✅ Used for every sleep. Enters and resumes from the power button, the idle timeout and the power menu |
 | Deep sleep (`deep`) | ❌ Off. It hung on the 4th deep sleep of the 2026-11-25 stress test. A Developer setting allows it for debugging |
 | SoC low-power states | ✅ APSS, DDR self-refresh, AOSS sleep and CX collapse for the whole sleep |
-| Battery drain in sleep | 🟡 ~0.6–1.4 %/h (~55–135 mA) depending on the run; was ~1.7 %/h (~165 mA) before S Pen charging and touch were turned off in sleep. Still worse than Android |
+| Battery drain in sleep | 🟡 ~0.6–1.4 %/h (~55–135 mA) depending on the run; was ~1.7 %/h (~165 mA) before S Pen charging and touch were turned off in sleep. Android drains under 0.09 %/h (2026-12-06), at least ten times less |
 | Waking | ✅ Power button and RTC alarms. Bluetooth and Wi-Fi come back after resume |
 | Random resets in sleep | ✅ Light sleep: 60 of 60 in the stress test, no reset since the UART fix. ❌ Deep sleep hung on the 4th try |
 | Measuring sleep drain | ❌ The battery gauge cannot measure it; only whole nights give a usable number |
@@ -76,9 +76,11 @@ To disable every fix at once:
 | Night of 2026-11-29 | ~1.4 %/h (~135 mA) | Same settings; fresh boot, 40 % → 29 % |
 | 2026-11-30, 9 h over two boots | ~0.6 %/h (~60 mA) | Same settings; 53 % → 47 % |
 | **Fedora**, 2026-12-04/05, 18 h 39 min | **0.92 %/h (~90 mA)** | Kernel 37, one uninterrupted sleep: raw SOC 18738 → 14325 (73 % → 56 %). CXSD, AOSD and DDR self-refresh 67 153 s of 67 156 s; ADSP asleep throughout (mostly island); no wakeup until the power button |
+| **Android (One UI)**, night of 2026-12-05/06, 11 h 55 min | **under 0.09 %/h (under ~9 mA)** | Stock firmware, Wi-Fi and Bluetooth as normally used, screen off: 79 % at 22:46 and at 10:41, 78 % moments after waking. The Android charge counter is only the percentage times ~10 103 mAh (7 981 190 µAh = 79 %), so it gives no finer reading |
 
 CX collapse did not improve the overnight figure, so the remaining drain is
-outside the SoC. One UI on the same tablet drains much less.
+outside the SoC. One UI on the same tablet drains at least ten times less:
+under ~9 mA against Fedora's ~90 mA, so some 80 mA stays on in Fedora's sleep.
 
 The 2026-11-25 figure comes from four 90-minute sleeps, each measured from the
 gauge's raw SOC (1/256 %) at the start and end. Every one spent 5400 s of
