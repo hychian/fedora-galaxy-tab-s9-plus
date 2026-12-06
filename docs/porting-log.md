@@ -3195,10 +3195,13 @@ reads the same device-tree nodes.
   set (outside every field written; harmless). Calibration stays at
   CAL_SET_STATUS 2 on all four with it on. Owner: the sound is unchanged.
   An actual brownout was not provoked.
-- Default since gts9p-device (this commit): the UCM BootSequence turns the
-  four switches on, last in the sequence so that a kernel without them
-  still gets the gains and routing; gts9p-device requires gts9p-kernel >=
-  7.2.9-772.
+- On by default since gts9p-device 774: `gts9p-speaker-protection` turns
+  the four switches on at boot, once alsa-state has restored the mixer (and
+  whether or not the calibration applies); amps without the control (older
+  kernel) are skipped. Not UCM: the BootSequence runs only without saved
+  mixer state, and a FixedBootSequence runs before alsactl puts the saved
+  state back, so a switch saved as off stayed off (tested both). Checked:
+  all four saved off, reboot, all four on, calibration at 2.
 - The patch now keeps the regmap defaults in address order (kernel 772
   logged "Unsorted reg_defaults, sorting the copy"; no functional change),
   built in `out/kernel-s9p-brownout2`, not yet installed.

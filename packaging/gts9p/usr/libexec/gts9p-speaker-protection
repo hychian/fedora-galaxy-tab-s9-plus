@@ -321,6 +321,27 @@ def release_card():
             pass
 
 
+def enable_brownout():
+    """Each amplifier's brownout prevention (kernel patch cs35l45-brownout,
+    gts9p-kernel 772 and later), on as in One UI. Here rather than in UCM:
+    alsactl puts the saved mixer state back after UCM's boot sequences, so a
+    switch saved as off would stay off; this runs after that restore. Best
+    effort: a kernel without the controls just skips it."""
+    names = control_names()
+    done = []
+    for amp, _suffix, _slot in AMPS:
+        name = f'{amp} Brownout Protection Switch'
+        if name not in names:
+            continue
+        try:
+            set_ctl(name, 'on')
+            done.append(amp)
+        except Failure as failure:
+            log(f'brownout protection: {failure.detail}')
+    if done:
+        log(f'brownout protection on: {", ".join(done)}')
+
+
 def apply():
     cal = None
     ACTIVE.unlink(missing_ok=True)
@@ -332,9 +353,15 @@ def apply():
         cal = read_calibration()
         check_calibration(cal)
         wait_for_card()
+        enable_brownout()
         apply_all(cal)
     except Failure as failure:
         log(f'{failure.state}: {failure.detail}; the speakers stay unprotected and capped')
+        try:
+            wait_for_card()
+            enable_brownout()
+        except Failure:
+            pass
         for amp, _suffix, slot in AMPS:
             try:
                 bypass(amp, slot)

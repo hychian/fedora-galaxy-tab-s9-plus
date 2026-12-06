@@ -24,9 +24,6 @@ Requires:       pd-mapper
 Requires:       bluez
 # The charging screen for the charger boot.
 Requires:       gts9p-charger
-# The UCM boot sequence turns on the amplifiers' brownout protection,
-# whose controls come with this kernel (kernel/patches/cs35l45-brownout.patch)
-Requires:       gts9p-kernel >= 7.2.9-772
 Requires:       bluez-deprecated
 # The sensor stack (packages/libssc, hexagonrpc, iio-sensor-proxy): Fedora's
 # own iio-sensor-proxy has no SSC support.
