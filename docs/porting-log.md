@@ -3023,3 +3023,26 @@ device-info/oneui-speaker-protection, private):
 
 Next on Fedora: write VIMON (state 2, VSC, ISC) before the ReDC calibration,
 on one amp, and check CAL_SET_STATUS.
+
+Fedora, after the One UI capture: **the calibration is accepted when it is
+in place before the firmware initialises.** Mainline runs the firmware as soon
+as `DSP1 Preload Switch` loads it, and stream start/stop only send the CSPL
+mailbox RESUME/PAUSE; the firmware reads its calibration at initialisation
+(Samsung's driver reaches that with the mailbox STOP_PRE_REINIT -> write ->
+REINIT; `CSPL_COMMAND` is not that mailbox, which is the VIRT1_MBOX_1
+register). With the DSP stopped (Preload off), writes to the `cd` controls are
+cached by cs_dsp and synced before the core starts, so: Preload off -> write
+CAL_AMBIENT, CAL_R, CAL_STATUS 1, CAL_CHECKSUM CAL_R + 1 -> Preload on ->
+CAL_SET_STATUS 2, CAL_R_SELECTED = CAL_R. The VIMON controls (alg f204) do not
+take writes while the DSP is stopped; written after the boot (state 2, factory
+VSC/ISC) they hold.
+
+Rear Left, calibrated, Samsung's routing, soft noise at 50 % (owner's OK):
+CSPL_TEMPERATURE 26.4-28.8 C (the 22.0 C seen at a whisper is the firmware's
+starting value), BDLOG_MAX_TEMP 28.8 C, excursion logged, ATTENUATION 1.000,
+CAL_SET_STATUS 2 throughout. Put back on the bypass routing afterwards.
+
+Next: the same check on the other three amps, then a boot service that reads
+sec_efs read-only, checks the values (range, the four close together, VIMON
+bounds), applies them in this order and falls back to bypass when anything is
+missing or the firmware does not report 2.
