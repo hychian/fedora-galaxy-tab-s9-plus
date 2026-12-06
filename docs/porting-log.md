@@ -2971,12 +2971,13 @@ Owner asked for the CS35L45 speaker protection as safely as possible. Done
 without changing anything persistent:
 
 - Factory calibration found read-only (debugfs) on `sec_efs:/cirrus`, written
-  2023-06-22: `temp_cal` 28; `rdc_cal` 8640, `_b` 8722, `_r` 8724, `_br` 8816
-  (within 2 %); `vsc_cal`/`isc_cal` per amp (signed 24-bit offsets, e.g.
-  2232/152). One UI's audioserver writes these into
-  `/sys/class/cirrus/cirrus_cal/*` (init.audio.samsung.rc); Samsung's
-  snd-soc-cirrus-amp / cs35l45 modules then fill the firmware controls
-  (strings: cal_vsc_lb/ub, cal_isc_lb/ub, perform_vimon_cal, efs_cache_*).
+  at the factory: `temp_cal`; `rdc_cal`, `rdc_cal_b`, `_r`, `_br` (ReDC codes,
+  the four within 2 % of each other); `vsc_cal`/`isc_cal` per amp (signed
+  24-bit offsets). Per-unit values: kept in device-info, not here. One UI's
+  audioserver writes them into `/sys/class/cirrus/cirrus_cal/*`
+  (init.audio.samsung.rc); Samsung's snd-soc-cirrus-amp / cs35l45 modules then
+  fill the firmware controls (strings: cal_vsc_lb/ub, cal_isc_lb/ub,
+  perform_vimon_cal, efs_cache_*).
 - Amp <-> suffix from the stock DT (`cirrus,mfd-suffix`): 0x30 Rear Left "",
   0x31 Front Left `_b`, 0x32 Rear Right `_r`, 0x33 Front Right `_br`.
 - Mainline loads the firmware: `Rear Left DSP1 Preload Switch` on -> wmfw v0.56.0
@@ -2989,10 +2990,10 @@ without changing anything persistent:
   on, AMP PCM Gain 10 dB, Digital PCM Volume 817 in its scale.
 - Rear Left only, at 20 % volume, routed through the DSP with soft noise:
   firmware running (heartbeat), CSPL_TEMPERATURE 0x058000 (22 C in Q.14),
-  ATTENUATION unity. The calibration (ambient 28, CAL_R 8640, status 1,
+  ATTENUATION unity. The calibration (factory ambient and ReDC, status 1,
   checksum CAL_R + 1 as mainline's cs-amp-lib writes it) was **rejected**:
   CAL_SET_STATUS 1 (= DEFAULT in mainline's cs35l56 enum; 2 = SET), CAL_R,
-  status and checksum cleared, CAL_R_SELECTED 7370 (the firmware's default),
+  status and checksum cleared, CAL_R_SELECTED the firmware's default,
   whether written before or during playback. VIMON stayed idle (state 3).
   Cirrus's vendor tree (v6.12-cs35l45) writes calR raw, so the missing step
   is firmware-side (range check against the tuning, or a re-init command:
@@ -3001,3 +3002,24 @@ without changing anything persistent:
 
 Next: on One UI (root), read what Samsung's driver leaves in the same firmware
 controls and in /sys/class/cirrus while audio plays.
+
+One UI, the same evening (scripts/gts9p/capture-oneui-speaker-protection.sh
+steps, static tinymix pushed and removed again; output in
+device-info/oneui-speaker-protection, private):
+
+- `/sys/class/cirrus/cirrus_cal`: rdc, checksum (= rdc + 1) and temp equal to
+  the `efs` values, `set_status` 2 on all four amps.
+- Firmware controls on each amp: CAL_R = the raw factory ReDC, CAL_AMBIENT =
+  the factory temperature, CAL_STATUS 1, CAL_CHECKSUM = CAL_R + 1,
+  **CAL_SET_STATUS 2, CAL_R_SELECTED = CAL_R**; and **VIMON_CAL_STATE 2, VSC
+  and ISC = the factory vsc_cal/isc_cal** (24-bit two's complement, as the
+  decimal files hold them). On Fedora VIMON was state 3 with zeros: the
+  difference. The amp <-> suffix mapping is confirmed by the values.
+- Also set by One UI: DSP1 Boot Switch on (Samsung's driver), BBPE on, AMP PCM
+  Gain 10 dB, Digital PCM Volume 0 of 0-913 at idle (817 in the speaker
+  paths, mixer_paths.xml).
+- Samsung's logger (`/sys/class/cirrus/cirrus_bd`): maximum coil temperatures
+  28-32 C, no over-temperature or over-excursion events.
+
+Next on Fedora: write VIMON (state 2, VSC, ISC) before the ReDC calibration,
+on one amp, and check CAL_SET_STATUS.
