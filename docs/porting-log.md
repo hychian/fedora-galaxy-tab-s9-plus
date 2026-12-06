@@ -3083,3 +3083,17 @@ All four amplifiers, then packaged (gts9p-device 765, Galaxy Companion 131):
 Still to do: BBPE and Samsung's gain settings (One UI: BBPE on, AMP PCM Gain
 10 dB), then lifting the volume cap in steps while watching the firmware's
 estimates.
+
+Gain and brownout protection, the same day. The mainline controls and
+Samsung's have the same steps (Analog PCM Volume / AMP PCM Gain 10-19 dB in
+3 dB; Digital PCM Volume 0.25 dB per step from -102.25 dB in mainline's
+0-457, Samsung's 0-913 the same range at half steps): One UI plays the
+speakers at 10 dB (10 dB analog, digital 817 = 0 dB), Fedora at 16.75 dB
+(19 dB analog, 400 = -2.25 dB). So the earlier "14 dB cap" was a misreading of
+457 as 0 dB (it is +12 dB): Fedora already drives the amplifiers 6.75 dB
+harder than One UI, and One UI's loudness comes from its own processing.
+The owner chose to keep 16.75 dB with the protection running; the UCM
+comments say so now. BBPE (brownout prevention, on in One UI): mainline's
+cs35l45 has no support (no controls, registers or binding); it would need the
+register map from Samsung's module. The protection firmware does get the
+battery and boost voltages on its inputs (DSP_RX5/6/8), as in One UI.
