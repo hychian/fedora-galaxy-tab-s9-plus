@@ -3161,3 +3161,55 @@ Equalizer, the same day (owner's request, presets as in One UI):
   app's code is live at once and still applied after a WirePlumber restart.
 - Tests: external/galaxy-companion/scripts/test-equalizer.py (the page test
   needs GALAXY_COMPANION_GTK_TEST=1 in a session; passed on the tablet).
+
+## 2026-12-05: speaker brownout protection (kernel 772)
+
+Samsung's S9+ device tree configures brownout prevention on all four
+CS35L45s, identically: battery BPE (`cirrus,bpe-inst-config`,
+`bpe-misc-config`: four levels of attenuation as VBAT drops) and boost BPE
+(`bst-bpe-inst-config`, `bst-bpe-misc-config`, `bst-bpe-il-lim-config`: boost
+current limits). One UI runs with "ABPE Enable" and "BBPE Enable" on and
+Samsung's own "Boost BPE Output Mode" = "Voltage based BBPE"; read from
+the stock snd-soc-cs35l45-i2c.ko, that control is a value enum on 0x3C20
+bits 13:12 with values {0, 1}. Mainline's cs35l45 has none of it. The
+register map (addresses, fields, reset values) is from Cirrus's public
+downstream driver, CirrusLogic/linux-drivers branch v5.15-cs35l45, which
+reads the same device-tree nodes.
+
+- `kernel/patches/cs35l45-brownout.patch`: the BPE registers in the regmap
+  (defaults, readable), a table-driven parser for Samsung's nodes (64 values
+  per amp), and a per-amp "Brownout Protection Switch", off by default: on
+  writes the values, the voltage-based boost mode and BLOCK_ENABLES2 bits 12
+  (ABPE) and 13 (BBPE); off restores the reset values.
+- `kernel/dts/sm8550-samsung-gts9pwifi.dts`: Samsung's nodes in each amp
+  (one macro, `GTS9P_CS35L45_BPE`).
+- Kernel build `out/kernel-s9p-brownout` (config identical to build 37,
+  `7.2.9-dirty`), gts9p-kernel 772, installed with the owner's OK; previous
+  set in `/var/lib/gts9p-kernel/previous`.
+- Tested off-by-default first: switch on for Rear Left only, then all four.
+  Read back over I2C (`i2ctransfer`, regmap debugfs only shows the cache)
+  during playback on all four: 0x201C 0x08003010, 0x3C00 0x5A46281E,
+  0x3C20 0x00001600, 0x3C24 0x0000102C, 0x6064 0x5A46281E, 0x6068
+  0x060C060A, as derived from the device tree. 0x6090 reads 0x00000600, not
+  the cached 0x00008600: bit 15 of the downstream reset value does not stay
+  set (outside every field written; harmless). Calibration stays at
+  CAL_SET_STATUS 2 on all four with it on. Owner: the sound is unchanged.
+  An actual brownout was not provoked.
+- Default since gts9p-device (this commit): the UCM BootSequence turns the
+  four switches on, last in the sequence so that a kernel without them
+  still gets the gains and routing; gts9p-device requires gts9p-kernel >=
+  7.2.9-772.
+- The patch now keeps the regmap defaults in address order (kernel 772
+  logged "Unsorted reg_defaults, sorting the copy"; no functional change),
+  built in `out/kernel-s9p-brownout2`, not yet installed.
+
+Found on the first boot of kernel 772: all four amplifiers reported the
+default calibration (CAL_SET_STATUS 1, CAL_R_SELECTED 7370), Rear Right 0,
+independent of brownout; re-running the service fixed it, the next boot was
+fine. Cause: Fedora restores the mixer with `alsa-state.service` (alsactl
+rdaemon; `alsa-restore` is skipped), which udev starts only once the card
+appears, so the unit's `After=` does nothing. On the bad boot alsactl started
+at 39.35 s, during the calibration writes (done 39.36 s), and put back the
+saved controls; on the good one at 35.4 s. `gts9p-speaker-protection` now
+waits, after the card appears, for alsa-state to be active plus 3 s. Next
+boot: alsa-state 36.5 s, calibration applied 45.1 s, all four at 2.

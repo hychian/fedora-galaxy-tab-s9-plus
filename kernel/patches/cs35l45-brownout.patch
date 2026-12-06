@@ -1,11 +1,11 @@
 diff --git a/sound/soc/codecs/cs35l45-tables.c b/sound/soc/codecs/cs35l45-tables.c
-index 764dbaa35..6bb655602 100644
+index 764dbaa35..1e8e2e8f9 100644
 --- a/sound/soc/codecs/cs35l45-tables.c
 +++ b/sound/soc/codecs/cs35l45-tables.c
-@@ -114,6 +114,23 @@ static const struct reg_default cs35l45_defaults[] = {
- 	{ CS35L45_DSP1_TX6_RATE,		0x00000001 },
- 	{ CS35L45_DSP1_TX7_RATE,		0x00000001 },
- 	{ CS35L45_DSP1_TX8_RATE,		0x00000001 },
+@@ -51,6 +51,17 @@ static const struct reg_default cs35l45_defaults[] = {
+ 	{ CS35L45_WKI2C_CTL,			0x00000030 },
+ 	{ CS35L45_REFCLK_INPUT,			0x00000510 },
+ 	{ CS35L45_GLOBAL_SAMPLE_RATE,		0x00000003 },
 +	{ CS35L45_BST_BPE_INST_THLD,		0x5A46321E },
 +	{ CS35L45_BST_BPE_INST_ILIM,		0x3C140C04 },
 +	{ CS35L45_BST_BPE_INST_SS_ILIM,		0x1C080400 },
@@ -17,15 +17,22 @@ index 764dbaa35..6bb655602 100644
 +	{ CS35L45_BST_BPE_IL_LIM_DLY,		0x0000040C },
 +	{ CS35L45_BST_BPE_IL_LIM_ATK_RATE,	0x00000000 },
 +	{ CS35L45_BST_BPE_IL_LIM_RLS_RATE,	0x00000000 },
+ 	{ CS35L45_ASP_ENABLES1,			0x00000000 },
+ 	{ CS35L45_ASP_CONTROL1,			0x00000028 },
+ 	{ CS35L45_ASP_CONTROL2,			0x18180200 },
+@@ -74,6 +85,12 @@ static const struct reg_default cs35l45_defaults[] = {
+ 	{ CS35L45_DSP1RX6_INPUT,		0x00000028 },
+ 	{ CS35L45_DSP1RX7_INPUT,		0x0000003A },
+ 	{ CS35L45_DSP1RX8_INPUT,		0x00000028 },
 +	{ CS35L45_BPE_INST_THLD,		0x5A46321E },
 +	{ CS35L45_BPE_INST_ATTN,		0x060C1218 },
 +	{ CS35L45_BPE_INST_ATK_RATE,		0x06060606 },
 +	{ CS35L45_BPE_INST_HOLD_TIME,		0x02020202 },
 +	{ CS35L45_BPE_INST_RLS_RATE,		0x05050505 },
 +	{ CS35L45_BPE_MISC_CONFIG,		0x00008000 },
- };
- 
- static bool cs35l45_readable_reg(struct device *dev, unsigned int reg)
+ 	{ CS35L45_AMP_PCM_CONTROL,		0x00100000 },
+ 	{ CS35L45_AMP_GAIN,			0x00002300 },
+ 	{ CS35L45_IRQ1_CFG,			0x00000000 },
 @@ -124,6 +141,14 @@ static bool cs35l45_readable_reg(struct device *dev, unsigned int reg)
  	case CS35L45_GLOBAL_ENABLES:
  	case CS35L45_BLOCK_ENABLES:

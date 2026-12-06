@@ -260,10 +260,33 @@ def write_status(state, detail, cal=None):
     os.replace(tmp, STATUS)
 
 
+ALSA_STATE_DAEMON_CONF = Path('/etc/alsa/state-daemon.conf')
+ALSA_STATE_WAIT_S = 30
+ALSA_STATE_SETTLE_S = 3
+
+
+def wait_for_alsa_state():
+    """Fedora restores the saved mixer state with alsa-state.service (the
+    alsactl daemon), which udev starts only once the card appears, so unit
+    ordering cannot put it first. Its restore puts back every saved control,
+    the calibration ones included: started while the calibration was being
+    written, it undid it (2026-12-05, all four amplifiers on the default
+    calibration). Wait until it has run."""
+    if not ALSA_STATE_DAEMON_CONF.exists():
+        return
+    def active():
+        result = subprocess.run(['systemctl', 'is-active', '--quiet', 'alsa-state.service'],
+                                check=False)
+        return result.returncode == 0
+    if wait_for(active, ALSA_STATE_WAIT_S):
+        time.sleep(ALSA_STATE_SETTLE_S)   # the restore runs as the daemon starts
+
+
 def wait_for_card():
     """The card registers once the audio DSP is up, about 30 s into a boot."""
     if not wait_for(lambda: f'{AMPS[0][0]} DSP1 Preload Switch' in control_names(), CARD_WAIT_S):
         raise Failure('error', f'the sound card did not appear within {CARD_WAIT_S} s')
+    wait_for_alsa_state()
 
 
 def apply_all(cal):
