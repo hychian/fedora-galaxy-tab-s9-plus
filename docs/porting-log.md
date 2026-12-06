@@ -2964,3 +2964,40 @@ AOSD and DDR self-refresh one entry each, 67 153 s of 67 156 s; ADSP asleep
 button); no other wakeup. The SoC, the DSPs and DDR slept the whole time, so
 the drain is outside the SoC, as on Ubuntu (docs/sleep.md). Next: One UI on
 the same tablet for the target, then the rails one night at a time.
+
+## 2026-12-05: speaker protection, first steps
+
+Owner asked for the CS35L45 speaker protection as safely as possible. Done
+without changing anything persistent:
+
+- Factory calibration found read-only (debugfs) on `sec_efs:/cirrus`, written
+  2023-06-22: `temp_cal` 28; `rdc_cal` 8640, `_b` 8722, `_r` 8724, `_br` 8816
+  (within 2 %); `vsc_cal`/`isc_cal` per amp (signed 24-bit offsets, e.g.
+  2232/152). One UI's audioserver writes these into
+  `/sys/class/cirrus/cirrus_cal/*` (init.audio.samsung.rc); Samsung's
+  snd-soc-cirrus-amp / cs35l45 modules then fill the firmware controls
+  (strings: cal_vsc_lb/ub, cal_isc_lb/ub, perform_vimon_cal, efs_cache_*).
+- Amp <-> suffix from the stock DT (`cirrus,mfd-suffix`): 0x30 Rear Left "",
+  0x31 Front Left `_b`, 0x32 Rear Right `_r`, 0x33 Front Right `_br`.
+- Mainline loads the firmware: `Rear Left DSP1 Preload Switch` on -> wmfw v0.56.0
+  with the S9+ tuning (`TabS9\TabS9P\...`), HALO_STATE 9, controls CAL_R,
+  CAL_AMBIENT, CAL_STATUS, CAL_CHECKSUM, CAL_SET_STATUS, CAL_R_SELECTED,
+  CSPL_TEMPERATURE, BDLOG_*, and VIMON (alg f204: VIMON_CAL_STATE, VSC, ISC).
+  One control fails to register (`f206 _NUM_SAMPLES: -16`, name clash).
+- Samsung's routing (mixer_paths.xml): DACPCM <- DSP_TX1, DSP_RX1/2 <- ASP_RX1,
+  RX5 VDD_BATTMON, RX6 VDD_BSTMON, RX7 CLASSH_TGT, RX8 VDD_BATTMON; also BBPE
+  on, AMP PCM Gain 10 dB, Digital PCM Volume 817 in its scale.
+- Rear Left only, at 20 % volume, routed through the DSP with soft noise:
+  firmware running (heartbeat), CSPL_TEMPERATURE 0x058000 (22 C in Q.14),
+  ATTENUATION unity. The calibration (ambient 28, CAL_R 8640, status 1,
+  checksum CAL_R + 1 as mainline's cs-amp-lib writes it) was **rejected**:
+  CAL_SET_STATUS 1 (= DEFAULT in mainline's cs35l56 enum; 2 = SET), CAL_R,
+  status and checksum cleared, CAL_R_SELECTED 7370 (the firmware's default),
+  whether written before or during playback. VIMON stayed idle (state 3).
+  Cirrus's vendor tree (v6.12-cs35l45) writes calR raw, so the missing step
+  is firmware-side (range check against the tuning, or a re-init command:
+  Samsung has CAL_R_INIT/reinit).
+- Rear Left put back on the bypass routing, DSP stopped. Nothing persistent.
+
+Next: on One UI (root), read what Samsung's driver leaves in the same firmware
+controls and in /sys/class/cirrus while audio plays.
