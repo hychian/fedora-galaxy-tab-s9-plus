@@ -1,0 +1,18 @@
+[Unit]
+Description=Speaker protection with this tablet's factory calibration
+Documentation=file:///usr/libexec/gts9p-speaker-protection
+# The amplifiers and their firmware, after ALSA's saved state is restored
+# (which could otherwise put the routing back), and before any session's
+# sound server reads the UCM profile, which looks for the result.
+After=sound.target alsa-restore.service alsa-state.service local-fs.target
+Before=systemd-user-sessions.service display-manager.service
+ConditionPathExists=/dev/disk/by-partlabel/sec_efs
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/gts9p-speaker-protection apply
+TimeoutStartSec=90
+
+[Install]
+WantedBy=multi-user.target

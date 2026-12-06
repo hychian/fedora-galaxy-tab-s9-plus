@@ -1,0 +1,328 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: MIT
+"""Speaker protection for the four CS35L45 amplifiers, with this tablet's
+own factory calibration.
+
+Each amplifier's DSP runs Cirrus's protection firmware (CSPL, Samsung's S9+
+tuning: /usr/lib/firmware/cs35l45-dsp1-spk-prot.{wmfw,bin}), which estimates
+the coil temperature and the cone excursion from the amplifier's current and
+voltage sensing and turns the signal down before either gets dangerous.  It
+needs each speaker's factory calibration, which Samsung measured on every
+unit and keeps on its sec_efs partition (/cirrus): the DC resistance
+(rdc_cal*), the temperature it was measured at (temp_cal) and the voltage
+and current sense offsets (vsc_cal*, isc_cal*).  sec_efs is only ever read,
+through debugfs, which opens it read-only without mounting it.
+
+What One UI does, and this repeats (docs/porting-log.md, 2026-12-05):
+
+  CAL_AMBIENT = temp_cal, CAL_R = rdc_cal, CAL_STATUS = 1,
+  CAL_CHECKSUM = CAL_R + 1, VIMON_CAL_STATE = 2, VSC = vsc_cal, ISC = isc_cal
+
+The firmware reads the resistance calibration only when it initialises, so
+it is written while the DSP is stopped (cs_dsp caches the write and syncs it
+before starting the core); the VIMON controls only take writes while it
+runs.  The firmware reports CAL_SET_STATUS 2 once it uses the calibration;
+it only does so after audio has played, so this cannot confirm it at boot
+(Galaxy Companion shows it live).
+
+Nothing is loaded unless the values are plausible.  Then the speakers stay as
+they were: the UCM profile routes them through the DSP only while
+/run/gts9p-speaker-protection/active exists, which is created last, once all
+four amplifiers are set up, and never after a failure.  The result goes to /run/gts9p-speaker-protection/
+status.json, which Galaxy Companion's Developer page shows:
+
+  {"state": "active" | "not-found" | "implausible" | "firmware-missing" |
+            "error", "detail": "...", "amps": {...}}
+
+    gts9p-speaker-protection apply     at boot (gts9p-speaker-protection.service)
+    gts9p-speaker-protection resume    after system sleep: VIMON back if lost
+    gts9p-speaker-protection status    print the status and the live values
+"""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+SEC_EFS = Path('/dev/disk/by-partlabel/sec_efs')
+FIRMWARE = Path('/usr/lib/firmware/cs35l45-dsp1-spk-prot.wmfw')
+STATUS = Path('/run/gts9p-speaker-protection/status.json')
+# The UCM profile routes the speakers through their DSP only while this
+# exists (GTS9P/HiFi.conf): created last, after all four are set up.
+ACTIVE = Path('/run/gts9p-speaker-protection/active')
+CARD = '0'
+
+# The amplifiers (sound-name-prefix in the DT), the suffix of their files in
+# sec_efs:/cirrus (cirrus,mfd-suffix in Samsung's DT) and the ASP slot that
+# carries their channel (the UCM profile: left ASP_RX1, right ASP_RX2).
+AMPS = (
+    ('Rear Left', '', 'ASP_RX1'),
+    ('Front Left', '_b', 'ASP_RX1'),
+    ('Rear Right', '_r', 'ASP_RX2'),
+    ('Front Right', '_br', 'ASP_RX2'),
+)
+
+# Samsung's routing of the DSP inputs (mixer_paths.xml); the first two carry
+# the amplifier's own channel.
+DSP_INPUTS = (('DSP_RX5 Source', 'VDD_BATTMON'), ('DSP_RX6 Source', 'VDD_BSTMON'),
+              ('DSP_RX7 Source', 'CLASSH_TGT'), ('DSP_RX8 Source', 'VDD_BATTMON'))
+
+# Plausibility.  The four ReDC codes of one unit were within 2 % of each other
+# (8640-8816) and the firmware's own default is 7370; a speaker that is open
+# or shorted, or a file that is not a calibration, falls far outside this.
+RDC_RANGE = (5000, 12000)
+RDC_SPREAD = 0.10          # every speaker within 10 % of the median
+TEMP_RANGE = (5, 45)       # calibration temperature, degrees C
+SENSE_LIMIT = 0x8000       # |VSC|, |ISC| as signed 24-bit offsets
+
+
+class Failure(Exception):
+    def __init__(self, state, detail):
+        super().__init__(detail)
+        self.state = state
+        self.detail = detail
+
+
+def log(message):
+    print(f'gts9p-speaker-protection: {message}', flush=True)
+
+
+# --- sec_efs, read-only --------------------------------------------------------
+
+def efs_read(name):
+    """One file from sec_efs:/cirrus, or None.  debugfs opens read-only."""
+    result = subprocess.run(['debugfs', '-R', f'cat /cirrus/{name}', str(SEC_EFS)],
+                            capture_output=True)
+    text = result.stdout.split(b'\0', 1)[0].decode('ascii', 'replace').strip()
+    if result.returncode or not re.fullmatch(r'-?[0-9]+', text):
+        return None
+    return int(text)
+
+
+def signed24(value):
+    value &= 0xFFFFFF
+    return value - 0x1000000 if value & 0x800000 else value
+
+
+def read_calibration():
+    if not SEC_EFS.is_block_device():
+        raise Failure('not-found', 'no sec_efs partition')
+    temp = efs_read('temp_cal')
+    cal = {}
+    for amp, suffix, _slot in AMPS:
+        values = {key: efs_read(f'{key}_cal{suffix}') for key in ('rdc', 'vsc', 'isc')}
+        if None in values.values() or temp is None:
+            raise Failure('not-found', f'no complete calibration in sec_efs:/cirrus ({amp})')
+        cal[amp] = dict(values, temp=temp)
+    return cal
+
+
+def check_calibration(cal):
+    rdcs = sorted(entry['rdc'] for entry in cal.values())
+    median = (rdcs[1] + rdcs[2]) / 2
+    for amp, entry in cal.items():
+        if not RDC_RANGE[0] <= entry['rdc'] <= RDC_RANGE[1]:
+            raise Failure('implausible', f'{amp}: resistance code {entry["rdc"]} outside '
+                          f'{RDC_RANGE[0]}-{RDC_RANGE[1]}')
+        if abs(entry['rdc'] - median) > RDC_SPREAD * median:
+            raise Failure('implausible', f'{amp}: resistance code {entry["rdc"]} more than '
+                          f'{RDC_SPREAD:.0%} from the others ({median:.0f})')
+        if not TEMP_RANGE[0] <= entry['temp'] <= TEMP_RANGE[1]:
+            raise Failure('implausible', f'calibration temperature {entry["temp"]} C outside '
+                          f'{TEMP_RANGE[0]}-{TEMP_RANGE[1]} C')
+        for key in ('vsc', 'isc'):
+            if abs(signed24(entry[key])) > SENSE_LIMIT:
+                raise Failure('implausible', f'{amp}: {key} offset {signed24(entry[key])} '
+                              f'outside +-{SENSE_LIMIT}')
+
+
+# --- ALSA controls ---------------------------------------------------------------
+
+def amixer(*args):
+    return subprocess.run(['amixer', '-c', CARD, *args], capture_output=True, text=True)
+
+
+def control_names():
+    return re.findall(r"name='([^']*)'", amixer('controls').stdout)
+
+
+def resolve(names, amp, alg, full):
+    """ALSA cuts control names to 44 characters, a different number of
+    letters for each amplifier: take the one whose tail matches."""
+    prefix = f'{amp} DSP1 Protection {alg} '
+    best = None
+    for name in names:
+        if name.startswith(prefix):
+            tail = name[len(prefix):]
+            if full.endswith(tail) and (best is None or len(tail) > len(best[len(prefix):])):
+                best = name
+    return best
+
+
+def word(value):
+    value &= 0xFFFFFFFF
+    return ','.join(f'0x{(value >> shift) & 0xFF:02x}' for shift in (24, 16, 8, 0))
+
+
+def set_ctl(name, value):
+    result = amixer('cset', f'name={name}', value)
+    if result.returncode:
+        raise Failure('error', f'cannot set {name}: {result.stderr.strip()}')
+
+
+def get_word(name):
+    result = amixer('cget', f'name={name}')
+    match = re.search(r': values=([0-9a-fx,]+)', result.stdout)
+    if not match:
+        return None
+    return int(''.join(part[2:] for part in match.group(1).split(',')), 16)
+
+
+def preload(amp, on):
+    set_ctl(f'{amp} DSP1 Preload Switch', 'on' if on else 'off')
+
+
+def wait_for(predicate, seconds):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        value = predicate()
+        if value:
+            return value
+        time.sleep(0.2)
+    return None
+
+
+def protection_ctl(amp, alg, full, names=None):
+    names = names if names is not None else control_names()
+    name = resolve(names, amp, alg, full)
+    if name is None:
+        raise Failure('error', f'{amp}: the firmware has no {full} control')
+    return name
+
+
+def write_vimon(amp, entry, names):
+    for full, value in (('VSC', entry['vsc']), ('ISC', entry['isc']), ('VIMON_CAL_STATE', 2)):
+        set_ctl(protection_ctl(amp, 'f204', full, names), word(value))
+
+
+def bypass(amp, slot):
+    """Today's routing: the amplifier plays its slot directly, no DSP."""
+    set_ctl(f'{amp} DACPCM Source', slot)
+    set_ctl(f'{amp} DSP1 Preload Switch', 'off')
+
+
+def apply_amp(amp, slot, entry):
+    # The protection controls exist once the firmware has been loaded.
+    preload(amp, True)
+    names = wait_for(lambda: (lambda n: n if resolve(n, amp, 'cd', 'CAL_R') else None)(
+        control_names()), 10)
+    if not names:
+        raise Failure('error', f'{amp}: the protection firmware did not load')
+    # Stopped, the writes are cached and reach the firmware before it starts.
+    preload(amp, False)
+    time.sleep(0.5)
+    for full, value in (('CAL_AMBIENT', entry['temp']), ('CAL_R', entry['rdc']),
+                        ('CAL_STATUS', 1), ('CAL_CHECKSUM', entry['rdc'] + 1)):
+        set_ctl(protection_ctl(amp, 'cd', full, names), word(value))
+    preload(amp, True)
+    if not wait_for(lambda: get_word(protection_ctl(amp, 'cd', 'CAL_R', names)) == entry['rdc'], 10):
+        raise Failure('error', f'{amp}: the calibration did not reach the firmware')
+    write_vimon(amp, entry, names)
+    if get_word(protection_ctl(amp, 'f204', 'VIMON_CAL_STATE', names)) != 2:
+        raise Failure('error', f'{amp}: the VIMON calibration did not hold')
+    for control, value in (('DSP_RX1 Source', slot), ('DSP_RX2 Source', slot)) + DSP_INPUTS:
+        set_ctl(f'{amp} {control}', value)
+
+
+def write_status(state, detail, cal=None):
+    STATUS.parent.mkdir(parents=True, exist_ok=True)
+    amps = {}
+    for amp, suffix, _slot in AMPS:
+        amps[amp] = {'suffix': suffix}
+        if cal:
+            amps[amp].update(rdc=cal[amp]['rdc'], temp=cal[amp]['temp'])
+    tmp = STATUS.with_suffix('.new')
+    tmp.write_text(json.dumps({'state': state, 'detail': detail, 'time': int(time.time()),
+                               'amps': amps}, indent=1) + '\n')
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, STATUS)
+
+
+def apply():
+    cal = None
+    ACTIVE.unlink(missing_ok=True)
+    try:
+        if not FIRMWARE.is_file():
+            raise Failure('firmware-missing', f'{FIRMWARE} is missing')
+        cal = read_calibration()
+        check_calibration(cal)
+        for amp, _suffix, slot in AMPS:
+            apply_amp(amp, slot, cal[amp])
+    except Failure as failure:
+        log(f'{failure.state}: {failure.detail}; the speakers stay unprotected and capped')
+        for amp, _suffix, slot in AMPS:
+            try:
+                bypass(amp, slot)
+            except Failure:
+                pass
+        write_status(failure.state, failure.detail, cal)
+        return 0
+    write_status('active', 'calibration applied to all four amplifiers', cal)
+    ACTIVE.touch()
+    log('calibration applied to all four amplifiers')
+    return 0
+
+
+def resume():
+    """The DSPs hibernate with their memory kept; if VIMON was lost anyway,
+    write it again (the resistance calibration is cached by the kernel)."""
+    try:
+        state = json.loads(STATUS.read_text()).get('state')
+    except (OSError, ValueError):
+        return 0
+    if state != 'active':
+        return 0
+    try:
+        cal = read_calibration()
+        names = control_names()
+        for amp, _suffix, _slot in AMPS:
+            if get_word(protection_ctl(amp, 'f204', 'VIMON_CAL_STATE', names)) != 2:
+                write_vimon(amp, cal[amp], names)
+                log(f'{amp}: VIMON calibration restored after sleep')
+    except Failure as failure:
+        log(f'after sleep: {failure.detail}')
+    return 0
+
+
+def status():
+    try:
+        print(STATUS.read_text().strip())
+    except OSError:
+        print('{"state": "unknown", "detail": "the service has not run"}')
+    names = control_names()
+    for amp, _suffix, _slot in AMPS:
+        values = {}
+        for alg, full in (('cd', 'CAL_SET_STATUS'), ('cd', 'CAL_R_SELECTED'),
+                          ('f204', 'VIMON_CAL_STATE'), ('cd', 'CSPL_TEMPERATURE')):
+            name = resolve(names, amp, alg, full)
+            values[full] = get_word(name) if name else None
+        print(f'{amp}: {values}')
+    return 0
+
+
+def main():
+    action = sys.argv[1] if len(sys.argv) > 1 else ''
+    if action == 'apply':
+        return apply()
+    if action == 'resume':
+        return resume()
+    if action == 'status':
+        return status()
+    print(__doc__.split('\n\n')[-1], file=sys.stderr)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())

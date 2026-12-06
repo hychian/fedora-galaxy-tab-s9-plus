@@ -1,0 +1,5 @@
+#!/bin/sh
+# After system sleep, put the amplifiers' VIMON calibration back if their DSPs
+# lost it (gts9p-speaker-protection resume; a no-op when not active).
+[ "$1" = post ] || exit 0
+exec /usr/libexec/gts9p-speaker-protection resume
