@@ -144,6 +144,16 @@ so the USB side is not the missing ~80 mA. What is left (l1b and l16b, which
 the device tree keeps always on with no consumer, and l13b, the panel VCI and
 Wacom supply) needs a kernel change to test.
 
+**Rails in sleep (kernel 794, `qcom_rpmh_regulator.sleep_off`).** The kernel
+can now vote chosen rails off in the RPMh sleep set only (opt-in, empty by
+default). Short sleeps on 2026-12-07: **l1b must stay on**: with it off the
+LPASS PRM times out on resume and `va_macro` fails to resume until a reboot.
+l16b and l13b, alone and together, resume cleanly (l13b off means the S Pen
+cannot wake the tablet). A daytime A/B of four 90-minute sleeps (A B B A,
+`rail-ab-series.sh`) gave nothing usable: the gauge's raw SOC stood still
+through two whole sleeps (−0) and caught up afterwards (−1200 in the next 32
+minutes awake). Only whole nights measure the drain.
+
 **Ruled out: Wi-Fi and Bluetooth.** Overnight 2026-11-29/30, three pairs of
 75-minute sleeps, as shipped against both radios soft-blocked: 168/133,
 122/122 and 129/149 mA. No difference.
