@@ -1,5 +1,6 @@
 # Fedora for the Samsung Galaxy Tab S9+ Wi-Fi
-> Image pending
+
+![A galaxy tab s9+ running fedora](docs/tablet.jpg)
 
 Fedora 45 arm64 for the Samsung Galaxy Tab S9+ Wi-Fi (`SM-X810`,
 `gts9pwifi`), with GNOME 51 on Wayland and a mainline Linux 7.2.9 kernel.
@@ -54,7 +55,8 @@ The full picture, with evidence and limits for every component:
 [hardware-status.md](docs/hardware-status.md).
 
 ## Galaxy Companion
-> Image pending
+
+![The home page of galaxy companion](docs/companion.png)
 
 [Galaxy Companion](https://github.com/kat1ewolf/galaxy-companion) is the
 tablet's settings app:
