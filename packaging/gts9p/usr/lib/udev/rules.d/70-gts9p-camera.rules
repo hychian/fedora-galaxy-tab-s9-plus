@@ -1,0 +1,6 @@
+# Stable aliases for the SM-X810's processed cameras (the v4l2loopback relays
+# labelled in zz-gts9p-cameras.conf), as 70-gts9u-camera.rules does for the
+# X910's labels.  Never the internal Qualcomm ISP endpoints.
+SUBSYSTEM=="video4linux", ATTR{name}=="GTS9P-Front-Main", SYMLINK+="gts9p-camera/front-main v4l/by-id/platform-gts9p-front-main-video-index0"
+SUBSYSTEM=="video4linux", ATTR{name}=="GTS9P-Rear-Main", SYMLINK+="gts9p-camera/rear-main v4l/by-id/platform-gts9p-rear-main-video-index0"
+SUBSYSTEM=="video4linux", ATTR{name}=="GTS9P-Rear-Ultra-Wide", SYMLINK+="gts9p-camera/rear-ultrawide v4l/by-id/platform-gts9p-rear-ultrawide-video-index0"
