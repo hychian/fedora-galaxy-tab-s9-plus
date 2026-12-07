@@ -1,0 +1,15 @@
+# The port's own packages: kernel, device files, Galaxy Companion and its
+# builds of libcamera, fprintd and the rest.  Published with
+# scripts/publish-packages.py; browse them at the baseurl's site.
+[gts9p]
+name=Galaxy Tab S9+ (SM-X810) port - Fedora $releasever
+baseurl=https://kat1ewolf.github.io/gts9p-fedora-packages/fedora/$releasever/$basearch/
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=file:///usr/share/gts9p/RPM-GPG-KEY-gts9p
+metadata_expire=6h
+# The port's builds of packages Fedora also ships must win over Fedora's.
+priority=10
+# Offline, or before the first publish: Fedora's repositories still work.
+skip_if_unavailable=True
