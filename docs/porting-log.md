@@ -3268,3 +3268,40 @@ captured frames with an offline model of the shader, then checked live.
 Left: noise (no denoise in the soft ISP), lens distortion, and warm light
 may stay slightly warm because of the red gain floor. The focus change
 needs the owner to confirm the breathing and clicking are gone.
+
+## 2026-12-06: cameras good enough (libcamera gts9p4 to gts9p6, GTS9P names)
+
+The owner listed what was left after gts9p3: grain in dim light, curved
+lines at the edges (front and ultra-wide), a green tint around bright lights
+in a dark room, slow adjustment between dark and bright rooms, stuck
+coloured pixels and slow or failed focus on the rear main camera, and the
+"GTS9U" names.  All are fixed or good enough by the owner's checks.
+
+- **Lens distortion (0011).**  Checkerboard photos from GNOME Camera: OpenCV
+  found the inner corners, a fitted radial model grew the grid to the
+  edges, and a plumb-line fit made every row and column straight.  Front
+  k1 -0.254 k2 0.056, ultra-wide k1 0.084 k2 -0.172 (r = 1 at the half
+  diagonal; the rear main needs none).  The GPU debayer remaps each output
+  pixel and zooms just enough to fill the frame.  Every camera has one
+  sensor mode, so the model holds at every output size.  The front HI1337
+  shares the rear's sensor model, so front-facing sensors now look for
+  `<model>-front.yaml` first.
+- **Noise and stuck pixels (0014).**  Each output pixel averages the two
+  by two Bayer quads around it without each colour's highest and lowest
+  sample (`Denoise: strength` in the tuning files).
+- **Green highlights (0014).**  Where the sensor clips, green stops first;
+  those highlights now fade to white.
+- **Exposure (0013).**  The AGC solves for the exposure that centres the
+  histogram and moves 70 % of the way (in log terms) per update; it was at
+  most 15 % per frame.
+- **Focus (0012, 0015, 0016).**  The scan stops once past the peak and
+  fits a parabola to three fine positions.  Statistics run every other
+  frame instead of every fourth, focus waits for a steady exposure, and the
+  focus metric keeps fractional precision: in a dark room (gain 16) the
+  8-bit rounding had hidden the contrast between lens positions, and scans
+  failed two times in three.  After: focused 4 of 4, in about 32 frames.
+- **Names.**  PipeWire nodes, v4l2loopback labels and the udev aliases are
+  GTS9P (`/dev/gts9p-camera/*`).  The sensor driver stays `hi1337-gts9u`.
+- **Freeze.**  The owner traced the frozen frames to GNOME Camera itself.
+- **Login screen.**  While nobody is logged in, GDM's own WirePlumber holds
+  the cameras; they are free once the owner logs in.
