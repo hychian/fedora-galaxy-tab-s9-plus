@@ -30,7 +30,7 @@ cxsd() { awk '/Accumulated/{print $3}' /sys/kernel/debug/qcom_stats/cxsd; }
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
 [ -w "$PARAM" ] || { echo "no $PARAM: kernel without sleep_off" >&2; exit 1; }
 [ -d /sys/module/gts9p_fgsleep ] || insmod /var/tmp/gts9p_fgsleep.ko || exit 1
-trap 'printf "" > "$PARAM"' EXIT INT TERM
+trap 'echo > "$PARAM"' EXIT INT TERM
 
 measure() {
 	arm=$1
