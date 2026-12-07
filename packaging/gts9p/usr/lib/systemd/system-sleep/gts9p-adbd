@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+# USB debugging after sleep.  Suspend disables adbd's USB function
+# (FUNCTIONFS_DISABLE); on resume the controller reports "configured" again
+# but never sends FUNCTIONFS_ENABLE, so adbd stays running with no USB
+# connection and the computer no longer lists the tablet.  Restarting the
+# daemon sets the gadget up again (bind, enable, the saved keys authorise the
+# computer).  Only a running instance is restarted: debugging that is off
+# stays off.
+case "$1" in
+	post)
+		systemctl try-restart --no-block 'gts9u-adbd@*.service' 2>/dev/null || true
+		;;
+esac
