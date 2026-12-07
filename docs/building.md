@@ -1,7 +1,7 @@
 # Building the Fedora image from scratch
 
 This guide builds the same installation ZIP that the
-[releases](https://github.com/kat1ewolf/ubuntu-galaxy-tab-s9-plus/releases)
+[releases](https://github.com/kat1ewolf/fedora-galaxy-tab-s9-plus/releases)
 publish: Fedora 45 Workstation for the Galaxy Tab S9+ Wi-Fi (`SM-X810`),
 flashed from TWRP. If you only want to install Fedora, use a release instead
 ([README](../README.md#installation)).
@@ -48,7 +48,7 @@ reads (`PORT_DIR`, the repository's parent by default):
 
 ```sh
 mkdir -p ~/s9p && cd ~/s9p
-git clone --recurse-submodules https://github.com/kat1ewolf/ubuntu-galaxy-tab-s9-plus.git ubuntu-galaxy-tab-s9-ultra
+git clone --recurse-submodules https://github.com/kat1ewolf/fedora-galaxy-tab-s9-plus.git ubuntu-galaxy-tab-s9-ultra
 cd ubuntu-galaxy-tab-s9-ultra
 git checkout s9p-only
 git submodule update --init
@@ -201,11 +201,37 @@ Install it as the [README](../README.md#installation) describes for a
 release ZIP. The first boot relabels the files for SELinux, reboots once
 and then switches SELinux to enforcing.
 
+## A public release
+
+A release image must not carry your tablet's sensor calibration (the
+registry from `persist`): every tablet that installs it reads its own at
+first boot (`gts9p-sensor-registry-provision.service`). The rest of the
+firmware is the same on every SM-X810 and may ship
+([public-build-notes.md](public-build-notes.md)). The packages are the
+signed ones in the dnf repository, so publish them first
+([publishing.md](publishing.md)).
+
+```sh
+python3 scripts/gts9p/make-firmware-tree.py --public \
+	../device-info/info/firmware ../work/ultra-release/rootfs.img \
+	../work/build/fedora/firmware-tree-public
+scripts/publish-packages.py --tablet <your tablet> --push
+PUBLIC=1 RELEASE_VERSION=1.0.0 bash scripts/build-fedora.sh
+scripts/make-release.sh 1.0.0      # -> work/release/v1.0.0/
+```
+
+`build-fedora.sh` refuses a firmware tree or an image that holds a sensor
+registry, and any package without the repository's signature.
+`make-release.sh` gathers the installation ZIP, the vbmeta tar, the split
+ZIP, the Magisk module, their checksums and draft release notes into one
+folder; it uploads nothing.
+
 ## Updating an installed tablet
 
 You don't need to rebuild the image for changes: build the changed
 packages (step 8), copy the RPMs to the tablet and install them with
-`sudo dnf install ./<package>.rpm`. Only a new partition layout or a new
+`sudo dnf install ./<package>.rpm`, then publish them so every tablet gets
+them with `dnf upgrade`. Only a new partition layout or a new
 base needs the ZIP again, and flashing it erases Fedora.
 
 ## When something fails

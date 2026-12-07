@@ -1,8 +1,16 @@
 # Notes for the first public build
 
 What was found on 2026-12-04 while taking the Ubuntu build out of the
-firmware step. Nothing here is in use yet; come back to it when a public
-image is being prepared.
+firmware step, and what the 1.0.0 public image (2026-12-07) does with it:
+
+- The image ships the model firmware and leaves out the one per-unit part,
+  the sensor registry (`make-firmware-tree.py --public`).
+- `gts9p-device` ships `gts9p-firmware-provision`; at first boot
+  `gts9p-sensor-registry-provision.service` runs it with
+  `--sensor-registry`, which reads the tablet's own registry from `persist`
+  (read-only) into the sensor tree, then never runs again.
+- The packages are the signed ones of the dnf repository, and the image
+  imports the repository key ([building.md](building.md#a-public-release)).
 
 ## Decision so far
 
@@ -49,7 +57,7 @@ port) and the five `socinfo` values.
 
 ## A provisioner for the per-unit part
 
-`scripts/gts9p/gts9p-firmware-provision` (draft, not packaged) reads all of
+`gts9p-firmware-provision` (in gts9p-device; the full mode is still a draft) reads all of
 the table above on the tablet and installs it. Read-only throughout: vfat
 `ro`, ext4 `ro,noload`, `vendor` through a read-only loop device over its
 extent of `super` (the LP-metadata parser and mounts come from
