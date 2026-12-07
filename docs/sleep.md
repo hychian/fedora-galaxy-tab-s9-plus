@@ -76,6 +76,7 @@ To disable every fix at once:
 | Night of 2026-11-29 | ~1.4 %/h (~135 mA) | Same settings; fresh boot, 40 % → 29 % |
 | 2026-11-30, 9 h over two boots | ~0.6 %/h (~60 mA) | Same settings; 53 % → 47 % |
 | **Fedora**, 2026-12-04/05, 18 h 39 min | **0.92 %/h (~90 mA)** | Kernel 37, one uninterrupted sleep: raw SOC 18738 → 14325 (73 % → 56 %). CXSD, AOSD and DDR self-refresh 67 153 s of 67 156 s; ADSP asleep throughout (mostly island); no wakeup until the power button |
+| **Fedora**, 2026-12-06/07, 10 h 31 min | 1.06 %/h (~107 mA) | USB controller detached for the sleep (dwc3-qcom unbound, its PHYs' l1e/l3e votes gone): raw SOC 10075 → 7213 (39 % → 28 %). CX collapse the whole sleep, no wakeup until the power button. No better than the baseline: the USB side is ruled out |
 | **Android (One UI)**, night of 2026-12-05/06, 11 h 55 min | **under 0.09 %/h (under ~9 mA)** | Stock firmware, Wi-Fi and Bluetooth as normally used, screen off: 79 % at 22:46 and at 10:41, 78 % moments after waking. The Android charge counter is only the percentage times ~10 103 mAh (7 981 190 µAh = 79 %), so it gives no finer reading |
 
 CX collapse did not improve the overnight figure, so the remaining drain is
@@ -135,6 +136,13 @@ None of these can be measured awake, so each needs a long A/B.
 
 **Ruled out: the speaker amps.** Unbinding all four (which holds them in
 reset) changed the awake current by +16, −1 and −2 mA in three rounds: noise.
+
+**Ruled out: the USB controller and its PHYs.** Overnight 2026-12-06/07 a
+temporary hook unbound `dwc3-qcom` (a600000.usb) before each sleep without a
+cable and bound it again on resume: 1.06 %/h against the 0.92 %/h baseline,
+so the USB side is not the missing ~80 mA. What is left (l1b and l16b, which
+the device tree keeps always on with no consumer, and l13b, the panel VCI and
+Wacom supply) needs a kernel change to test.
 
 **Ruled out: Wi-Fi and Bluetooth.** Overnight 2026-11-29/30, three pairs of
 75-minute sleeps, as shipped against both radios soft-blocked: 168/133,
@@ -255,8 +263,9 @@ and the question is put off until more sleeps have been logged.
 - [x] Speaker amps: ruled out (at most a few mA)
 - [x] Wi-Fi and Bluetooth in sleep: ruled out
 - [ ] A reliable drain measurement (the gauge freezes and catches up)
-- [ ] Find the rest of the drain: panel and S Pen supply (l13b), USB rails,
-      always-on LDOs (l1b, l16b)
+- [x] USB controller and PHYs in sleep: ruled out (2026-12-06/07)
+- [ ] Find the rest of the drain: panel and S Pen supply (l13b), always-on
+      LDOs (l1b, l16b); each needs a kernel change
 - [ ] The occasional CXSD shortfall (~6 % of a 3 h sleep on 2026-11-30)
 - [ ] Wacom survey mode (`0x3b`): no measurable saving awake; untested in sleep
 - [x] Light sleep only; deep sleep behind a Developer setting
