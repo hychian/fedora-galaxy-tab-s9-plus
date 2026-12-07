@@ -63,7 +63,6 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | Adreno 740 GPU, hardware rendering | ✅ | ✅ | GNOME About shows the Adreno GPU (freedreno), and the tablet's own zap shader loads<br>**Fedora:** GNOME Shell renders through Mesa 26.2 (libgallium, `/dev/dri/renderD128`; msm 1.13.0); Vulkan via Turnip with `TU_DEBUG=flushall` |
 | GTK 4 / libadwaita rendering | ✅ | ✅ | Confirmed by the owner on update `798afba`: no glitches. Two Turnip corruptions of GTK's partial redraws (dashed separators; switch tracks broken into 16×16 blocks) fixed by `TU_DEBUG=flushall` for the S9+ session (`60-gts9p-turnip-flushall`); `sysmem` alone fixed only the first. See the porting log<br>**Fedora:** The squares came back (owner, 2026-12-02): the generator was installed without its execute bit. Fixed in gts9p-device 706 (`TU_DEBUG=flushall` now in the session); confirmed by the owner |
 | USB-C DisplayPort out | ✅ | ✅ | Confirmed by the owner on update `5014220` with a USB-C to HDMI adapter and a USB-C monitor. Before it, every AUX read timed out: the first DP detect at ~4 s fails `phy_init` (`gcc_usb3_prim_phy_aux_clk` stuck off before USB is up), msm_dp marked the PHY initialised anyway and the next `phy_exit` underflowed its init count, so the AUX init never ran again that boot. Fixed by `kernel/patches/msm-dp-check-phy-init.patch`<br>**Fedora:** An external display works; its audio not tested (owner, 2026-12-03) |
-| Keyboard and trackpad mode for the tablet when connected | ❌ | ❌ |  |
 
 ## Input
 
@@ -125,7 +124,6 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | Charging screen when switched on by the charger | ❌ | 🟡 | **Fedora:** `gts9p-charger` (porting log 2026-12-04): battery bar and percentage, screen off after 2 min, power button on/off, hold to start the system. Works in test boots; a real charger boot (`lpcharge=1`) is not yet tested |
 | Charge voltage safety | ✅ | ❔ | 4400 mV (the S9+'s own), never the X910's 4440 |
 | Power modes (power-profiles-daemon) | 🟡 | 🟡 | Balanced and Power Saver (placeholder driver; Power Saver turns CPU boost off). No Performance mode: power-profiles-daemon offers it only with a kernel platform profile, which this board does not have<br>**Fedora:** `tuned-ppd`: Balanced, Power Saver and Performance (owner). The CPU boost helper only acts on the X910 (`gts9uwifi`), and the S9+ kernel has no boost frequencies, so Power Saver never changed boost on the S9+, on Ubuntu either |
-| Showing battery when shutdown | ❌ | ❌ | When its plugged in and shut down, it boots up instead of showing battery information |
 
 ## Sensors and other hardware
 
@@ -143,21 +141,3 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | Flashlight | ✅ | ✅ | Confirmed by the owner ("works perfectly")<br>**Fedora:** The Quick Settings tile works (owner, 2026-12-03) |
 | NPU, Gunyah VMs | ❔ | ❔ |  |
 | Hardware safety (thermal throttling, water in port detection) | ❔ | ❔ |  |
-
-## Procrastination list
-
-- Cameras **B, autofocus**: stop the continuous AF's periodic probes once
-  it has locked, and refocus only on scene changes. Needs a rebuild of the
-  patched libcamera soft IPA.
-- Cameras **C, image tuning**: S9+ colour tuning (blue cast, faded colour)
-  in the soft-ISP tuning files, adjusted over a few rounds of the owner's
-  photos. Noise and lens distortion are largely beyond what the soft ISP
-  can do.
-- Wi-Fi: latency with power save on both ends (wifi.md, Open items).
-- Apple Magic Keyboard over USB.
-- USB devices reconnecting a few times on plug-in.
-- Short charging-icon blinks on the 15 W adapter.
-- `regulatory.db` (`wireless-regdb`) in the image itself. The owner
-  installed it with apt.
-- Double-tap to wake (FTS1BA90A low-power gesture mode).
-- Media playback with the screen off.
