@@ -1,0 +1,24 @@
+diff --git a/src/libcamera/software_isp/swstats_cpu.cpp b/src/libcamera/software_isp/swstats_cpu.cpp
+index 3cc5e41..8bb5a82 100644
+--- a/src/libcamera/software_isp/swstats_cpu.cpp
++++ b/src/libcamera/software_isp/swstats_cpu.cpp
+@@ -195,7 +195,9 @@ static constexpr unsigned int kBlueYMul = 29; /* 0.114 * 256 */
+ 	yVal += b * kBlueYMul;             \
+ 	yNorm = yVal / (256 * (div));      \
+ 	luminance += yNorm;                \
+-	focusBlockY += yNorm;              \
++	/* Focus keeps 8 fractional bits: in a dark scene, whole 8-bit \
++	 * values are only a few steps apart and rounding hides focus. */ \
++	focusBlockY += yVal / (div);       \
+ 	/* Average four samples before measuring curvature: sensor noise must \
+ 	 * not dominate focus in dark scenes. Colour/AE stats stay unchanged. */ \
+ 	if ((lineSamples & 3) == 3) {      \
+@@ -216,7 +218,7 @@ static constexpr unsigned int kBlueYMul = 29; /* 0.114 * 256 */
+ 	stats.sum_.r() += sumR;     \
+ 	stats.sum_.g() += sumG;     \
+ 	stats.sum_.b() += sumB;     \
+-	stats.focus += focus;       \
++	stats.focus += focus / 256; \
+ 	stats.luminance += luminance; \
+ 	stats.focusSamples += lineSamples;
+ 

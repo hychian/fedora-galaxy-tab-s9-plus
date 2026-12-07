@@ -1,6 +1,6 @@
 # libcamera for the SM-X810 cameras (HI1337 front and rear, HI847 ultra-wide
 # on Qualcomm CAMSS): the commit the Ubuntu port validated (0.7.2 plus 53
-# commits: the GPU software ISP) with its fifteen patches (packaging/libcamera)
+# commits: the GPU software ISP) with its sixteen patches (packaging/libcamera)
 # and the tablet's tuning files.  Only the simple pipeline and its IPA.
 # Replaces Fedora's libcamera, libcamera-ipa and libcamera-tools; Epoch 1 so
 # Fedora's builds never replace it.
@@ -10,7 +10,7 @@
 Name:    libcamera
 Epoch:   1
 Version: 0.7.2^53.g%{shortcommit}
-Release: 1.gts9p5%{?dist}
+Release: 1.gts9p6%{?dist}
 Summary: A library to support complex camera ISPs
 License: LGPL-2.1-or-later
 URL:     http://libcamera.org/
@@ -35,6 +35,7 @@ Patch12: 0012-faster-focus-scan.patch
 Patch13: 0013-faster-exposure-control.patch
 Patch14: 0014-denoise-and-highlight-recovery.patch
 Patch15: 0015-steadier-faster-autofocus-statistics.patch
+Patch16: 0016-precise-focus-metric.patch
 
 BuildRequires: gcc-c++
 BuildRequires: meson
@@ -136,6 +137,10 @@ install -D -m 644 %{SOURCE4} %{buildroot}%{_datadir}/libcamera/ipa/simple/hi1337
 %{_bindir}/libcamera-bug-report
 
 %changelog
+* Sun Dec 06 2026 Galaxy Tab S9+ port - 1:0.7.2^53.g62d4bfc-1.gts9p6
+- The focus metric keeps fractional precision, so focus can be found in
+  dim scenes.
+
 * Sun Dec 06 2026 Galaxy Tab S9+ port - 1:0.7.2^53.g62d4bfc-1.gts9p5
 - Statistics every other frame instead of every fourth, and autofocus
   waits for the exposure to settle, so focus scans finish and pick the
