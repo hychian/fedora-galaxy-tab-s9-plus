@@ -1,0 +1,121 @@
+diff --git a/src/ipa/simple/soft_simple.cpp b/src/ipa/simple/soft_simple.cpp
+index 6a6b27a..224710b 100644
+--- a/src/ipa/simple/soft_simple.cpp
++++ b/src/ipa/simple/soft_simple.cpp
+@@ -8,6 +8,7 @@
+ #include <algorithm>
+ #include <array>
+ #include <chrono>
++#include <cmath>
+ #include <limits>
+ #include <optional>
+ #include <stdint.h>
+@@ -98,6 +99,8 @@ private:
+ 	int32_t afState_ = controls::AfStateIdle;
+ 	AfPhase afPhase_ = AfPhase::Idle;
+ 	std::array<int32_t, 7> afPositions_{};
++	std::array<uint64_t, 7> afScores_{};
++	unsigned int afBestIndex_ = 0;
+ 	unsigned int afPositionCount_ = 0;
+ 	unsigned int afPositionIndex_ = 0;
+ 	unsigned int afSettleStats_ = 0;
+@@ -429,9 +432,17 @@ void IPASoftSimple::startFocusScan(bool retry)
+ 	afDropStats_ = 0;
+ 	afBestPosition_ = 512;
+ 	afBestScore_ = 0;
++	afBestIndex_ = 0;
+ 	afMinScore_ = std::numeric_limits<uint64_t>::max();
+ }
+ 
++namespace {
++
++/* Lens steps between the fine focus positions */
++constexpr int32_t kAfFineStep = 48;
++
++} /* namespace */
++
+ std::optional<int32_t> IPASoftSimple::processFocusStats(uint64_t score)
+ {
+ 	if (afPhase_ == AfPhase::Idle)
+@@ -447,8 +458,8 @@ std::optional<int32_t> IPASoftSimple::processFocusStats(uint64_t score)
+ 		}
+ 		afLockedStats_++;
+ 		/* Contrast can rise as well as fall after a scene change.  Only
+-		 * a change of over 30 % that lasts about a third of a second
+-		 * counts, so noise and small movements don't refocus. */
++		 * a change of over 30 % that lasts a fifth of a second counts,
++		 * so noise and small movements don't refocus. */
+ 		if (afLockedScore_ &&
+ 		    (score * 10 < afLockedScore_ * 7 ||
+ 		     score * 10 > afLockedScore_ * 13))
+@@ -459,7 +470,7 @@ std::optional<int32_t> IPASoftSimple::processFocusStats(uint64_t score)
+ 		if (afState_ == controls::AfStateFailed &&
+ 		    afLockedStats_ >= 15 && afFailedScans_ < 3)
+ 			startFocusScan(true);
+-		else if (afDropStats_ >= 10)
++		else if (afDropStats_ >= 6)
+ 			startFocusScan();
+ 		else
+ 			/* Focus holds until the scene changes.  A periodic
+@@ -483,11 +494,22 @@ std::optional<int32_t> IPASoftSimple::processFocusStats(uint64_t score)
+ 	if (afPhase_ != AfPhase::Probe)
+ 		afMinScore_ = std::min(afMinScore_, score);
+ 
++	afScores_[afPositionIndex_] = score;
+ 	if (score > afBestScore_) {
+ 		afBestScore_ = score;
+ 		afBestPosition_ = afPosition_;
++		afBestIndex_ = afPositionIndex_;
+ 	}
+ 
++	/*
++	 * The coarse sweep can stop once it is clearly past a real peak: two
++	 * steps beyond the best position, with contrast down by a quarter.
++	 */
++	if (afPhase_ == AfPhase::Coarse && afPositionIndex_ >= afBestIndex_ + 2 &&
++	    score * 4 < afBestScore_ * 3 &&
++	    afBestScore_ > afMinScore_ + afMinScore_ / 12)
++		afPositionIndex_ = afPositionCount_ - 1;
++
+ 	afPositionIndex_++;
+ 	if (afPositionIndex_ < afPositionCount_) {
+ 		afSettleStats_ = 1;
+@@ -507,11 +529,11 @@ std::optional<int32_t> IPASoftSimple::processFocusStats(uint64_t score)
+ 
+ 	if (afPhase_ == AfPhase::Coarse) {
+ 		afPhase_ = AfPhase::Fine;
+-		afPositionCount_ = 5;
++		afPositionCount_ = 3;
+ 		afPositionIndex_ = 0;
+ 		afBestScore_ = 0;
+ 		for (unsigned int i = 0; i < afPositionCount_; ++i) {
+-			int32_t offset = (static_cast<int32_t>(i) - 2) * 48;
++			int32_t offset = (static_cast<int32_t>(i) - 1) * kAfFineStep;
+ 			afPositions_[i] = std::clamp(afBestPosition_ + offset, 0, 1023);
+ 		}
+ 		afSettleStats_ = 1;
+@@ -528,6 +550,24 @@ std::optional<int32_t> IPASoftSimple::processFocusStats(uint64_t score)
+ 		: afBestScore_ > afMinScore_ + afMinScore_ / 12;
+ 	if (afPhase_ != AfPhase::Probe && !focused)
+ 		afFailedScans_++;
++
++	/*
++	 * Three fine positions around the coarse peak: when the middle one is
++	 * best, put the lens at the top of the parabola through all three.
++	 */
++	if (afPhase_ == AfPhase::Fine && afBestIndex_ == 1 &&
++	    afPositions_[1] - afPositions_[0] == kAfFineStep &&
++	    afPositions_[2] - afPositions_[1] == kAfFineStep) {
++		double s0 = afScores_[0], s1 = afScores_[1], s2 = afScores_[2];
++		double curve = s0 - 2.0 * s1 + s2;
++		if (curve < 0.0) {
++			double offset = 0.5 * (s0 - s2) / curve * kAfFineStep;
++			offset = std::clamp(offset, -0.5 * kAfFineStep, 0.5 * kAfFineStep);
++			afBestPosition_ = std::clamp(afPositions_[1] +
++						     static_cast<int32_t>(std::lround(offset)),
++						     0, 1023);
++		}
++	}
+ 	afPhase_ = AfPhase::Locked;
+ 	afState_ = focused ? controls::AfStateFocused : controls::AfStateFailed;
+ 	afLockedScore_ = afBestScore_;

@@ -1,0 +1,234 @@
+diff --git a/include/libcamera/internal/software_isp/debayer_params.h b/include/libcamera/internal/software_isp/debayer_params.h
+index e6ecd3a..8539db0 100644
+--- a/include/libcamera/internal/software_isp/debayer_params.h
++++ b/include/libcamera/internal/software_isp/debayer_params.h
+@@ -38,6 +38,11 @@ struct DebayerParams {
+ 	 */
+ 	float distK1 = 0.0f;
+ 	float distK2 = 0.0f;
++	/*
++	 * Noise reduction: 0 keeps the plain demosaic, 1 uses the binned and
++	 * outlier-rejecting average only.
++	 */
++	float denoise = 0.0f;
+ };
+ 
+ } /* namespace libcamera */
+diff --git a/src/ipa/simple/algorithms/denoise.cpp b/src/ipa/simple/algorithms/denoise.cpp
+new file mode 100644
+index 0000000..7bb14a9
+--- /dev/null
++++ b/src/ipa/simple/algorithms/denoise.cpp
+@@ -0,0 +1,51 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/*
++ * Noise reduction for the GPU software ISP
++ *
++ * The GPU debayer can build each output pixel from the two by two Bayer
++ * quads around it, averaging each colour without its highest and lowest
++ * sample. That lowers the grain a lot, removes stuck and hot pixels, and
++ * costs a little sharpness, which matters little when the output is
++ * smaller than the sensor. The tuning file sets how much of it to blend in,
++ * from 0 (off) to 1:
++ *
++ *   - Denoise:
++ *       strength: 1.0
++ *
++ * Only the GPU debayer applies it; the CPU debayer ignores it.
++ */
++
++#include "denoise.h"
++
++#include <algorithm>
++
++#include <libcamera/base/log.h>
++
++namespace libcamera {
++
++namespace ipa::soft::algorithms {
++
++LOG_DEFINE_CATEGORY(IPASoftDenoise)
++
++int Denoise::init([[maybe_unused]] IPAContext &context,
++		  const ValueNode &tuningData)
++{
++	strength_ = std::clamp(tuningData["strength"].get<float>(1.0f), 0.0f, 1.0f);
++
++	LOG(IPASoftDenoise, Debug) << "strength " << strength_;
++	return 0;
++}
++
++void Denoise::prepare([[maybe_unused]] IPAContext &context,
++		      [[maybe_unused]] const uint32_t frame,
++		      [[maybe_unused]] IPAFrameContext &frameContext,
++		      DebayerParams *params)
++{
++	params->denoise = strength_;
++}
++
++REGISTER_IPA_ALGORITHM(Denoise, "Denoise")
++
++} /* namespace ipa::soft::algorithms */
++
++} /* namespace libcamera */
+diff --git a/src/ipa/simple/algorithms/denoise.h b/src/ipa/simple/algorithms/denoise.h
+new file mode 100644
+index 0000000..33b4792
+--- /dev/null
++++ b/src/ipa/simple/algorithms/denoise.h
+@@ -0,0 +1,32 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/*
++ * Noise reduction for the GPU software ISP
++ */
++
++#pragma once
++
++#include "algorithm.h"
++
++namespace libcamera {
++
++namespace ipa::soft::algorithms {
++
++class Denoise : public Algorithm
++{
++public:
++	Denoise() = default;
++	~Denoise() = default;
++
++	int init(IPAContext &context, const ValueNode &tuningData) override;
++	void prepare(IPAContext &context,
++		     const uint32_t frame,
++		     IPAFrameContext &frameContext,
++		     DebayerParams *params) override;
++
++private:
++	float strength_ = 0.0f;
++};
++
++} /* namespace ipa::soft::algorithms */
++
++} /* namespace libcamera */
+diff --git a/src/ipa/simple/algorithms/meson.build b/src/ipa/simple/algorithms/meson.build
+index 07a8ad9..005a349 100644
+--- a/src/ipa/simple/algorithms/meson.build
++++ b/src/ipa/simple/algorithms/meson.build
+@@ -6,6 +6,7 @@ soft_simple_ipa_algorithms = files([
+     'agc.cpp',
+     'blc.cpp',
+     'ccm.cpp',
++    'denoise.cpp',
+     'distortion.cpp',
+     'lsc.cpp',
+ ])
+diff --git a/src/libcamera/shaders/bayer_1x_packed.frag b/src/libcamera/shaders/bayer_1x_packed.frag
+index f29698d..8c6d427 100644
+--- a/src/libcamera/shaders/bayer_1x_packed.frag
++++ b/src/libcamera/shaders/bayer_1x_packed.frag
+@@ -74,6 +74,43 @@ uniform vec3 lsc_k1;
+ uniform vec3 lsc_k2;
+ uniform vec2 lsc_size;
+ uniform vec3 dist;
++uniform float denoise;
++
++/* The 8 most significant bits of the sensor pixel at integer position p */
++float fetch_pixel(vec2 p)
++{
++	return texture2D(tex_y, vec2(floor(BPP * p.x + 0.02), p.y) * tex_step).r;
++}
++
++/*
++ * Noise reduction: average each colour over the two by two Bayer quads
++ * around p, dropping the highest and the lowest sample of each colour, so a
++ * stuck or hot pixel never reaches the picture.
++ */
++vec3 binned_rgb(vec2 p)
++{
++	vec2 q = floor((p - 1.0) * 0.5) * 2.0;
++	q = clamp(q, vec2(0.0), tex_size - vec2(4.0));
++
++	vec3 sum = vec3(0.0);
++	vec3 hi = vec3(0.0);
++	vec3 lo = vec3(1.0);
++	for (int j = 0; j < 4; j++) {
++		for (int i = 0; i < 4; i++) {
++			vec2 pp = q + vec2(float(i), float(j));
++			float v = fetch_pixel(pp);
++			vec2 alt = mod(pp + tex_bayer_first_red, 2.0);
++			vec3 sel = alt.x < 1.0
++				? (alt.y < 1.0 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0))
++				: (alt.y < 1.0 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
++			sum += sel * v;
++			hi = max(hi, sel * v);
++			lo = min(lo, sel * v + (vec3(1.0) - sel));
++		}
++	}
++	/* 4 red, 8 green and 4 blue samples */
++	return (sum - hi - lo) / vec3(2.0, 6.0, 2.0);
++}
+ 
+ float apply_contrast(float value)
+ {
+@@ -249,8 +286,18 @@ void main(void)
+ 	 * \todo: Black level normalising, AWB and digital gain could be
+ 	 * reworked into a single multiplication.
+ 	 */
++	if (denoise > 0.0)
++		rgb = mix(rgb, binned_rgb(src_pixel), denoise);
++
+ 	rgb = (rgb - blacklevel) / (1.0 - blacklevel);
+ 
++	/*
++	 * Where the sensor clips, the brightest colour (usually green) stops
++	 * while the others still rise, and white turns green or pink. Fade
++	 * those highlights to white.
++	 */
++	float highlight = smoothstep(0.80, 0.97, max(max(rgb.r, rgb.g), rgb.b));
++
+ 	/* Radial lens shading correction, r = 1 in the corners */
+ 	vec2 lsc_d = (center_pixel + 0.5) / lsc_size - 0.5;
+ 	float lsc_aspect = lsc_size.y / lsc_size.x;
+@@ -260,6 +307,7 @@ void main(void)
+ 
+ 	/* Apply AWB gains, and saturate each channel at sensor range */
+ 	rgb = clamp(rgb * awb, vec3(0.0), vec3(1.0));
++	rgb = mix(rgb, vec3(1.0), highlight);
+ 
+ 	/* Colour Correction Matrix */
+ 	rgb = ccm * rgb;
+diff --git a/src/libcamera/software_isp/debayer_egl.cpp b/src/libcamera/software_isp/debayer_egl.cpp
+index 460ecf2..7308680 100644
+--- a/src/libcamera/software_isp/debayer_egl.cpp
++++ b/src/libcamera/software_isp/debayer_egl.cpp
+@@ -113,6 +113,7 @@ int DebayerEGL::getShaderVariableLocations(void)
+ 	lscK2UniformDataIn_ = glGetUniformLocation(programId_, "lsc_k2");
+ 	lscSizeUniformDataIn_ = glGetUniformLocation(programId_, "lsc_size");
+ 	distUniformDataIn_ = glGetUniformLocation(programId_, "dist");
++	denoiseUniformDataIn_ = glGetUniformLocation(programId_, "denoise");
+ 
+ 	textureUniformStep_ = glGetUniformLocation(programId_, "tex_step");
+ 	textureUniformSize_ = glGetUniformLocation(programId_, "tex_size");
+@@ -510,6 +511,11 @@ void DebayerEGL::setShaderVariableValues(eGLImage &eglImageIn, const DebayerPara
+ 	}
+ 	glUniform3f(distUniformDataIn_, distK1_, distK2_, distZoom_);
+ 
++	/*
++	 * Noise reduction
++	 */
++	glUniform1f(denoiseUniformDataIn_, params.denoise);
++
+ 	return;
+ }
+ 
+diff --git a/src/libcamera/software_isp/debayer_egl.h b/src/libcamera/software_isp/debayer_egl.h
+index 026d3a4..17d7b4e 100644
+--- a/src/libcamera/software_isp/debayer_egl.h
++++ b/src/libcamera/software_isp/debayer_egl.h
+@@ -118,6 +118,7 @@ private:
+ 
+ 	/* Lens distortion: k1, k2 and the zoom that keeps the frame filled */
+ 	GLint distUniformDataIn_;
++	GLint denoiseUniformDataIn_;
+ 	float distK1_ = 0.0f;
+ 	float distK2_ = 0.0f;
+ 	float distZoom_ = 1.0f;

@@ -1,6 +1,6 @@
 # libcamera for the SM-X810 cameras (HI1337 front and rear, HI847 ultra-wide
 # on Qualcomm CAMSS): the commit the Ubuntu port validated (0.7.2 plus 53
-# commits: the GPU software ISP) with its ten patches (packaging/libcamera)
+# commits: the GPU software ISP) with its fifteen patches (packaging/libcamera)
 # and the tablet's tuning files.  Only the simple pipeline and its IPA.
 # Replaces Fedora's libcamera, libcamera-ipa and libcamera-tools; Epoch 1 so
 # Fedora's builds never replace it.
@@ -10,7 +10,7 @@
 Name:    libcamera
 Epoch:   1
 Version: 0.7.2^53.g%{shortcommit}
-Release: 1.gts9p3%{?dist}
+Release: 1.gts9p5%{?dist}
 Summary: A library to support complex camera ISPs
 License: LGPL-2.1-or-later
 URL:     http://libcamera.org/
@@ -19,6 +19,7 @@ Source0: https://gitlab.freedesktop.org/camera/libcamera/-/archive/%{commit}/%{n
 Source1: 70-libcamera.rules
 Source2: hi1337-gts9u.yaml
 Source3: hi847.yaml
+Source4: hi1337-gts9u-front.yaml
 Patch1:  0001-libipa-add-hynix-hi1337-hi847-gain-helpers.patch
 Patch2:  0002-simple-software-autofocus.patch
 Patch3:  0003-software-isp-preserve-full-field-of-view.patch
@@ -29,6 +30,11 @@ Patch7:  0007-reduce-noise-in-software-focus-metric.patch
 Patch8:  0008-tuned-tone-saturation-and-lens-shading.patch
 Patch9:  0009-hold-focus-until-the-scene-changes.patch
 Patch10: 0010-bound-white-balance-gains.patch
+Patch11: 0011-lens-distortion-correction.patch
+Patch12: 0012-faster-focus-scan.patch
+Patch13: 0013-faster-exposure-control.patch
+Patch14: 0014-denoise-and-highlight-recovery.patch
+Patch15: 0015-steadier-faster-autofocus-statistics.patch
 
 BuildRequires: gcc-c++
 BuildRequires: meson
@@ -105,6 +111,7 @@ export CXXFLAGS="%{optflags} -Wno-deprecated-declarations --param=max-devirt-tar
 install -D -m 644 %{SOURCE1} %{buildroot}%{_udevrulesdir}/70-libcamera.rules
 install -D -m 644 %{SOURCE2} %{buildroot}%{_datadir}/libcamera/ipa/simple/hi1337-gts9u.yaml
 install -D -m 644 %{SOURCE3} %{buildroot}%{_datadir}/libcamera/ipa/simple/hi847.yaml
+install -D -m 644 %{SOURCE4} %{buildroot}%{_datadir}/libcamera/ipa/simple/hi1337-gts9u-front.yaml
 
 %files
 %license COPYING.rst LICENSES/LGPL-2.1-or-later.txt
@@ -129,5 +136,16 @@ install -D -m 644 %{SOURCE3} %{buildroot}%{_datadir}/libcamera/ipa/simple/hi847.
 %{_bindir}/libcamera-bug-report
 
 %changelog
+* Sun Dec 06 2026 Galaxy Tab S9+ port - 1:0.7.2^53.g62d4bfc-1.gts9p5
+- Statistics every other frame instead of every fourth, and autofocus
+  waits for the exposure to settle, so focus scans finish and pick the
+  right position.
+
+* Sun Dec 06 2026 Galaxy Tab S9+ port - 1:0.7.2^53.g62d4bfc-1.gts9p4
+- Correct lens distortion on the front and ultra-wide cameras; the front
+  camera gets its own tuning file.
+- Faster focus scan, faster exposure changes, noise reduction that also
+  hides stuck pixels, and blown highlights fade to white instead of green.
+
 * Wed Dec 02 2026 Galaxy Tab S9+ port - 1:0.7.2^53.g62d4bfc-1.gts9p1
 - The Ubuntu port's libcamera build for the SM-X810, from Fedora's spec.

@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: CC0-1.0
+#
+# HI1337 front camera (libcamera picks "<model>-front.yaml" for a front-facing
+# sensor).
+#
+# Ccm: the daylight colour-correction matrix from One UI's tuning file
+# (com.samsung.tuned.hynix_hi1337_front.bin, cc13, the 5900-9500 K region), as the
+# daylight reference for the soft ISP.  The grey-world AWB here gives no
+# usable colour temperature, so a single matrix is used for all light.
+# LensShading: radial gain 1 + k1 r^2 + k2 r^4 (R, G, B; r = 1 in the
+# corners), measured from flat white paper and corrected only partly, as
+# phones do, so the corners don't get noisy.  Red falls off faster.
+# LensDistortion: the wide front lens bows straight lines; an output pixel
+# at radius r (1 at the half-diagonal) samples the sensor at
+# r (1 + k1 r^2 + k2 r^4), fitted to photos of a checkerboard.
+# Awb: grey world, with the red and blue gains held to the range these
+# sensors need indoors and out, so a scene of one colour gets no cast.
+# Denoise: each output pixel averages the Bayer quads around it without
+# the brightest and darkest sample of each colour: less grain, no stuck
+# pixels.
+# Adjust: an S-curve on the gamma-encoded picture and a little saturation.
+%YAML 1.1
+---
+version: 1
+algorithms:
+  - BlackLevel:
+  - Awb:
+      algorithm: grey
+      redGainRange: [ 1.25, 2.30 ]
+      blueGainRange: [ 1.50, 3.00 ]
+      colourGains:
+        - ct: 2500
+          gains: [ 1.0, 4.0 ]
+        - ct: 10000
+          gains: [ 1.0, 4.0 ]
+  - Ccm:
+      ccms:
+        - ct: 6500
+          ccm: [  1.586, -0.604,  0.018,
+                 -0.107,  1.223, -0.116,
+                  0.037, -0.712,  1.674 ]
+          offsets: [ 0, 0, 0 ]
+  - LensShading:
+      k1: [ 0.90, 0.75, 0.75 ]
+      k2: [ 0.80, 0.65, 0.65 ]
+  - LensDistortion:
+      k1: -0.254
+      k2: 0.056
+  - Denoise:
+      strength: 1.0
+  - Adjust:
+      contrast: 1.25
+      saturation: 1.15
+  - Agc:
+...

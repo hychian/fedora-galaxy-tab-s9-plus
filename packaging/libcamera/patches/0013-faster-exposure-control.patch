@@ -1,0 +1,214 @@
+diff --git a/src/ipa/simple/algorithms/agc.cpp b/src/ipa/simple/algorithms/agc.cpp
+index a13a755..6d828c0 100644
+--- a/src/ipa/simple/algorithms/agc.cpp
++++ b/src/ipa/simple/algorithms/agc.cpp
+@@ -40,87 +40,103 @@ static constexpr float kExposureOptimal = kExposureBinsCount / 2.0;
+ static constexpr float kExposureSatisfactory = 0.2;
+ 
+ /*
+- * Proportional gain for exposure/gain adjustment. Maps the MSV error to a
+- * multiplicative correction factor:
+- *
+- *   factor = 1.0 + kExpProportionalGain * error
+- *
+- * With kExpProportionalGain = 0.04:
+- *   - max error ~2.5 -> factor 1.10 (~10% step, same as before)
+- *   - error 1.0      -> factor 1.04 (~4% step)
+- *   - error 0.3      -> factor 1.012 (~1.2% step)
+- *
+- * This replaces the fixed 10% bang-bang step with a proportional correction
+- * that converges smoothly and avoids overshooting near the target.
++ * The fraction of the remaining (logarithmic) exposure error corrected per
++ * update, and the largest change allowed in one update. The target is set
++ * from the exposure and gain the statistics were taken with, so frames still
++ * in flight with an older setting don't add up to an overshoot.
+  */
+-static constexpr float kExpProportionalGain = 0.04;
++static constexpr double kExpDamping = 0.7;
++static constexpr double kExpMaxRatio = 4.0;
++
++Agc::Agc()
++{
++}
+ 
+ /*
+- * Maximum multiplicative step per frame, to bound the correction when the
+- * scene changes dramatically.
++ * Mean sample value of a luminance histogram (relative to the black level,
++ * size bins), as it would be if the exposure were scaled by factor. Bins
++ * scaled past the top end clip there, as the sensor would.
+  */
+-static constexpr float kExpMaxStep = 0.15;
+-
+-Agc::Agc()
++static double scaledMSV(const uint32_t *hist, unsigned int size, double factor)
+ {
++	double num = 0, denom = 0;
++
++	for (unsigned int j = 0; j < size; j++) {
++		if (!hist[j])
++			continue;
++		double v = (j + 0.5) * factor;
++		unsigned int idx = v >= size ? size - 1 : static_cast<unsigned int>(v);
++		unsigned int bin = idx * kExposureBinsCount / size;
++		num += static_cast<double>(hist[j]) * (bin + 1);
++		denom += hist[j];
++	}
++
++	return denom ? num / denom : 0.0;
+ }
+ 
+-void Agc::updateExposure(IPAContext &context, IPAFrameContext &frameContext, double exposureMSV)
++void Agc::updateExposure(IPAContext &context, IPAFrameContext &frameContext,
++			 const uint32_t *hist, unsigned int size)
+ {
+ 	int32_t &exposure = frameContext.sensor.exposure;
+ 	double &again = frameContext.sensor.gain;
++	const auto &agc = context.configuration.agc;
+ 
+-	double error = kExposureOptimal - exposureMSV;
+-
+-	if (std::abs(error) <= kExposureSatisfactory)
++	double exposureMSV = scaledMSV(hist, size, 1.0);
++	if (std::abs(kExposureOptimal - exposureMSV) <= kExposureSatisfactory)
+ 		return;
+ 
+ 	/*
+-	 * Compute a proportional correction factor. The sign of the error
+-	 * determines the direction: positive error means too dark (increase),
+-	 * negative means too bright (decrease).
++	 * Find the exposure factor that brings the mean sample value to the
++	 * optimum, by bisection in the log domain: the MSV only grows with the
++	 * exposure.
+ 	 */
+-	float step = std::clamp(static_cast<float>(error) * kExpProportionalGain,
+-				-kExpMaxStep, kExpMaxStep);
+-	float factor = 1.0f + step;
+-
+-	if (factor > 1.0f) {
+-		/* Scene too dark: increase exposure first, then gain. */
+-		if (exposure < context.configuration.agc.exposureMax) {
+-			int32_t next = static_cast<int32_t>(exposure * factor);
+-			exposure = std::max(next, exposure + 1);
+-		} else {
+-			double next = again * factor;
+-			if (next - again < context.configuration.agc.againMinStep)
+-				again += context.configuration.agc.againMinStep;
+-			else
+-				again = next;
+-		}
+-	} else {
+-		/* Scene too bright: decrease gain first, then exposure. */
+-		if (again > context.configuration.agc.again10) {
+-			double next = again * factor;
+-			if (again - next < context.configuration.agc.againMinStep)
+-				again -= context.configuration.agc.againMinStep;
++	double lo = std::log(1.0 / 16.0), hi = std::log(16.0);
++	for (unsigned int i = 0; i < 24; i++) {
++		double mid = 0.5 * (lo + hi);
++		if (scaledMSV(hist, size, std::exp(mid)) < kExposureOptimal)
++			lo = mid;
++		else
++			hi = mid;
++	}
++	double ratio = std::exp(kExpDamping * 0.5 * (lo + hi));
++	ratio = std::clamp(ratio, 1.0 / kExpMaxRatio, kExpMaxRatio);
++
++	/*
++	 * Exposure time first at unity gain, then gain; below the shortest
++	 * exposure, gain under unity if the sensor has it.
++	 */
++	double total = static_cast<double>(exposure) * again * ratio;
++	double baseGain = agc.again10;
++	double newExposure = std::clamp(total / baseGain,
++					static_cast<double>(agc.exposureMin),
++					static_cast<double>(agc.exposureMax));
++	int32_t next = std::max(static_cast<int32_t>(std::lround(newExposure)),
++				agc.exposureMin);
++	double nextGain = std::clamp(total / next, agc.againMin, agc.againMax);
++
++	/* Always make progress, however small the step. */
++	if (next == exposure && std::abs(nextGain - again) < agc.againMinStep * 0.5) {
++		if (ratio > 1.0) {
++			if (exposure < agc.exposureMax)
++				next = exposure + 1;
+ 			else
+-				again = next;
++				nextGain = std::min(again + agc.againMinStep, agc.againMax);
+ 		} else {
+-			int32_t next = static_cast<int32_t>(exposure * factor);
+-			exposure = std::min(next, exposure - 1);
++			if (again > baseGain)
++				nextGain = std::max(again - agc.againMinStep, agc.againMin);
++			else
++				next = std::max(exposure - 1, agc.exposureMin);
+ 		}
+ 	}
+ 
+-	exposure = std::clamp(exposure, context.configuration.agc.exposureMin,
+-			      context.configuration.agc.exposureMax);
+-	again = std::clamp(again, context.configuration.agc.againMin,
+-			   context.configuration.agc.againMax);
++	exposure = next;
++	again = nextGain;
+ 
+ 	context.activeState.agc.exposure = exposure;
+ 	context.activeState.agc.again = again;
+ 
+ 	LOG(IPASoftExposure, Debug)
+-		<< "exposureMSV " << exposureMSV
+-		<< " error " << error << " factor " << factor
++		<< "exposureMSV " << exposureMSV << " ratio " << ratio
+ 		<< " exp " << exposure << " again " << again;
+ }
+ 
+@@ -164,32 +180,14 @@ void Agc::process(IPAContext &context,
+ 		context.activeState.blc.level / (256 / SwIspStats::kYHistogramSize);
+ 	const unsigned int histogramSize =
+ 		SwIspStats::kYHistogramSize - blackLevelHistIdx;
+-	const unsigned int yHistValsPerBin = histogramSize / kExposureBinsCount;
+-	const unsigned int yHistValsPerBinMod =
+-		histogramSize / (histogramSize % kExposureBinsCount + 1);
+-	int exposureBins[kExposureBinsCount] = {};
+-	unsigned int denom = 0;
+-	unsigned int num = 0;
+-
+-	if (yHistValsPerBin == 0) {
++	if (histogramSize < kExposureBinsCount) {
+ 		LOG(IPASoftExposure, Debug)
+ 			<< "Not adjusting exposure due to insufficient histogram data";
+ 		return;
+ 	}
+ 
+-	for (unsigned int i = 0; i < histogramSize; i++) {
+-		unsigned int idx = (i - (i / yHistValsPerBinMod)) / yHistValsPerBin;
+-		exposureBins[idx] += histogram[blackLevelHistIdx + i];
+-	}
+-
+-	for (unsigned int i = 0; i < kExposureBinsCount; i++) {
+-		LOG(IPASoftExposure, Debug) << i << ": " << exposureBins[i];
+-		denom += exposureBins[i];
+-		num += exposureBins[i] * (i + 1);
+-	}
+-
+-	float exposureMSV = (denom == 0 ? 0 : static_cast<float>(num) / denom);
+-	updateExposure(context, frameContext, exposureMSV);
++	updateExposure(context, frameContext, &histogram[blackLevelHistIdx],
++		       histogramSize);
+ }
+ 
+ REGISTER_IPA_ALGORITHM(Agc, "Agc")
+diff --git a/src/ipa/simple/algorithms/agc.h b/src/ipa/simple/algorithms/agc.h
+index 112d9f5..8d129ea 100644
+--- a/src/ipa/simple/algorithms/agc.h
++++ b/src/ipa/simple/algorithms/agc.h
+@@ -25,7 +25,8 @@ public:
+ 		     ControlList &metadata) override;
+ 
+ private:
+-	void updateExposure(IPAContext &context, IPAFrameContext &frameContext, double exposureMSV);
++	void updateExposure(IPAContext &context, IPAFrameContext &frameContext,
++			    const uint32_t *hist, unsigned int size);
+ };
+ 
+ } /* namespace ipa::soft::algorithms */

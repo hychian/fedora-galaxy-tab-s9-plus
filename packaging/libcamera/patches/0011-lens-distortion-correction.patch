@@ -1,0 +1,310 @@
+diff --git a/include/libcamera/internal/software_isp/debayer_params.h b/include/libcamera/internal/software_isp/debayer_params.h
+index 239e4ac..e6ecd3a 100644
+--- a/include/libcamera/internal/software_isp/debayer_params.h
++++ b/include/libcamera/internal/software_isp/debayer_params.h
+@@ -31,6 +31,13 @@ struct DebayerParams {
+ 	 */
+ 	RGB<float> lscK1 = RGB<float>({ 0.0f, 0.0f, 0.0f });
+ 	RGB<float> lscK2 = RGB<float>({ 0.0f, 0.0f, 0.0f });
++	/*
++	 * Radial lens distortion: an output pixel at normalised radius r (1 at
++	 * the image half-diagonal) samples the sensor at r (1 + k1 r^2 + k2 r^4).
++	 * Both zero means no correction.
++	 */
++	float distK1 = 0.0f;
++	float distK2 = 0.0f;
+ };
+ 
+ } /* namespace libcamera */
+diff --git a/src/ipa/simple/algorithms/distortion.cpp b/src/ipa/simple/algorithms/distortion.cpp
+new file mode 100644
+index 0000000..0ff2c0a
+--- /dev/null
++++ b/src/ipa/simple/algorithms/distortion.cpp
+@@ -0,0 +1,55 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/*
++ * Radial lens distortion correction for the GPU software ISP
++ *
++ * Wide lenses bow straight lines near the frame edges. The tuning file gives
++ * a two-term radial model: an output pixel at normalised radius r (0 in the
++ * centre, 1 at the image half-diagonal) is taken from the sensor at radius
++ *
++ *   r (1 + k1 r^2 + k2 r^4)
++ *
++ *   - LensDistortion:
++ *       k1: -0.254
++ *       k2: 0.056
++ *
++ * Negative k1 corrects barrel distortion. The debayer zooms in just enough
++ * that the corrected picture still fills the frame. Only the GPU debayer
++ * applies it; the CPU debayer ignores it.
++ */
++
++#include "distortion.h"
++
++#include <algorithm>
++
++#include <libcamera/base/log.h>
++
++namespace libcamera {
++
++namespace ipa::soft::algorithms {
++
++LOG_DEFINE_CATEGORY(IPASoftDistortion)
++
++int LensDistortion::init([[maybe_unused]] IPAContext &context,
++			 const ValueNode &tuningData)
++{
++	k1_ = std::clamp(tuningData["k1"].get<float>(0.0f), -1.0f, 1.0f);
++	k2_ = std::clamp(tuningData["k2"].get<float>(0.0f), -1.0f, 1.0f);
++
++	LOG(IPASoftDistortion, Debug) << "k1 " << k1_ << " k2 " << k2_;
++	return 0;
++}
++
++void LensDistortion::prepare([[maybe_unused]] IPAContext &context,
++			     [[maybe_unused]] const uint32_t frame,
++			     [[maybe_unused]] IPAFrameContext &frameContext,
++			     DebayerParams *params)
++{
++	params->distK1 = k1_;
++	params->distK2 = k2_;
++}
++
++REGISTER_IPA_ALGORITHM(LensDistortion, "LensDistortion")
++
++} /* namespace ipa::soft::algorithms */
++
++} /* namespace libcamera */
+diff --git a/src/ipa/simple/algorithms/distortion.h b/src/ipa/simple/algorithms/distortion.h
+new file mode 100644
+index 0000000..6570658
+--- /dev/null
++++ b/src/ipa/simple/algorithms/distortion.h
+@@ -0,0 +1,33 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/*
++ * Radial lens distortion correction for the GPU software ISP
++ */
++
++#pragma once
++
++#include "algorithm.h"
++
++namespace libcamera {
++
++namespace ipa::soft::algorithms {
++
++class LensDistortion : public Algorithm
++{
++public:
++	LensDistortion() = default;
++	~LensDistortion() = default;
++
++	int init(IPAContext &context, const ValueNode &tuningData) override;
++	void prepare(IPAContext &context,
++		     const uint32_t frame,
++		     IPAFrameContext &frameContext,
++		     DebayerParams *params) override;
++
++private:
++	float k1_ = 0.0f;
++	float k2_ = 0.0f;
++};
++
++} /* namespace ipa::soft::algorithms */
++
++} /* namespace libcamera */
+diff --git a/src/ipa/simple/algorithms/meson.build b/src/ipa/simple/algorithms/meson.build
+index c9f6e55..07a8ad9 100644
+--- a/src/ipa/simple/algorithms/meson.build
++++ b/src/ipa/simple/algorithms/meson.build
+@@ -6,5 +6,6 @@ soft_simple_ipa_algorithms = files([
+     'agc.cpp',
+     'blc.cpp',
+     'ccm.cpp',
++    'distortion.cpp',
+     'lsc.cpp',
+ ])
+diff --git a/src/libcamera/shaders/bayer_1x_packed.frag b/src/libcamera/shaders/bayer_1x_packed.frag
+index 1908d1f..f29698d 100644
+--- a/src/libcamera/shaders/bayer_1x_packed.frag
++++ b/src/libcamera/shaders/bayer_1x_packed.frag
+@@ -73,6 +73,7 @@ uniform float contrastExp;
+ uniform vec3 lsc_k1;
+ uniform vec3 lsc_k2;
+ uniform vec2 lsc_size;
++uniform vec3 dist;
+ 
+ float apply_contrast(float value)
+ {
+@@ -110,7 +111,22 @@ void main(void)
+ 	 * In this case align the coordinates to the left nearest pixel
+ 	 * by hand.
+ 	 */
+-	center_pixel = floor(textureOut * tex_size);
++	vec2 src_pixel = textureOut * tex_size;
++
++	/*
++	 * Lens distortion: dist = (k1, k2, zoom). The output pixel at normalised
++	 * radius r samples the sensor at r (1 + k1 r^2 + k2 r^4).
++	 */
++	if (dist.x != 0.0 || dist.y != 0.0) {
++		float half_diag = 0.5 * length(tex_size);
++		vec2 u = (src_pixel - 0.5 * tex_size) / half_diag * dist.z;
++		float r2 = dot(u, u);
++		src_pixel = u * (1.0 + dist.x * r2 + dist.y * r2 * r2) * half_diag +
++			    0.5 * tex_size;
++		src_pixel = clamp(src_pixel, vec2(1.0), tex_size - vec2(2.0));
++	}
++
++	center_pixel = floor(src_pixel);
+ 	center_bytes.y = center_pixel.y;
+ 
+ 	/*
+diff --git a/src/libcamera/software_isp/debayer_egl.cpp b/src/libcamera/software_isp/debayer_egl.cpp
+index aae43ab..460ecf2 100644
+--- a/src/libcamera/software_isp/debayer_egl.cpp
++++ b/src/libcamera/software_isp/debayer_egl.cpp
+@@ -11,6 +11,7 @@
+ 
+ #include <algorithm>
+ #include <assert.h>
++#include <cmath>
+ #include <memory>
+ #include <stdlib.h>
+ #include <string>
+@@ -111,6 +112,7 @@ int DebayerEGL::getShaderVariableLocations(void)
+ 	lscK1UniformDataIn_ = glGetUniformLocation(programId_, "lsc_k1");
+ 	lscK2UniformDataIn_ = glGetUniformLocation(programId_, "lsc_k2");
+ 	lscSizeUniformDataIn_ = glGetUniformLocation(programId_, "lsc_size");
++	distUniformDataIn_ = glGetUniformLocation(programId_, "dist");
+ 
+ 	textureUniformStep_ = glGetUniformLocation(programId_, "tex_step");
+ 	textureUniformSize_ = glGetUniformLocation(programId_, "tex_size");
+@@ -496,9 +498,67 @@ void DebayerEGL::setShaderVariableValues(eGLImage &eglImageIn, const DebayerPara
+ 	glUniform3f(lscK2UniformDataIn_, params.lscK2[0], params.lscK2[1], params.lscK2[2]);
+ 	glUniform2fv(lscSizeUniformDataIn_, 1, imgSize);
+ 
++	/*
++	 * Lens distortion
++	 */
++	if (params.distK1 != distK1_ || params.distK2 != distK2_) {
++		distK1_ = params.distK1;
++		distK2_ = params.distK2;
++		distZoom_ = distortionZoom(distK1_, distK2_, imgSize[0], imgSize[1]);
++		LOG(Debayer, Debug) << "Distortion k1 " << distK1_ << " k2 " << distK2_
++				    << " zoom " << distZoom_;
++	}
++	glUniform3f(distUniformDataIn_, distK1_, distK2_, distZoom_);
++
+ 	return;
+ }
+ 
++/*
++ * Find the largest zoom s for which every point on the output frame's border,
++ * scaled by s and pushed through the distortion model, still lands inside
++ * the sensor image. The corrected picture then fills the whole frame, with
++ * as little of the sensor's field of view cropped away as possible.
++ */
++float DebayerEGL::distortionZoom(float k1, float k2, float width, float height)
++{
++	if (k1 == 0.0f && k2 == 0.0f)
++		return 1.0f;
++
++	const float halfDiag = 0.5f * std::hypot(width, height);
++	const float a = 0.5f * width / halfDiag;
++	const float b = 0.5f * height / halfDiag;
++
++	auto inside = [&](float s) {
++		constexpr int steps = 64;
++		for (int i = 0; i <= steps; i++) {
++			float t = -1.0f + 2.0f * i / steps;
++			const float pts[4][2] = {
++				{ t * a, b }, { t * a, -b }, { a, t * b }, { -a, t * b },
++			};
++			for (const auto &pt : pts) {
++				float ux = pt[0] * s, uy = pt[1] * s;
++				float r2 = ux * ux + uy * uy;
++				float f = 1.0f + k1 * r2 + k2 * r2 * r2;
++				if (std::abs(ux * f) > a * 1.0001f || std::abs(uy * f) > b * 1.0001f)
++					return false;
++			}
++		}
++		return true;
++	};
++
++	float lo = 0.5f, hi = 1.5f;
++	if (!inside(lo))
++		return 1.0f;
++	for (int i = 0; i < 30; i++) {
++		float mid = 0.5f * (lo + hi);
++		if (inside(mid))
++			lo = mid;
++		else
++			hi = mid;
++	}
++	return lo;
++}
++
+ eGLImage *DebayerEGL::getCachedInputFrameBuffer(FrameBuffer *input, std::optional<MappedFrameBuffer> *inMapped, std::optional<DmaSyncer> *inDmaSyncer)
+ {
+ 	const SharedFD &fd = input->planes()[0].fd;
+diff --git a/src/libcamera/software_isp/debayer_egl.h b/src/libcamera/software_isp/debayer_egl.h
+index 96a0bf2..026d3a4 100644
+--- a/src/libcamera/software_isp/debayer_egl.h
++++ b/src/libcamera/software_isp/debayer_egl.h
+@@ -65,6 +65,7 @@ private:
+ 	static int getInputConfig(PixelFormat inputFormat, DebayerInputConfig &config);
+ 	int initBayerShaders(PixelFormat inputFormat, PixelFormat outputFormat);
+ 	int getShaderVariableLocations();
++	static float distortionZoom(float k1, float k2, float width, float height);
+ 	void setShaderVariableValues(eGLImage &eGLImageIn, const DebayerParams &params);
+ 	int debayerGPU(FrameBuffer *input, FrameBuffer *output, const DebayerParams &params, std::optional<MappedFrameBuffer> *mappedInputBuffer, std::optional<DmaSyncer> *inputBufferDmaSyncer);
+ 
+@@ -115,6 +116,12 @@ private:
+ 	GLint lscK2UniformDataIn_;
+ 	GLint lscSizeUniformDataIn_;
+ 
++	/* Lens distortion: k1, k2 and the zoom that keeps the frame filled */
++	GLint distUniformDataIn_;
++	float distK1_ = 0.0f;
++	float distK2_ = 0.0f;
++	float distZoom_ = 1.0f;
++
+ 	Size nativeOutputSize_;
+ 	Rectangle window_;
+ 	std::unique_ptr<SwStatsCpu> stats_;
+diff --git a/src/libcamera/software_isp/software_isp.cpp b/src/libcamera/software_isp/software_isp.cpp
+index 321d05d..7a95337 100644
+--- a/src/libcamera/software_isp/software_isp.cpp
++++ b/src/libcamera/software_isp/software_isp.cpp
+@@ -21,6 +21,7 @@
+ 
+ #include <libcamera/controls.h>
+ #include <libcamera/formats.h>
++#include <libcamera/property_ids.h>
+ #include <libcamera/stream.h>
+ 
+ #include "libcamera/internal/bayer_format.h"
+@@ -148,8 +149,17 @@ SoftwareIsp::SoftwareIsp(PipelineHandler *pipe, CameraSensor *sensor,
+ 	 * The API tuning file is made from the sensor name. If the tuning file
+ 	 * isn't found, fall back to the 'uncalibrated' file.
+ 	 */
+-	std::string ipaTuningFile =
+-		ipa_->configurationFile(sensor->model() + ".yaml", "uncalibrated.yaml");
++	std::string ipaTuningFile;
++	/*
++	 * A front and a rear camera can share a sensor model but not a lens:
++	 * prefer "<model>-front.yaml" for a front-facing sensor when it exists.
++	 */
++	const auto location = sensor->properties().get(properties::Location);
++	if (location && *location == properties::CameraLocationFront)
++		ipaTuningFile = ipa_->configurationFile(sensor->model() + "-front.yaml");
++	if (ipaTuningFile.empty())
++		ipaTuningFile = ipa_->configurationFile(sensor->model() + ".yaml",
++							"uncalibrated.yaml");
+ 
+ 	IPACameraSensorInfo sensorInfo{};
+ 	int ret = sensor->sensorInfo(&sensorInfo);

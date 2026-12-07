@@ -1,0 +1,66 @@
+diff --git a/include/libcamera/internal/software_isp/swstats_cpu.h b/include/libcamera/internal/software_isp/swstats_cpu.h
+index 5518709..7ea67ad 100644
+--- a/include/libcamera/internal/software_isp/swstats_cpu.h
++++ b/include/libcamera/internal/software_isp/swstats_cpu.h
+@@ -39,12 +39,12 @@ public:
+ 	~SwStatsCpu() = default;
+ 
+ 	/*
+-	 * The combination of pipeline + sensor delays means that
+-	 * exposure changes can take up to 3 frames to get applied,
+-	 * Run stats once every 4 frames to ensure any previous
+-	 * exposure changes have been applied.
++	 * Run stats every other frame. The IPA receives the exposure and gain
++	 * each frame was actually taken with, so it doesn't need to wait for
++	 * changes to settle; autofocus needs a measurement soon after each
++	 * lens move, and one frame in four made a focus scan take seconds.
+ 	 */
+-	static constexpr uint32_t kStatPerNumFrames = 4;
++	static constexpr uint32_t kStatPerNumFrames = 2;
+ 
+ 	bool isValid() const { return sharedStats_.fd().isValid(); }
+ 
+diff --git a/src/ipa/simple/soft_simple.cpp b/src/ipa/simple/soft_simple.cpp
+index 224710b..c8e0291 100644
+--- a/src/ipa/simple/soft_simple.cpp
++++ b/src/ipa/simple/soft_simple.cpp
+@@ -114,6 +114,8 @@ private:
+ 	uint64_t afProbeScore_ = 0;
+ 	uint64_t afMinScore_ = 0;
+ 	unsigned int afFailedScans_ = 0;
++	double afLastExposure_ = 0.0;
++	unsigned int afUnsteadyStats_ = 0;
+ 
+ 	/* Local parameter storage */
+ 	struct IPAContext context_;
+@@ -379,6 +381,7 @@ void IPASoftSimple::processStats(const uint32_t frame,
+ 		sensorControls.get(V4L2_CID_EXPOSURE).get<int32_t>();
+ 	int32_t again = sensorControls.get(V4L2_CID_ANALOGUE_GAIN).get<int32_t>();
+ 	frameContext.sensor.gain = camHelper_ ? camHelper_->gain(again) : again;
++	const double exposure = frameContext.sensor.exposure * frameContext.sensor.gain;
+ 
+ 	ControlList metadata(controls::controls);
+ 	for (const auto &algo : algorithms())
+@@ -390,8 +393,20 @@ void IPASoftSimple::processStats(const uint32_t frame,
+ 		if (stats_->valid && stats_->luminance)
+ 			score = stats_->focus * 65536 / stats_->luminance;
+ 
+-		if (stats_->valid)
+-			focusPosition = processFocusStats(score);
++		/*
++		 * Contrast measured while the exposure is still moving is not
++		 * comparable between lens positions: wait for it to steady,
++		 * but not forever.
++		 */
++		bool steady = afLastExposure_ <= 0.0 ||
++			      std::abs(exposure / afLastExposure_ - 1.0) < 0.08;
++		if (stats_->valid) {
++			afLastExposure_ = exposure;
++			if (steady || ++afUnsteadyStats_ > 8) {
++				afUnsteadyStats_ = 0;
++				focusPosition = processFocusStats(score);
++			}
++		}
+ 
+ 		metadata.set(controls::FocusFoM,
+ 			     static_cast<int32_t>(std::min<uint64_t>(

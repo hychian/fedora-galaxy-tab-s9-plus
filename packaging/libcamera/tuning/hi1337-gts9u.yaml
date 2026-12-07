@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: CC0-1.0
 #
-# HI1337: the rear main and front cameras (one tuning file per sensor model).
+# HI1337 rear main camera.  The front camera has the same sensor behind a
+# different lens and uses hi1337-gts9u-front.yaml.
 #
 # Ccm: the daylight colour-correction matrix from One UI's tuning file
 # (com.samsung.tuned.hynix_hi1337.bin, cc13, the 5900-9500 K region), as the
@@ -11,6 +12,9 @@
 # phones do, so the corners don't get noisy.  Red falls off faster.
 # Awb: grey world, with the red and blue gains held to the range these
 # sensors need indoors and out, so a scene of one colour gets no cast.
+# Denoise: each output pixel averages the Bayer quads around it without
+# the brightest and darkest sample of each colour: less grain, no stuck
+# pixels.
 # Adjust: an S-curve on the gamma-encoded picture and a little saturation.
 %YAML 1.1
 ---
@@ -36,6 +40,8 @@ algorithms:
   - LensShading:
       k1: [ 0.90, 0.75, 0.75 ]
       k2: [ 0.80, 0.65, 0.65 ]
+  - Denoise:
+      strength: 1.0
   - Adjust:
       contrast: 1.25
       saturation: 1.15
