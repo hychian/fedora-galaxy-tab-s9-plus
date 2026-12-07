@@ -13,26 +13,56 @@
 # Environment:
 #   PORT_DIR        workspace (default: the directory above this repository)
 #   FIRMWARE_TREE   the tablet's usr/lib/firmware and usr/share/qcom, made by
-#                   scripts/gts9p/extract-firmware-tree.sh
-#                   (default $PORT_DIR/work/build/fedora/firmware-tree)
+#                   scripts/gts9p/make-firmware-tree.py
+#                   (default $PORT_DIR/work/build/fedora/firmware-tree, or
+#                   firmware-tree-public with PUBLIC=1)
+#   PUBLIC=1        a public release image: the firmware tree must be made
+#                   with make-firmware-tree.py --public (no unit's sensor
+#                   calibration: each tablet reads its own at first boot), and
+#                   the packages are the signed ones published to the dnf
+#                   repository (scripts/publish-packages.py's copy of them)
+#   RELEASE_VERSION the version in the ZIP's name and label (default: VERSION)
 #
-# The output carries the owner's firmware and is for that tablet only.
+# Without PUBLIC=1 the output carries the owner's calibration and is for that
+# tablet only.
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 port=${PORT_DIR:-$(cd "$repo/.." && pwd)}
 base=$port/work/build
-firmware_tree=${FIRMWARE_TREE:-$base/fedora/firmware-tree}
+public=${PUBLIC:-0}
+version=${RELEASE_VERSION:-$(cat "$repo/VERSION")}
 vbmeta=$port/flash/vbmeta.img
-out=$base/out/gts9p-fedora
-rpms=$base/out/gts9p-rpms
+if [ "$public" = 1 ]; then
+	firmware_tree=${FIRMWARE_TREE:-$base/fedora/firmware-tree-public}
+	out=$base/out/gts9p-fedora-public
+	rpms=$port/work/publish/fedora-45-aarch64
+else
+	firmware_tree=${FIRMWARE_TREE:-$base/fedora/firmware-tree}
+	out=$base/out/gts9p-fedora
+	rpms=$base/out/gts9p-rpms
+fi
 stage=$base/build/gts9p-fedora-stage
 rootfs_label=UBTS9U_UFS
 
 die() { echo "build-fedora: $*" >&2; exit 1; }
 
 [ -d "$firmware_tree/usr/lib/firmware" ] || die "no usr/lib/firmware in $firmware_tree"
-[ -f "$rpms/repodata/repomd.xml" ] || die "no local RPM repository in $rpms: run scripts/build-rpms.sh"
+sensor_registry=usr/share/qcom/sm8550/Samsung/gts9uwifi/sensors/registry
+if [ "$public" = 1 ]; then
+	[ ! -e "$firmware_tree/$sensor_registry/sns_reg_config" ] ||
+		die "$firmware_tree holds a unit's sensor registry: make it with make-firmware-tree.py --public"
+	ls "$rpms"/*.rpm >/dev/null 2>&1 || die "no published RPMs in $rpms: run scripts/publish-packages.py"
+	# Every package must carry the repository's signature.
+	keydb=$(mktemp -d)
+	rpmkeys --dbpath "$keydb" --import "$repo/packaging/gts9p/usr/share/gts9p/RPM-GPG-KEY-gts9p"
+	for p in "$rpms"/*.rpm; do
+		rpmkeys --dbpath "$keydb" --checksig "$p" | grep -q 'signatures OK' || { rm -rf "$keydb"; die "$p is not signed"; }
+	done
+	rm -rf "$keydb"
+else
+	[ -f "$rpms/repodata/repomd.xml" ] || die "no local RPM repository in $rpms: run scripts/build-rpms.sh"
+fi
 ls "$rpms"/gts9p-kernel-*.rpm "$rpms"/gts9p-device-*.rpm >/dev/null 2>&1 ||
 	die "no gts9p-kernel or gts9p-device in $rpms: run scripts/build-rpms.sh"
 [ "$(sha256sum < "$vbmeta" | cut -d' ' -f1)" = \
@@ -59,6 +89,9 @@ unshare --map-users=auto --map-groups=auto --map-root-user --mount \
 	build
 tarball=$(ls "$out"/rootfs.tar* | head -n 1)
 [ -f "$tarball" ] || die "mkosi produced no tarball"
+if [ "$public" = 1 ] && tar -tf "$tarball" | grep -q "^\./$sensor_registry/."; then
+	die "the public image holds a sensor registry"
+fi
 
 # ext4 straight from the tarball: mke2fs reads owners, modes and xattrs from
 # the tar headers, so no root and no namespace are needed.  check-image.py
@@ -106,9 +139,16 @@ for line in src.splitlines(keepends=True):
 open(sys.argv[2], 'w').write(''.join(lines))
 EOF
 commit=$(git -C "$repo" rev-parse --short HEAD)
-python3 "$repo/scripts/make-twrp-zip.py" "$out/bundle" "$out/fedora-45-sm-x810-$commit.zip" \
+if [ "$public" = 1 ]; then
+	zip=fedora-45-sm-x810-$version.zip
+	label="Fedora 45 for SM-X810 $version (kernel ${kver%-dirty}, $commit)"
+else
+	zip=fedora-45-sm-x810-$commit.zip
+	label="Fedora 45 for SM-X810 (dev, kernel ${kver%-dirty}, $commit)"
+fi
+python3 "$repo/scripts/make-twrp-zip.py" "$out/bundle" "$out/$zip" \
 	--update-binary "$stage/fedora-update-binary" \
 	--rootfs "$out/rootfs.img" \
-	--label "Fedora 45 for SM-X810 (dev, kernel ${kver%-dirty}, $commit)"
-( cd "$out" && sha256sum "fedora-45-sm-x810-$commit.zip" rootfs.img > SHA256SUMS )
+	--label "$label"
+( cd "$out" && sha256sum "$zip" rootfs.img > SHA256SUMS )
 cat "$out/SHA256SUMS"

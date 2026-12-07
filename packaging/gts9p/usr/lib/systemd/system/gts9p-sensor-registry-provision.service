@@ -1,0 +1,20 @@
+[Unit]
+Description=Read this tablet's sensor calibration from its persist partition
+Documentation=file:///usr/libexec/gts9p-firmware-provision
+# The public image carries the model's sensor configuration but not one
+# unit's factory calibration (the registry One UI keeps in persist).  The
+# first boot reads it, read-only, into the sensor tree; once it is there this
+# never runs again, so the DSP's own later updates to the registry stay.
+ConditionPathExists=!/usr/share/qcom/sm8550/Samsung/gts9uwifi/sensors/registry/sns_reg_config
+ConditionPathIsDirectory=/usr/share/qcom/sm8550/Samsung/gts9uwifi
+After=local-fs.target
+Before=ubuntu-gts9u-sensor-registry.service hexagonrpcd-adsp-sensorspd.service
+RequiresMountsFor=/usr/share/qcom /var/lib
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/gts9p-firmware-provision --sensor-registry
+
+[Install]
+WantedBy=multi-user.target

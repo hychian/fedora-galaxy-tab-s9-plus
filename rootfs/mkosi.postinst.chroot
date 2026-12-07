@@ -47,6 +47,12 @@ mkdir -p /var/lib/gts9p-selinux
 touch /var/lib/gts9p-selinux/enforce-after-relabel
 systemctl is-enabled gts9p-selinux-enforce.service | grep -qx enabled
 
+# The port's repository key (gts9p-device's /etc/yum.repos.d/gts9p.repo),
+# imported now so the first update from GNOME Software or dnf never stops to
+# ask whether to trust it.
+rpmkeys --import /usr/share/gts9p/RPM-GPG-KEY-gts9p
+rpmkeys --list | grep -qi '^02f3b1b697a88512bb15eaecdac2aefa5d1814be '
+
 # Fingerprint login (GNOME Settings shows its row only with this; see
 # gts9p-device's %post, which does the same once on installed systems).
 authselect enable-feature with-fingerprint >/dev/null

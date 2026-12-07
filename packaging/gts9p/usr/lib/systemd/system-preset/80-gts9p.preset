@@ -24,6 +24,7 @@ enable sshd.service
 enable pd-mapper.service
 disable ModemManager.service
 enable hexagonrpcd-adsp-sensorspd.service
+enable gts9p-sensor-registry-provision.service
 enable ubuntu-gts9u-sensor-registry.service
 enable ubuntu-gts9u-sensors-resume.service
 enable ubuntu-gts9u-fingerprint-provision.service

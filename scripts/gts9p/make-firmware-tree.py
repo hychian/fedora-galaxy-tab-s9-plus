@@ -2,7 +2,12 @@
 # SPDX-License-Identifier: MIT
 """Build the firmware tree that scripts/build-fedora.sh copies into the image.
 
-    make-firmware-tree.py DEVICE_FIRMWARE ULTRA_ROOTFS DEST
+    make-firmware-tree.py [--public] DEVICE_FIRMWARE ULTRA_ROOTFS DEST
+
+--public leaves out the one thing that belongs to this unit, the sensor
+registry from persist (its factory calibration): a public image's tablets
+read their own at first boot (gts9p-sensor-registry-provision.service).
+Everything else is model firmware, the same on every SM-X810.
 
 DEVICE_FIRMWARE   device-info/info/firmware, as collect-device-info.sh read it
                   from this tablet under One UI
@@ -24,7 +29,7 @@ AudioReach topology, which the S9+ card loads under its own name.
 From linux-firmware (fetch-wcn6855-firmware.sh, pinned): the ath11k target
 firmware and the reference board file for the 5 GHz front-end field.
 
-The result holds this tablet's firmware and calibration: keep it private.
+Without --public the result holds this tablet's calibration: keep it private.
 """
 import importlib.machinery
 import importlib.util
@@ -37,13 +42,14 @@ import tarfile
 import tempfile
 
 HERE = Path(__file__).resolve().parent
+PROVISION = HERE.parent.parent / 'packaging/gts9p/usr/libexec/gts9p-firmware-provision'
 ULTRA_TREE = '/usr/share/qcom/sm8550/Samsung/gts9uwifi'
 ULTRA_TPLG = '/usr/lib/firmware/qcom/sm8550/Samsung-Galaxy-Tab-S9-Ultra-tplg.bin'
 
 
 def load_provision():
     loader = importlib.machinery.SourceFileLoader(
-        'gts9p_firmware_provision', str(HERE / 'gts9p-firmware-provision'))
+        'gts9p_firmware_provision', str(PROVISION))
     spec = importlib.util.spec_from_loader(loader.name, loader)
     module = importlib.util.module_from_spec(spec)
     loader.exec_module(module)
@@ -72,9 +78,13 @@ def debugfs_dump(image, path, dest):
 
 
 def main():
-    if len(sys.argv) != 4:
+    args = sys.argv[1:]
+    public_tree = args[:1] == ['--public']
+    if public_tree:
+        args = args[1:]
+    if len(args) != 3:
         sys.exit(__doc__.split('\n\n')[1])
-    firmware, ultra, dest = (Path(a) for a in sys.argv[1:])
+    firmware, ultra, dest = (Path(a) for a in args)
     if dest.exists():
         sys.exit(f'make-firmware-tree: {dest} exists')
     for name in ('firmware-mnt.tar', 'vendor-firmware.tar', 'vendor-gpu-firmware.tar',
@@ -109,7 +119,8 @@ def main():
         try:
             provision.collect_apnhlos(apnhlos, stage)
             provision.collect_dsp(dsp, stage)
-            provision.collect_persist(persist, stage)
+            if not public_tree:
+                provision.collect_persist(persist, stage)
             provision.collect_vendor(vendor, stage, public)
         except provision.ProvisionError as error:
             sys.exit(f'make-firmware-tree: {error}')
