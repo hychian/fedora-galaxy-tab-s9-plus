@@ -10,8 +10,9 @@
 #
 # Each sleep lasts SECS (default 5400 s) and is measured from the gauge's raw
 # SOC (gts9p_fgsleep, 1/256 %, in /var/tmp) and the CXSD residency.  Results
-# go to LOG.  The tablet must run on battery: a sleep on the charger is noted
-# and does not count.  sleep_off is cleared again at the end, and on any exit.
+# go to LOG.  The tablet must run on battery: the series waits for the
+# charger to be unplugged, and a sleep on the charger is noted and does not
+# count.  sleep_off is cleared again at the end, and on any exit.
 set -u
 
 SECS=${SECS:-5400}
@@ -46,6 +47,11 @@ measure() {
 	printf '' > "$PARAM"
 }
 
+if [ "$(cat $USB)" != 0 ]; then
+	log "WAITING for the charger to be unplugged (capacity $(cat $BAT/capacity)%)"
+	while [ "$(cat $USB)" != 0 ]; do sleep 60; done
+	sleep 120
+fi
 log "START rails=$RAILS secs=$SECS rounds=$rounds capacity=$(cat $BAT/capacity)% kernel=$(uname -r)"
 i=0
 while [ $i -lt "$rounds" ]; do
