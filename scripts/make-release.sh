@@ -14,6 +14,10 @@
 #   gts9p-keep-twrp.zip               the Magisk module that keeps TWRP
 #   SHA256SUMS                        of all of the above
 #   RELEASE-NOTES.md                  the release's description, to edit
+#   galaxy-companion/                 the Dualboot APK and its SHA256SUMS, for
+#                                     Galaxy Companion's own release (built
+#                                     by its scripts/publish-release.sh into
+#                                     work/release/dualboot)
 #
 # It only reads the build outputs and writes the folder; it uploads nothing.
 set -euo pipefail
@@ -92,5 +96,13 @@ EOF
 
 ( cd "$dest" && sha256sum "$zip" vbmeta-disabled-gts9p.tar "split-ufs-sm-x810-android$percent.zip" \
 	gts9p-keep-twrp.zip > SHA256SUMS )
+dualboot=$port/work/release/dualboot
+if ls "$dualboot"/galaxy-companion-dualboot_*.apk >/dev/null 2>&1; then
+	( cd "$dualboot" && sha256sum -c --quiet SHA256SUMS ) || die "the Dualboot APK does not match its SHA256SUMS"
+	mkdir -p "$dest/galaxy-companion"
+	cp "$dualboot"/galaxy-companion-dualboot_*.apk "$dualboot/SHA256SUMS" "$dest/galaxy-companion/"
+else
+	echo "make-release: no Dualboot APK in $dualboot (Galaxy Companion's scripts/publish-release.sh)" >&2
+fi
 echo "make-release: $dest"
-ls -la "$dest"
+ls -laR "$dest"
