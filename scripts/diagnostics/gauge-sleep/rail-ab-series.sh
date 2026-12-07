@@ -34,7 +34,7 @@ trap 'printf "" > "$PARAM"' EXIT INT TERM
 
 measure() {
 	arm=$1
-	if [ "$arm" = B ]; then printf '%s' "$RAILS" > "$PARAM"; else printf '' > "$PARAM"; fi
+	if [ "$arm" = B ]; then printf '%s' "$RAILS" > "$PARAM"; else echo > "$PARAM"; fi
 	journalctl --sync; sleep 20
 	s0=$(soc); c0=$(cxsd); t0=$(date +%s); u0=$(cat $USB)
 	rtcwake -m no -s "$SECS" > /dev/null; echo mem > /sys/power/state; rc=$?
@@ -44,7 +44,7 @@ measure() {
 	note=""
 	[ "$u0$u1" = 00 ] || note=" ON-CHARGER(not counted)"
 	log "$arm sleep_off='$(cat $PARAM)' rc=$rc irq=$(cat /sys/power/pm_wakeup_irq 2>/dev/null) soc $s0->$s1 (-$d) in ${el}s cxsd=$(((c1 - c0) / 19200000))s => ~$((d * 3828 * 36 / (el * 100))) mA$note"
-	printf '' > "$PARAM"
+	echo > "$PARAM"
 }
 
 if [ "$(cat $USB)" != 0 ]; then
