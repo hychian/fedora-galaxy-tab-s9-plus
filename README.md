@@ -1,8 +1,10 @@
-# Ubuntu 26.04 LTS for Samsung Galaxy Tab S9 Plus Wi-Fi
+# Fedora for the Samsung Galaxy Tab S9+ Wi-Fi
 > Image pending
 
-Ubuntu 26.04 LTS arm64 for the Samsung Galaxy Tab S9 Plus Wi-Fi
-(`SM-X810`, `gts9pwifi`), with GNOME 50 on Wayland and Linux 7.2.9.
+Fedora 45 arm64 for the Samsung Galaxy Tab S9+ Wi-Fi (`SM-X810`,
+`gts9pwifi`), with GNOME 51 on Wayland and a mainline Linux 7.2.9 kernel.
+It installs on the whole tablet or beside Android, and updates through dnf
+like any Fedora system.
 
 > [!warning]
 > As you can see, this project is mostly AI generated, I do test stuff myself though and I use this as a daily driver so I try to ensure stuff works. I do read most of the code. Dont trust this if you really need your tablet to work perfectly, there will be plenty of bugs.
@@ -11,58 +13,68 @@ Ubuntu 26.04 LTS arm64 for the Samsung Galaxy Tab S9 Plus Wi-Fi
 
 | Component | Status | Summary |
 |---|---:|---|
-| Display | ✅ | 120 Hz at native resolution |
-| Desktop | ✅ | GNOME 50, Wayland and GDM |
-| GPU | ✅ | Adreno 740 hardware acceleration, up to 719 MHz |
-| Touchscreen | ✅ | Works with multitouch |
+| Display | ✅ | 120 Hz at 2800×1752, brightness, Night Light |
+| Desktop | ✅ | GNOME 51, Wayland, GDM and the first-run setup |
+| GPU | ✅ | Adreno 740 hardware acceleration (Mesa, Vulkan through Turnip) |
+| Touchscreen | ✅ | Multitouch |
 | S Pen writing | ✅ | Hover, pressure, tilt, side button and palm rejection |
 | S Pen dock | ✅ | Insertion, orientation and charging |
 | S Pen BLE | ✅ | Pairing, battery, air gestures and pointer mode |
-| [Galaxy Companion](https://github.com/kat1ewolf/galaxy-companion) | ✅ | Device settings, dual boot |
-| Keyboard cover | ❓ | No keyboard to test |
-| Cover switch | ❓ | No keyboard to test |
-| Power and volume buttons | ✅ | Power, wake and volume controls |
-| Wi-Fi | ✅ | Works perfectly,ath11k |
-| Bluetooth | ✅ | Controller, audio and S Pen BLE |
-| Speakers and microphones | 🟡 | microphone works fine, speaker works but sounds off |
-| Vibration / haptics | ✅ | On-screen keyboard, including login and lock screen |
-| Motion sensors | 🟡 | Rotation, accelerometer, and compass work, gyroscope doesnt |
-| Battery telemetry | 🟡 | Not all telemetry has been tested |
-| USB-PD/PPS charging | 🟡 | Works but not fully tested |
-| Suspend / resume | 🟡 | Intermittent storage failure after deep sleep |
-| microSD | ❓ | Works on upstream but untested |
-| USB host | ✅ | HID and storage, powered or unpowered |
-| USB-C DisplayPort | 🟡 | External video works, audio untested |
-| Cameras and flash | 🟡 | All 3 cameras work, but quality is bad |
-| Fingerprint reader | ✅ | Login, enrolment and recognition |
-| Ambient light sensor | ❌ | Not added yet |
-| NPU | ❓ | Works on upstream but untested |
-| Virtual machines | ❓ | In development on upstream but untested |
-| Waydroid | ❓ | Works on upstream but untested |
-| ADB debugging | ✅ | able to use adb to control tablet |
+| [Galaxy Companion](https://github.com/kat1ewolf/galaxy-companion) | ✅ | Device settings and dual boot |
+| Power and volume buttons | ✅ | Power, wake and volume |
+| Keyboard cover | ❌ | Needs a driver change for the S9+ covers |
+| Wi-Fi | ✅ | QCA6490, ath11k, with Samsung's MAC address |
+| Bluetooth | ✅ | Pairing, audio and the S Pen |
+| Speakers | 🟡 | Tuned, with an equalizer; the amplifiers' protection runs with the tablet's own calibration, still being validated |
+| Microphones | ✅ | Built-in microphones |
+| USB-C and Bluetooth audio | ✅ | Wired headphones and Bluetooth speakers |
+| Vibration | ✅ | On-screen keyboard and notifications |
+| Cameras | ✅ | Front, rear and ultra-wide, with autofocus, lens correction and noise reduction |
+| Flashlight | ✅ | Quick Settings toggle |
+| Fingerprint reader | ✅ | Login, unlock, enrolment and recognition |
+| Rotation and ambient light | ✅ | Auto-rotate and automatic brightness |
+| Compass, magnetometer | ✅ | Read by the sensor stack |
+| Gyroscope | 🟡 | Read by the sensor stack, not passed on to applications yet |
+| Battery | ✅ | Percentage, charge limit and live readings in Galaxy Companion |
+| Charging | 🟡 | USB-PD up to 15 W with most chargers; PPS fast charging only partly working |
+| Charging screen | 🟡 | Battery screen when the charger turns the tablet on |
+| Power modes | 🟡 | Power Saver, Balanced and Performance |
+| Suspend / resume | 🟡 | Works; uses more battery while asleep than Android |
+| USB host | ✅ | Keyboards, mice and storage |
+| USB-C DisplayPort | ✅ | External displays; audio over DisplayPort untested |
+| adb debugging | ✅ | Over USB and Wi-Fi, from Galaxy Companion |
+| microSD | ❓ | Untested |
+| NPU, virtual machines | ❓ | Untested |
+| GPS | ❌ | Not supported |
 
-✅ working on the physical tablet · 🟡 experimental or partially validated ·
-❌ unavailable · ❓ not tested 
+✅ working on the physical tablet · 🟡 partly working or still being
+validated · ❌ unavailable · ❓ not tested
 
-A more detailed view of all the progress is available at:  [hardware-status.md](docs/hardware-status.md).
+The full picture, with evidence and limits for every component:
+[hardware-status.md](docs/hardware-status.md).
 
 ## Galaxy Companion
 > Image pending
 
-[Galaxy Companion](https://github.com/kat1ewolf/galaxy-companion)
-Features:
+[Galaxy Companion](https://github.com/kat1ewolf/galaxy-companion) is the
+tablet's settings app:
 
-- full S Pen settings (pairing, gestures and air-pointer mouse mode);
-- adjustable vibration feedback for GNOME's on-screen keyboard and optional notification vibration;
-- fingerprint enrolment with progress, deletion and recognition tests, using the same fingerprints as Ubuntu Settings and login;
-- dual boot to Android, with an optional toggle in quick settings;
-- Control the battery by changing the charge limit
-- Turn on ADB debugging
+- **S Pen:** pairing, button actions, air gestures and air-pointer mouse mode;
+- **Sound & vibration:** a speaker equalizer with presets, and notification
+  vibration;
+- **Fingerprint:** enrolment with progress, deletion and recognition tests,
+  using the same fingerprints as GNOME Settings and the login screen;
+- **Battery:** live readings, a charge limit and the fast-charging switch;
+- **Dual boot:** restart into Android, Recovery or Download Mode, with an
+  optional Quick Settings tile;
+- **Sensors**, **GNOME** integration (shell extensions, on-screen keyboard
+  vibration) and **Developer** options (adb over USB and Wi-Fi, sleep mode,
+  speaker protection status).
 
 ## Installation
 
 These steps install a prebuilt image from the
-[latest release](https://github.com/kat1ewolf/ubuntu-galaxy-tab-s9-plus/releases/latest).
+[latest release](https://github.com/kat1ewolf/fedora-galaxy-tab-s9-plus/releases/latest).
 To build one yourself, see [Building from scratch](docs/building.md).
 
 > [!WARNING]
@@ -83,7 +95,7 @@ use the same installation ZIP; dual boot first splits the storage.
    *Reboot Device - D2* screen that never shows up over USB: remove the
    screen lock first.
 2. **Root with Magisk**, only for dual boot.
-3. From the [latest release](https://github.com/kat1ewolf/ubuntu-galaxy-tab-s9-plus/releases/latest),
+3. From the [latest release](https://github.com/kat1ewolf/fedora-galaxy-tab-s9-plus/releases/latest),
    download:
    - `fedora-45-sm-x810-<version>.zip`, the installation ZIP;
    - `vbmeta-disabled-gts9p.tar`, an empty vbmeta that turns off Android
@@ -154,57 +166,76 @@ and the on-screen keyboard work from the start.
 
 ## Updating
 
-- **Fedora's own packages** update as on any Fedora: GNOME Software, or
-  `sudo dnf upgrade`.
-- **The port's packages** (the kernel, drivers, device files, Galaxy
-  Companion) come as RPM files with each release. Download them and install
-  them with `sudo dnf install ./*.rpm`. Your files and settings stay.
+Everything updates with dnf, Fedora's packages and the port's alike:
+
+```sh
+sudo dnf upgrade
+```
+
+GNOME Software shows the same updates. The port's own packages (the kernel,
+device files, Galaxy Companion, and the port's builds of libcamera, fprintd
+and a few others) come from its signed repository,
+[gts9p-fedora-packages](https://kat1ewolf.github.io/gts9p-fedora-packages/),
+which the image already has. dnf checks every package against the port's key,
+and a kernel update writes the boot partitions by itself, with a backup. Your
+files and settings stay. If an update misbehaves,
+`sudo dnf downgrade <package>` goes back to the previous build.
 
 Flashing a new installation ZIP **erases Fedora**. Use it only for a clean
 installation.
 
 ## Known issues
 
-- **Fingerprint on other units** is unconfirmed 
-  run this and paste its whole output into the issue:
-- **Deep suspend** can occasionally leave the internal storage read-only until a restart.
-  After the first time, the tablet switches to light sleep by itself.
-- **Fast charging** stays at about 15 W with chargers or cables limited to 3 A
-- **Speakers** play at a conservative volume: the amplifiers' protection DSP is not enabled yet.
-- There are a lot of other issues as this is heavily WIP so ill list them here when im not sleep deprived
+- **Battery while asleep:** suspend works, but the tablet uses about ten
+  times more power asleep than Android does ([sleep.md](docs/sleep.md)).
+- **Keyboard cover:** not supported yet.
+- **Charging:** about 15 W with most chargers; PPS "super fast" charging
+  only partly works.
+- **Speakers:** GNOME lists the raw speakers as "Built-in speakers (4x
+  CS35L45)" next to the tuned "Speakers". Keep "Speakers" selected: the
+  other skips the tuning.
+- **Gyroscope:** read by the sensor stack but not passed on to applications.
+- **GNOME Camera** sometimes freezes on the last frame; close and reopen it.
+- **Fingerprint on other units** is unconfirmed: if it fails on yours,
+  please open an issue.
+- There are a lot of other issues as this is heavily WIP, so I'll list them
+  here as they come up.
+
 ## Documentation
 
-| Document                                                  | Contents                                                                                                         |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| [Boot strategy](docs/reference/boot-strategy.md)                    | Requirements, partitions, the boot chain and recovery                                                            |
-| [Dual boot](docs/reference/dual-boot.md)                            | How switching systems works, and what it never touches                                                           |
-| [Hardware status](docs/hardware-status.md)          | Evidence, limitations and pending hardware tests                                                                 |
-| [Galaxy Companion](docs/galaxy-companion.md)        | The settings application, now in its own repository and pinned here as the `external/galaxy-companion` submodule |
-| [System updates](docs/reference/system-updates.md)                  | GitHub and local ZIP updates, current-build repair and the updater for older installations                       |
-| [Ubuntu userspace](docs/reference/ubuntu-userspace.md)              | Root filesystem and desktop integration                                                                          |
-| [Boot and runtime performance](docs/reference/performance-2.1.0.md) | What the boot spends its time on, measured, and what is being done about it                                      |
-| [Fingerprint reader](docs/reference/fingerprint-reader.md)          | Working EL721/UDFPS integration, validation evidence and maintenance constraints                                 |
-| [Building from scratch](docs/building.md)            | Building the installation image yourself, from the sources and your tablet's firmware                           |
-| [Development notes](docs/development-notes.md)      | Durable technical conclusions and rejected approaches                                                            |
-| [Porting log](docs/porting-log.md)                  | Chronological engineering history                                                                                |
+| Document | Contents |
+|---|---|
+| [Hardware status](docs/hardware-status.md) | Evidence, limitations and pending tests for every component |
+| [Building from scratch](docs/building.md) | Building the installation image yourself, from the sources and your tablet's firmware |
+| [Publishing packages](docs/publishing.md) | How the port's RPMs are signed and published to the dnf repository |
+| [TWRP and vbmeta](docs/flashing.md) | The recovery and vbmeta files, and keeping TWRP |
+| [Galaxy Companion](docs/galaxy-companion.md) | The settings app, its own repository pinned here as `external/galaxy-companion` |
+| [Sleep](docs/sleep.md) | Suspend, wake and battery drain while asleep |
+| [Wi-Fi](docs/wifi.md) | How the QCA6490 was brought up |
+| [Hardware differences](docs/hardware-delta.md) | Where the S9+ differs from the tablet the port started from |
+| [Development notes](docs/development-notes.md) | Durable technical conclusions and rejected approaches |
+| [Porting log](docs/porting-log.md) | Chronological engineering history |
 
 ## Repository layout
 
 ```text
 kernel/       Device tree, drivers, patches and kernel configuration
-packaging/    Debian packages installed in the Ubuntu image
+packages/     RPM specs for the port's packages
+packaging/    Files the packages install: services, helpers, configuration
+rootfs/       The Fedora image definition
+boot/         Boot images and the initramfs
 external/     Galaxy Companion submodule, including the Android Dualboot app
-configs/      System configuration, service overlays and the TWRP installers
-scripts/      Reproducible build and validation tools
-docs/         Detailed documentation and engineering history
-artifacts/    Generated release files; not versioned
+configs/      Boot configuration and the TWRP installers
+scripts/      Build, publishing and validation tools
+docs/         Documentation and engineering history
 work/         Scratch space for builds; not versioned
 ```
 
 ## Firmware and licensing
+
 Proprietary Samsung and Qualcomm firmware is not stored in Git. Build helpers
-stage it from the owner's tablet or official Samsung firmware and verify pinned
-checksums.
+stage it from the tablet or official Samsung firmware and verify pinned
+checksums. Each tablet's own calibration data never leaves it.
 
 The project default license is MIT; per-file SPDX headers take precedence.
 Kernel code and patches remain GPL-2.0-only, and the device tree remains
@@ -214,7 +245,12 @@ BSD-3-Clause. Imported sources are listed in
 Contributions must be reproducible in the repository and validated on physical
 hardware before a component is marked as working.
 
-## Credits:
-- This project wouldnt have been possible without [agcarbajo's](https://github.com/agcarbajo) port to the ultra
-- The air-pointer concept is inspired by [PenMouse S](https://github.com/jojczak/PenMouseS) by [Jakub J](https://github.com/jojczak).
+## Credits
 
+- This project wouldn't have been possible without
+  [agcarbajo's](https://github.com/agcarbajo)
+  [Ubuntu port to the Galaxy Tab S9 Ultra](https://github.com/agcarbajo/ubuntu-galaxy-tab-s9-ultra),
+  which this port started from.
+- The air-pointer concept is inspired by
+  [PenMouse S](https://github.com/jojczak/PenMouseS) by
+  [Jakub J](https://github.com/jojczak).
