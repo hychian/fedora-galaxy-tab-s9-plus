@@ -1,0 +1,162 @@
+--- a/drivers/regulator/qcom-rpmh-regulator.c
++++ b/drivers/regulator/qcom-rpmh-regulator.c
+@@ -171,9 +171,24 @@
+ 	unsigned int			mode;
+ 	bool				is_smps;
+ 	struct list_head		smps_node;
++	struct regulator_dev		*rdev;
++	struct list_head		vreg_node;
++	bool				sleep_voted;
+ };
+ 
+ /*
++ * Rails off in system sleep, for finding what drains the battery in sleep:
++ * sleep_off names regulators (their regulator-name, comma-separated) that
++ * vote off in the sleep set.  An active vote is also the wake vote, so RPMh
++ * turns them back on when the system wakes; while awake nothing changes.
++ * Clearing a name puts its sleep vote back to the active state.  Writable at
++ * runtime; empty by default.
++ */
++static char rpmh_regulator_sleep_off[256];
++static LIST_HEAD(rpmh_regulator_vreg_list);
++static DEFINE_MUTEX(rpmh_regulator_vreg_lock);
++
++/*
+  * Mainline sends every vote in the active-only set, and RPMh keeps an
+  * active-only value through system sleep, so an SMPS that device tree puts in
+  * HPM (forced PWM) stays in PWM for the whole sleep, switching at no load.
+@@ -280,6 +295,96 @@
+ 	return vreg->enabled;
+ }
+ 
++static bool rpmh_regulator_listed_sleep_off(struct rpmh_vreg *vreg)
++{
++	const char *name = vreg->rdev ? rdev_get_name(vreg->rdev) : NULL;
++	const char *p = rpmh_regulator_sleep_off;
++	size_t len;
++
++	if (!name || !*name)
++		return false;
++	len = strlen(name);
++	while (*p) {
++		size_t n = strcspn(p, ",");
++
++		if (n == len && !strncmp(p, name, len))
++			return true;
++		p += n;
++		if (*p == ',')
++			p++;
++	}
++	return false;
++}
++
++/* Called with rpmh_regulator_vreg_lock held. */
++static int rpmh_regulator_send_sleep_enable(struct rpmh_vreg *vreg)
++{
++	struct tcs_cmd cmd = {
++		.addr = vreg->addr + RPMH_REGULATOR_REG_ENABLE,
++	};
++	bool listed;
++	int ret;
++
++	if (vreg->enabled < 0)
++		return 0;
++	listed = rpmh_regulator_listed_sleep_off(vreg);
++	if (!listed && !vreg->sleep_voted)
++		return 0;
++	cmd.data = listed ? 0 : vreg->enabled;
++	ret = rpmh_write(vreg->dev, RPMH_SLEEP_STATE, &cmd, 1);
++	if (!ret)
++		vreg->sleep_voted = true;
++	return ret;
++}
++
++static int rpmh_regulator_sleep_off_set(const char *val,
++					const struct kernel_param *kp)
++{
++	struct rpmh_vreg *vreg;
++	size_t len = strcspn(val, "\n");
++
++	if (len >= sizeof(rpmh_regulator_sleep_off))
++		return -ENOSPC;
++	mutex_lock(&rpmh_regulator_vreg_lock);
++	memcpy(rpmh_regulator_sleep_off, val, len);
++	rpmh_regulator_sleep_off[len] = '\0';
++	list_for_each_entry(vreg, &rpmh_regulator_vreg_list, vreg_node) {
++		bool listed = rpmh_regulator_listed_sleep_off(vreg);
++		int err = rpmh_regulator_send_sleep_enable(vreg);
++
++		if (err)
++			dev_warn(vreg->dev, "%s: sleep vote failed: %d\n",
++				 rdev_get_name(vreg->rdev), err);
++		else if (listed)
++			dev_info(vreg->dev, "%s: off in system sleep\n",
++				 rdev_get_name(vreg->rdev));
++	}
++	mutex_unlock(&rpmh_regulator_vreg_lock);
++	return 0;
++}
++
++static const struct kernel_param_ops rpmh_regulator_sleep_off_ops = {
++	.set = rpmh_regulator_sleep_off_set,
++	.get = param_get_string,
++};
++static struct kparam_string rpmh_regulator_sleep_off_kps = {
++	.maxlen = sizeof(rpmh_regulator_sleep_off),
++	.string = rpmh_regulator_sleep_off,
++};
++module_param_cb(sleep_off, &rpmh_regulator_sleep_off_ops,
++		&rpmh_regulator_sleep_off_kps, 0644);
++MODULE_PARM_DESC(sleep_off,
++		 "Regulators (regulator-name, comma-separated) voted off in system sleep (default: none)");
++
++static void rpmh_regulator_vreg_forget(void *data)
++{
++	struct rpmh_vreg *vreg = data;
++
++	mutex_lock(&rpmh_regulator_vreg_lock);
++	list_del(&vreg->vreg_node);
++	mutex_unlock(&rpmh_regulator_vreg_lock);
++}
++
+ static int rpmh_regulator_set_enable_state(struct regulator_dev *rdev,
+ 					bool enable)
+ {
+@@ -299,8 +404,13 @@
+ 	}
+ 
+ 	ret = rpmh_regulator_send_request(vreg, &cmd, enable);
+-	if (!ret)
++	if (!ret) {
+ 		vreg->enabled = enable;
++		mutex_lock(&rpmh_regulator_vreg_lock);
++		if (vreg->sleep_voted || rpmh_regulator_listed_sleep_off(vreg))
++			ret = rpmh_regulator_send_sleep_enable(vreg);
++		mutex_unlock(&rpmh_regulator_vreg_lock);
++	}
+ 
+ 	return ret;
+ }
+@@ -583,6 +693,7 @@
+ 			rpmh_data->hw_data->regulator_type == VRM &&
+ 			rpmh_data->hw_data->pmic_mode_map;
+ 	INIT_LIST_HEAD(&vreg->smps_node);
++	INIT_LIST_HEAD(&vreg->vreg_node);
+ 
+ 	vreg->enabled = -EINVAL;
+ 	vreg->voltage_selector = -ENOTRECOVERABLE;
+@@ -626,6 +737,14 @@
+ 		return ret;
+ 	}
+ 
++	mutex_lock(&rpmh_regulator_vreg_lock);
++	vreg->rdev = rdev;
++	list_add_tail(&vreg->vreg_node, &rpmh_regulator_vreg_list);
++	mutex_unlock(&rpmh_regulator_vreg_lock);
++	ret = devm_add_action_or_reset(dev, rpmh_regulator_vreg_forget, vreg);
++	if (ret)
++		return ret;
++
+ 	if (vreg->is_smps) {
+ 		mutex_lock(&rpmh_regulator_smps_lock);
+ 		list_add_tail(&vreg->smps_node, &rpmh_regulator_smps_list);

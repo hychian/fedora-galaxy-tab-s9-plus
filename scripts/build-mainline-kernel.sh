@@ -218,6 +218,8 @@ apply_unless 'balance_lane_clocks' \
 	drivers/ufs/host/ufs-qcom.c ufs-qcom-balance-lane-clocks.patch
 apply_unless 'rpmh_regulator_sleep_auto' \
 	drivers/regulator/qcom-rpmh-regulator.c rpmh-regulator-sleep-auto.patch
+apply_unless 'rpmh_regulator_sleep_off' \
+	drivers/regulator/qcom-rpmh-regulator.c rpmh-regulator-sleep-off.patch
 bash "$repo/scripts/stage-ufs-resume-experiment.sh" "$kernel_tree"
 bash "$repo/scripts/stage-gpu-recovery-experiment.sh" "$kernel_tree"
 apply_unless 'Late-created SM-X910 DSP endpoints' \
