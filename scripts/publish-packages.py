@@ -128,8 +128,8 @@ def built():
 def choose_tablet(host, rpms):
     names = sorted({n for n, _, _ in rpms.values()})
     q = out(["ssh", host, "rpm", "-q", "--qf",
-             "'%{NAME}\\x1f%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\\n'"] + names, check=False)
-    installed = dict(l.split("\x1f") for l in q.splitlines() if "\x1f" in l)
+             "'%{NAME}|%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}\\n'"] + names, check=False)
+    installed = dict(l.split("|") for l in q.splitlines() if "|" in l)
     chosen, missing = [], []
     for name in names:
         if name not in installed:
