@@ -10,9 +10,8 @@
  * the X910 tree on purpose: ABL patches this DTB by phandle, so differences
  * are expressed as property and status changes wherever possible.
  *
- * Bring-up state: the pogo keyboard node is present, but its driver stays
- * off until samsung_stm32_pogo.enable=1 (opt-in, see the node below).
- * Cameras, touchscreen, PCIe0 Wi-Fi and Bluetooth are enabled.
+ * Bring-up state: cameras, touchscreen, PCIe0 Wi-Fi, Bluetooth and the pogo
+ * keyboard (untested: no S9+ cover yet) are enabled.
  */
 
 /dts-v1/;
@@ -1774,11 +1773,11 @@
 	status = "okay";
 
 	/*
-	 * Same STM32 and wiring on the X810 (covers EF-DX810/815/820/825), with
-	 * no MAX77816 booster: X810XXS5CYG1's stm32@2a has no booster or
-	 * booster_power_models (the driver ignores the disabled pogo_boost).  GPIOs as in x810-fedroid, where the EF-DX815
-	 * types.  The X810 compatible keeps the driver off unless
-	 * samsung_stm32_pogo.enable=1.
+	 * Same STM32 and wiring on the X810 (covers EF-DX810/815/820/825).
+	 * Samsung's X810 tree powers the cover from VDDO alone, with no
+	 * MAX77816 booster; the gts9pwifi compatible makes it optional.  The
+	 * EF-DX815 reports protocol model 0xfb.  Bring-up follows the
+	 * x810-fedroid port (MIT), whose owner confirmed an EF-DX815 working.
 	 */
 	pogo_keyboard: keyboard@2a {
 		compatible = "samsung,gts9pwifi-stm32-pogo";
@@ -1788,11 +1787,6 @@
 		reset-gpios = <&tlmm 13 GPIO_ACTIVE_LOW>;
 		connected-gpios = <&tlmm 62 GPIO_ACTIVE_HIGH>;
 		data-ready-gpios = <&tlmm 75 GPIO_ACTIVE_LOW>;
-		/*
-		 * pogo_boost is disabled (no MAX77816 here); the reference stays so
-		 * the phandle numbering ABL relies on does not shift.
-		 */
-		booster = <&pogo_boost>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&pogo_control>, <&pogo_irqs>;
 		wakeup-source;

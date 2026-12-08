@@ -22,7 +22,9 @@ together with Fedora.
 
 `--build PKG ...` builds before publishing; `--latest` publishes the newest
 build of everything instead of what the tablet has; RPM files on the command
-line publish exactly those; `--dry-run` shows what would change.  Without
+line publish exactly those; `--dry-run` shows what would change; `--skip NAME ...` leaves those
+packages as they are in the repository (for example `--skip gts9p-kernel`
+while the tablet runs a test kernel).  Without
 `--push` the result is committed to the packages repository but not pushed.
 
 ## What it does

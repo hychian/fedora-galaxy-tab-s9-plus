@@ -17,6 +17,8 @@ Which builds are published (from work/build/out/gts9p-rpms):
   --latest        the newest build of every package
   RPM ...         exactly these files
 --build PKG runs scripts/build-rpms.sh for those packages first.
+--skip NAME ... leaves those packages as they are in the repository (for
+example gts9p-kernel while the tablet runs a test kernel).
 
 Each chosen RPM is copied and signed (the build output is never modified),
 uploaded, and the newest KEEP versions of every package stay in the
@@ -348,6 +350,8 @@ def main():
     ap.add_argument("--tablet", default=os.environ.get("GTS9P_TABLET"),
                     help="publish the versions installed on this ssh host")
     ap.add_argument("--latest", action="store_true", help="publish the newest build of each package")
+    ap.add_argument("--skip", nargs="+", metavar="NAME", default=[],
+                    help="leave these packages as they are in the repository")
     ap.add_argument("--push", action="store_true", help="push the packages repository at the end")
     ap.add_argument("--dry-run", action="store_true", help="show what would change, change nothing")
     ap.add_argument("rpms", nargs="*", type=Path, help="publish exactly these RPMs")
@@ -373,6 +377,14 @@ def main():
         chosen = choose_tablet(a.tablet, rpms)
     else:
         die("say what to publish: --tablet HOST (or GTS9P_TABLET), --latest, or RPM files")
+
+    if a.skip:
+        names = {p: out(["rpm", "-qp", "--nosignature", "--nodigest", "--qf", "%{NAME}", str(p)])
+                 for p in chosen}
+        skipped = sorted({n for n in names.values() if n in a.skip})
+        chosen = [p for p in chosen if names[p] not in a.skip]
+        if skipped:
+            log("skipped: " + " ".join(skipped))
 
     cache = CACHE_ROOT / TAG
     fill_cache(cache)

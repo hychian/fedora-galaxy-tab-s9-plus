@@ -60,10 +60,27 @@ if [ -d "$ath11k" ]; then
 	for device in "$ath11k"/????:??:??.?; do
 		[ -L "$device" ] || continue
 		bdf=${device##*/}
-		if printf '%s' "$bdf" > "$ath11k/unbind"; then
-			ath11k_bdfs="$ath11k_bdfs $bdf"
-			log "detached Wi-Fi $bdf for the cycle"
-		fi
+		# ath11k may still be booting its firmware when this unit starts
+		# (seen at 0.5 s after probe began): unbinding then fails, and the
+		# cycle runs with Wi-Fi attached and times out in its suspend.
+		# Wait for the wiphy (registered once the firmware is up), then
+		# retry the unbind a few times.
+		waited=0
+		while [ ! -d "$device/ieee80211" ] && [ "$waited" -lt 20 ]; do
+			sleep 1
+			waited=$((waited + 1))
+		done
+		tries=0
+		while [ "$tries" -lt 5 ]; do
+			if printf '%s' "$bdf" > "$ath11k/unbind" 2>/dev/null; then
+				ath11k_bdfs="$ath11k_bdfs $bdf"
+				log "detached Wi-Fi $bdf for the cycle"
+				break
+			fi
+			tries=$((tries + 1))
+			sleep 1
+		done
+		[ "$tries" -lt 5 ] || log "could not detach Wi-Fi $bdf; cycling with it attached"
 	done
 fi
 rebind_ath11k() {
