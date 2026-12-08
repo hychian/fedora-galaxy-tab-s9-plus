@@ -57,7 +57,7 @@ jobs:
         run: |
           dnf5 -y -q install --setopt=install_weak_deps=False \
             git-core tar gzip zstd findutils diffutils which hostname perl \
-            clang lld llvm make bc flex bison openssl-devel elfutils-libelf-devel \
+            clang lld llvm make bc flex bison openssl openssl-devel elfutils-libelf-devel \
             dwarves dtc python3 cpio kmod rsync lz4 patch gcc ncurses-devel
           clang --version | head -1
           major=$(clang -dumpversion | cut -d. -f1)
