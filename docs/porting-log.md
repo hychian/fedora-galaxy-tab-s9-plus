@@ -3366,3 +3366,14 @@ build, with updates on either side safe for the other
   manual `firmware_update` expects; nothing is flashed automatically.
 - **Pending on the tablet:** install, enable, attach the EF-DX815, type,
   detach/reattach, suspend with the cover.
+- **Package.** `gts9p-kernel-7.2.9-802.gitbdc078d.k7fdac99a` (aarch64),
+  built with `scripts/build-rpms.sh` from that kernel. Against the published
+  `7.2.9-772.git429aada`: identical file list and `uname -r`
+  (`7.2.9-dirty`), identical `init_boot`, `dtbo`, vendor ramdisk (Bluetooth
+  firmware included), vendor cmdline and bootconfig; the vendor_boot DTB
+  differs only in the keyboard node. Compiler clang 23.1.6 (published:
+  23.1.5). Not installed: the tablet was not reachable.
+- **Host notes.** The Bazzite host lacks mkbootimg/avbtool and the
+  container lacked patch and a real dtc (`~/.local/bin/dtc` is a wrapper
+  into another container); `stage-android-tools.sh` works from Fedora's
+  android-tools with `PMOS_ROOTFS_CHROOT=/`.
