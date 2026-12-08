@@ -3305,3 +3305,40 @@ coloured pixels and slow or failed focus on the rear main camera, and the
 - **Freeze.**  The owner traced the frozen frames to GNOME Camera itself.
 - **Login screen.**  While nobody is logged in, GDM's own WirePlumber holds
   the cameras; they are free once the owner logs in.
+
+## 2026-12-07: S Pen re-pairing, keyboard cover (untested), rails in sleep
+
+**S Pen.** Symptom (owner): several attempts to connect, and Galaxy
+Companion stuck on "Preparing remote features" with air actions dead. A
+btmon capture showed the cause: each LE connection reached encryption and
+the pen answered `PIN or Key Missing`; BlueZ disconnected with reason
+Authentication and, the pen being trusted, reconnected 8–10 s later, the same
+way, 21 times in 3.5 minutes.  The pen had lost this host's key, as it does
+after One UI pairs it on the same Bluetooth address.  The pairing helper only
+repaired after two of its own Connect calls timed out, which BlueZ's
+automatic reconnects never were.  Galaxy Companion 5212f4a listens for
+`Device1.Disconnected`: an authentication reason on the paired pen replaces
+the bond at once when docked, and drops it when undocked so the loop stops
+and the next dock pairs.  On the tablet: "Recovering S Pen key the pen no
+longer has", bond removed, dock pairing window, then 56 GATT objects and
+GestureAvailable true.  Separately, at boot the helper's first Connect can
+time out while `bluetoothd` restarts after the address service sets
+Samsung's address; the dock retry covers that.
+
+**Keyboard cover.** From the x810-fedroid Fedora port (MIT), whose owner
+reports an EF-DX815 working: its controller-recovery patch, written for the
+original port's driver, applied to ours unchanged; by hand, the S9+
+compatible `samsung,gts9pwifi-stm32-pogo` with the MAX77816 booster optional
+(Samsung's X810 tree has none) and the EF-DX815 protocol model 0xfb. The DTS
+enables keyboard@2a on i2c15 with that compatible.  The cover firmware blob
+on the S9+ is byte-identical to the X910's, so the X910's unattended V37
+restore would pass its hash pin here: a gts9p-device drop-in sets
+`GTS9U_ALLOW_POGO_FLASH=NO`.  Galaxy Companion's S9+ profile lists the four
+covers.  Nothing is physically tested: the owner has no cover.
+
+**Rails in sleep.** Kernel 794 adds `qcom_rpmh_regulator.sleep_off`
+(docs/sleep.md): l1b must stay on (the audio DSP's VA path fails to resume),
+l13b off breaks the Wacom's dock and charging controller (727 dock events on
+one boot against 1–2 before), l16b resumes cleanly; tonight is a whole night
+with l16b off.  `publish-packages.py --skip` keeps a test kernel out of the
+repository.

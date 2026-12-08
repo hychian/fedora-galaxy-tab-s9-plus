@@ -23,7 +23,7 @@ like any Fedora system.
 | S Pen BLE | ✅ | Pairing, battery, air gestures and pointer mode |
 | [Galaxy Companion](https://github.com/kat1ewolf/galaxy-companion) | ✅ | Device settings and dual boot |
 | Power and volume buttons | ✅ | Power, wake and volume |
-| Keyboard cover | ❌ | Needs a driver change for the S9+ covers |
+| Keyboard cover | ❓ | Driver support for the S9+ covers (EF-DX810/815/820/825), untested |
 | Wi-Fi | ✅ | QCA6490, ath11k, with Samsung's MAC address |
 | Bluetooth | ✅ | Pairing, audio and the S Pen |
 | Speakers | 🟡 | Tuned, with an equalizer; the amplifiers' protection runs with the tablet's own calibration, still being validated |
@@ -190,7 +190,7 @@ installation.
 
 - **Battery while asleep:** suspend works, but the tablet uses about ten
   times more power asleep than Android does ([sleep.md](docs/sleep.md)).
-- **Keyboard cover:** not supported yet.
+- **Keyboard cover:** supported by the driver but untested; reports welcome.
 - **Charging:** about 15 W with most chargers; PPS "super fast" charging
   only partly works.
 - **Speakers:** GNOME lists the raw speakers as "Built-in speakers (4x
@@ -249,6 +249,9 @@ hardware before a component is marked as working.
 
 ## Credits
 
+- The cover keyboard support borrows from the
+  [x810-fedroid](https://github.com/iamSlightlyWind/x810-fedroid) Fedora port
+  for the Galaxy Tab S9+.
 - This project wouldn't have been possible without
   [agcarbajo's](https://github.com/agcarbajo)
   [Ubuntu port to the Galaxy Tab S9 Ultra](https://github.com/agcarbajo/ubuntu-galaxy-tab-s9-ultra),
