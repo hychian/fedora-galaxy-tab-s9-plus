@@ -3342,3 +3342,15 @@ l13b off breaks the Wacom's dock and charging controller (727 dock events on
 one boot against 1–2 before), l16b resumes cleanly; tonight is a whole night
 with l16b off.  `publish-packages.py --skip` keeps a test kernel out of the
 repository.
+
+**Kernel 800 and a boot race.** Kernel 800 (keyboard) installed with the
+owner's OK.  Without a cover the driver probes quietly: no booster, STM32
+bootloader reachable (product 0x460, application V37), "controller ready
+(connected=0)", and the firmware unit skips writing.  But on three boots the
+panel cold-boot recovery failed: the unit now started before ath11k had
+finished booting its firmware, so its unbind failed, the platform suspend
+cycle ran with Wi-Fi attached and ath11k and hci_uart_qca timed out (-110).
+A latent race, exposed by the new boot timing.  gts9p-device 802 waits for
+the wiphy before unbinding and retries; two reboots: Wi-Fi detached, cycle
+done, panel ID 80 00 05, no failed suspend.  Published (gts9p-kernel 800,
+gts9p-device 802, galaxy-companion 138) with the owner's go-ahead.
