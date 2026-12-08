@@ -10,6 +10,7 @@ and boot chain) are kept in [reference/](reference/README.md).
 | [hardware-status.md](hardware-status.md) | **What works today**: working / partial / untested / not working, with evidence |
 | [Roadmap.md](Roadmap.md) | The owner's goals, in order of importance |
 | [building.md](building.md) | Building the Fedora installation image from scratch |
+| [ci-kernel.md](ci-kernel.md) | The kernel workflow in GitHub Actions, with the firmware from a private release |
 | [publishing.md](publishing.md) | Signing the port's RPMs and publishing them to the dnf repository |
 | [flashing.md](flashing.md) | TWRP and vbmeta for the S9+, and putting TWRP back after One UI replaces it |
 | [dual-boot-lineage.md](dual-boot-lineage.md) | Dual boot beside LineageOS instead of One UI: what each side writes, vbmeta, safe updates |

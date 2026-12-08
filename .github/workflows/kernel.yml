@@ -1,0 +1,147 @@
+name: Kernel
+# Builds the SM-X810 kernel and, when the firmware secret is set, the
+# gts9p-kernel RPM with its boot set.
+#
+# The boot set (vendor_boot) carries Bluetooth firmware that cannot be
+# published, so:
+#  - the kernel job has no secrets and uploads only firmware-free outputs
+#    (Image.gz, the DTB, modules) as a workflow artifact;
+#  - the package job reads vendor-firmware.tar from a release of a PRIVATE
+#    repository and uploads the RPM there, never as a public artifact.
+#
+# Secret FIRMWARE_TOKEN (environment "private-firmware"): a fine-grained token
+# limited to that private repository, with Contents read and write.
+# Variable FIRMWARE_REPO: owner/name of the private repository.  Its release
+# FIRMWARE_TAG (default "firmware") holds vendor-firmware.tar.
+on:
+  workflow_dispatch:
+  push:
+    branches: [x810-improvements]
+    paths:
+      - 'kernel/**'
+      - 'boot/**'
+      - 'configs/vendor_boot/**'
+      - 'packages/gts9p-kernel/**'
+      - 'scripts/build-mainline-kernel.sh'
+      - 'scripts/fetch-mainline.sh'
+      - 'scripts/stage-performance-overlay.sh'
+      - 'scripts/pin-sm8550-pcie-iommu-map.py'
+      - 'scripts/build-android-v4-bundle.sh'
+      - 'scripts/gts9p/build-boot-set.sh'
+      - '.github/workflows/kernel.yml'
+permissions:
+  contents: read
+concurrency:
+  group: kernel-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The scripts expect the repository under this name inside PORT_DIR.
+  REPO_DIR: ubuntu-galaxy-tab-s9-ultra
+
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ${{ env.REPO_DIR }}
+          persist-credentials: false
+          fetch-depth: 0   # the package release number counts commits
+
+      - name: Install the kernel toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang lld llvm make bc flex bison libssl-dev libelf-dev dwarves \
+            device-tree-compiler python3 cpio kmod rsync zstd lz4 patch
+          clang --version | head -1
+
+      - name: Restore the pinned Linux checkout
+        uses: actions/cache@v4
+        with:
+          path: work/build/linux-mainline
+          key: linux-${{ hashFiles(format('{0}/scripts/fetch-mainline.sh', env.REPO_DIR)) }}
+
+      - name: Build the kernel
+        working-directory: ${{ env.REPO_DIR }}
+        run: |
+          export UBUNTU_WORKDIR=$GITHUB_WORKSPACE/work/build
+          bash scripts/fetch-mainline.sh
+          KERNEL_SRC=$UBUNTU_WORKDIR/linux-mainline BUILD_WIFI_MODULES=1 \
+            bash scripts/build-mainline-kernel.sh
+
+      - name: Pack the firmware-free outputs
+        run: |
+          out=work/build/out/kernel-gts9uwifi
+          tar -C "$out" -czf kernel-gts9uwifi.tar.gz .
+          sha256sum kernel-gts9uwifi.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel-gts9uwifi
+          path: kernel-gts9uwifi.tar.gz
+          retention-days: 14
+
+  package:
+    needs: kernel
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    environment: private-firmware
+    if: ${{ vars.FIRMWARE_REPO != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ${{ env.REPO_DIR }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: kernel-gts9uwifi
+
+      - name: Install podman
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends podman
+          podman --version
+
+      - name: Unpack the kernel
+        run: |
+          mkdir -p work/build/out/kernel-gts9uwifi work/build/build
+          tar -C work/build/out/kernel-gts9uwifi -xzf kernel-gts9uwifi.tar.gz
+
+      - name: Fetch the firmware from the private release
+        env:
+          GH_TOKEN: ${{ secrets.FIRMWARE_TOKEN }}
+          FIRMWARE_REPO: ${{ vars.FIRMWARE_REPO }}
+          FIRMWARE_TAG: ${{ vars.FIRMWARE_TAG || 'firmware' }}
+        run: |
+          mkdir -p device-info/info/firmware
+          gh release download "$FIRMWARE_TAG" -R "$FIRMWARE_REPO" \
+            -p vendor-firmware.tar -p SHA256SUMS -D device-info/info/firmware
+          (cd device-info/info/firmware && sha256sum -c --ignore-missing SHA256SUMS)
+
+      - name: Build gts9p-kernel
+        working-directory: ${{ env.REPO_DIR }}
+        run: |
+          export PORT_DIR=$GITHUB_WORKSPACE
+          export KERNEL_OUT_DIR=$GITHUB_WORKSPACE/work/build/out/kernel-gts9uwifi
+          scripts/build-rpms.sh gts9p-kernel
+
+      - name: Upload the RPM to the private release
+        env:
+          GH_TOKEN: ${{ secrets.FIRMWARE_TOKEN }}
+          FIRMWARE_REPO: ${{ vars.FIRMWARE_REPO }}
+        run: |
+          tag=gts9p-kernel-$(git -C "$REPO_DIR" rev-parse --short HEAD)-${{ github.run_number }}
+          cd work/build/out/gts9p-rpms
+          sha256sum gts9p-kernel-*.rpm > SHA256SUMS
+          gh release create "$tag" -R "$FIRMWARE_REPO" --target main \
+            --title "$tag" --notes "Built by ${{ github.repository }} run ${{ github.run_id }}" \
+            gts9p-kernel-*.rpm SHA256SUMS
+
+      - name: Remove the firmware from the runner
+        if: always()
+        run: rm -rf device-info work/build/out/gts9p-rpms
