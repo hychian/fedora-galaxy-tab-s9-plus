@@ -3354,3 +3354,37 @@ A latent race, exposed by the new boot timing.  gts9p-device 802 waits for
 the wiphy before unbinding and retries; two reboots: Wi-Fi detached, cycle
 done, panel ID 80 00 05, no failed suspend.  Published (gts9p-kernel 800,
 gts9p-device 802, galaxy-companion 138) with the owner's go-ahead.
+
+**Subsystems, factory reset, double tap, 3.36 GHz (2026-12-07).**
+Galaxy Companion gained a Subsystems page.  x86: Fedora's FEX-Emu through
+dnf, its global `Config.json` (the root filesystem it needs, memory
+ordering, graphics thunks) and QEMU's x86 binfmt entries masked while FEX is
+on.  Android: Droidloom, whose aarch64 packages exist only for Arch Linux
+ARM; `scripts/build-droidloom-rpms.sh` converts them to RPMs the way
+Droidloom makes its own x86_64 ones.  Its GPU detection accepted only the
+combined `msm`/`msm_dpu` device, not the render-only `adreno` one that
+`msm.separate_gpu_kms=1` gives, so the programs that detect it are rebuilt
+from the same release with a one-line patch (`packaging/droidloom`).  With
+it Android 17 boots on the Adreno under enforcing SELinux and the doctor's
+14 checks pass; the kernel now has binderfs for Droidloom's private Binder.
+Factory reset (Dualboot page): a marker and a boot-time service before GDM;
+container-tested only.
+
+Double tap to wake: the stock module's sponge write (`AA 00 00 20`, notify
+`C0 00 00`), low-power opmode (`31 01`) and gesture event (eid 2, type 1,
+id 1).  The first try woke the tablet right after every suspend.  With a
+debug parameter logging every event: entering low-power mode with the
+display already off queues an `f3 c2` error (Android enters it before the
+panel turns off), and the clear-all-events command queues an echo; either
+keeps the level IRQ asserted, which wakes at once once armed.  Draining the
+queue with the IRQ off before arming fixed it (three 40 s timed sleeps, all
+woken by the RTC); owner confirmed the gesture works.  A fingerprint glitch
+in that session was the power key suspending mid-verify during the wake
+loop.
+
+3.36 GHz: tuned allows boost only in Performance.  Reading the prime
+domain's EPSS registers: the LUT's entries 20 and up are 3.36 GHz single-core
+turbo (lval 175, `core_count` 1), and writing perf index 20 or 21 directly
+is accepted (`perf_state` reads it back) but the domain stays at lval 154
+(2.96 GHz) with no DCVSH throttling interrupt.  Something outside Linux
+(the firmware's turbo/power limits) holds it; unresolved.
