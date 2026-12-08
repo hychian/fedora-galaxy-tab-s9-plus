@@ -2,8 +2,10 @@
 
 `.github/workflows/kernel.yml` builds the kernel on every push to
 `x810-improvements` that touches the kernel or the boot set, and on demand
-(Actions → Kernel → Run workflow). It runs on GitHub's arm64 runners, so the
-Fedora aarch64 containers need no emulation.
+(Actions → Kernel → Run workflow). The `kernel` job cross-builds on an
+x86_64 runner inside a Fedora 45 container (clang 23), like the local
+builds, so its configuration matches the published kernels; `package` runs
+on an arm64 runner, so its Fedora aarch64 containers need no emulation.
 
 | Job | Secrets | Output |
 |---|---|---|

@@ -41,7 +41,11 @@ env:
 
 jobs:
   kernel:
-    runs-on: ubuntu-24.04-arm
+    # x86_64 host, cross-building arm64 (LLVM=1), as the local builds do.
+    # On a native arm64 host the build tools (resolve_btfids' libsubcmd)
+    # include Fedora 45's arm64 <asm/sigcontext.h>, which uses __u128, a type
+    # Linux 7.2.9's tools/include does not define.
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     # Fedora 45, as in docs/building.md: its clang 23 gives the same kernel
     # configuration as the published packages.  Ubuntu's clang 18 turns on
