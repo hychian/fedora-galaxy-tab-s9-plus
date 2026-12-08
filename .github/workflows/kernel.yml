@@ -104,8 +104,17 @@ jobs:
       - name: Install podman
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends podman
+          sudo apt-get install -y --no-install-recommends \
+            podman lz4 cpio device-tree-compiler python3
           podman --version
+
+      - name: Stage the Android boot-image tools
+        run: |
+          mkdir -p work/build
+          podman run --rm -v "$GITHUB_WORKSPACE:/w:z" registry.fedoraproject.org/fedora:45 \
+            bash -euo pipefail -c 'dnf5 -q -y install android-tools python3 >/dev/null
+              UBUNTU_WORKDIR=/w/work/build PMOS_ROOTFS_CHROOT=/ \
+                bash /w/'"$REPO_DIR"'/scripts/stage-android-tools.sh'
 
       - name: Unpack the kernel
         run: |
