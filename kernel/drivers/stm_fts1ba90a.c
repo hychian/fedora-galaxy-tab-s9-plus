@@ -500,6 +500,8 @@ static int fts_enter_lowpower(struct fts_ts *ts)
 	const u8 flag = FTS_LP_DOUBLE_TAP;
 	int ret;
 
+	static const u8 clear = FTS_CMD_CLEAR_ALL_EVENT;
+
 	ret = fts_write_sponge(ts, FTS_SPONGE_LP_FLAG, &flag, 1);
 	if (!ret)
 		ret = fts_set_opmode(ts, FTS_OPMODE_LOWPOWER);
@@ -507,8 +509,19 @@ static int fts_enter_lowpower(struct fts_ts *ts)
 		dev_warn(dev, "cannot enter low-power mode: %d\n", ret);
 		return ret;
 	}
+	/*
+	 * The controller answers the mode change with events of its own, and
+	 * its level-triggered IRQ stays asserted until they are read: armed as
+	 * a wake source now, it would wake the system at once.  Let it settle,
+	 * empty its queue, and only then arm the wake.
+	 */
+	disable_irq(ts->client->irq);
+	msleep(50);
+	fts_write(ts, &clear, 1);
+	msleep(10);
 	reinit_completion(&ts->resumed);
 	WRITE_ONCE(ts->lowpower, true);
+	enable_irq(ts->client->irq);
 	enable_irq_wake(ts->client->irq);
 	return 0;
 }
