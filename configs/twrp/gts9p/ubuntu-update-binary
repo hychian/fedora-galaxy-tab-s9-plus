@@ -487,8 +487,9 @@ VBMETA_TARGET="$(resolve_part vbmeta)"
 VBMETA_READ_ONLY="$(blockdev --getro "$VBMETA_TARGET" 2>/dev/null || echo 1)"
 SKIP_VBMETA=0
 VBMETA_FLAGS="$(dd if="$VBMETA_TARGET" bs=1 skip=120 count=4 2>/dev/null | od -An -tx1 | tr -d ' \n')"
-if [ "$VBMETA_FLAGS" = "00000002" ]; then
-    # Already disabled: leave it byte for byte, so Android's data key holds.
+if [ "$VBMETA_FLAGS" = "00000002" ] || [ "$VBMETA_FLAGS" = "00000003" ]; then
+    # Verification already disabled (the port's flags 2, or LineageOS's
+    # signed flags 3): leave it byte for byte, so Android's data key holds.
     SKIP_VBMETA=1
 elif [ "$VBMETA_READ_ONLY" = "1" ]; then
     abort "vbmeta is read-only and does not have AVB flags 2"

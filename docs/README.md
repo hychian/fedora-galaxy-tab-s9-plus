@@ -12,6 +12,7 @@ and boot chain) are kept in [reference/](reference/README.md).
 | [building.md](building.md) | Building the Fedora installation image from scratch |
 | [publishing.md](publishing.md) | Signing the port's RPMs and publishing them to the dnf repository |
 | [flashing.md](flashing.md) | TWRP and vbmeta for the S9+, and putting TWRP back after One UI replaces it |
+| [dual-boot-lineage.md](dual-boot-lineage.md) | Dual boot beside LineageOS instead of One UI: what each side writes, vbmeta, safe updates |
 | [galaxy-companion.md](galaxy-companion.md) | Galaxy Companion's S9+ profile and the Dualboot APK |
 | [sleep.md](sleep.md) | **Sleep status**: light/deep sleep, battery drain and its known causes |
 | [wifi.md](wifi.md) | **Wi-Fi reference**: what ships, the 5 GHz front-end fix in the BDF, test tools and safety rules |

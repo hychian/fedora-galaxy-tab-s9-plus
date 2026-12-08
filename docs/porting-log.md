@@ -3305,3 +3305,33 @@ coloured pixels and slow or failed focus on the rear main camera, and the
 - **Freeze.**  The owner traced the frozen frames to GNOME Camera itself.
 - **Login screen.**  While nobody is logged in, GDM's own WirePlumber holds
   the cameras; they are free once the owner logs in.
+
+## 2026-12-07: dual boot with LineageOS, vbmeta kept
+
+The owner wants Fedora beside the unofficial LineageOS 23.2 `gts9pwifi`
+build, with updates on either side safe for the other
+([dual-boot-lineage.md](dual-boot-lineage.md)).
+
+- **Baseline.** Release 1.0.0 (`522e2af`) and `gts9p-port` at `cba1d7a`
+  (five sleep-diagnostic commits since the release, all opt-in).
+- **What LineageOS writes** (its 2026-12-07 ROM ZIP, read off-device):
+  `boot`, `dtbo`, `init_boot`, `vbmeta`, `vbmeta_system`, `vendor_boot` and
+  the dynamic partitions; `recovery.img` is in the ZIP but not written. Its
+  `vbmeta.img` has AVB flags 3 and is signed with its own key. Its fstab
+  encrypts `/data` with hardware-wrapped metadata keys.
+- **Cause.** The S9+ install ZIP kept `vbmeta` only when its flags were
+  exactly 2; with LineageOS's flags 3 it wrote the port's unsigned flags-2
+  `vbmeta`, changing the verified-boot key LineageOS's wrapped data keys
+  depend on. Simulated with the installer's own vbmeta block; not
+  reproduced on the tablet.
+- **Fix.** `scripts/gts9p/make-installers.py` keeps flags 2 or 3 byte for
+  byte (verification off either way); flags 0/1 are still replaced, or
+  refused when `vbmeta` is read-only. Regression test
+  `scripts/test-installer-vbmeta.sh`: failed 2 of 7 cases before the fix,
+  7 of 7 after.
+- **Dualboot app on LineageOS.** The ROM and Aegis kernels are
+  uncompressed in `boot.img` and carry `Linux version <release> `, so the
+  app's kernel check works without `magiskboot`; it still needs root.
+- **Pending on the tablet:** ABL starting Fedora with LineageOS's flags-3
+  `vbmeta`; the first install over LineageOS; switching both ways; a
+  LineageOS update followed by a switch.

@@ -34,6 +34,7 @@ when it became S9+-only; see git history) has a row here; the few that do not ex
 | Mainline boot chain (ABL accepts kernel + gts9pwifi DTB) | ✅ | ✅ | Android boot header v4, appended DTB, legacy-LZ4 `init_boot`, same as the X910. The X910 DTB stays byte-identical to its release<br>**Fedora:** Same boot images; busybox `init_boot` ramdisk hands over to systemd |
 | Internal UFS, root on `linuxroot` | ✅ | ✅ | Every LUN and partition label matches the PIT. Filesystem grows on first boot<br>**Fedora:** Grew to 228 GB on first boot |
 | Dual boot beside One UI | ✅ | ✅ | Split ZIP (50/50) and install ZIP by sideload. TWRP and `twrp-boot-set.sh` remain the fallback for restoring Android's boot set<br>**Fedora:** Switching to Android and back works, and TWRP stays with the gts9p-keep-twrp Magisk module (owner, 2026-12-03) |
+| Dual boot beside LineageOS 23.2 | ⏸ | ❔ | **Fedora:** designed and checked off-device ([dual-boot-lineage.md](dual-boot-lineage.md)); the install ZIP now keeps LineageOS's flags-3 `vbmeta`. Not yet tried on the tablet |
 | Switching systems from the UI | ✅ | ✅ | Confirmed by the owner. Galaxy Companion's Dualboot page / Quick Settings button on Ubuntu, and the Dualboot app (debug build with the S9+ profile) on Android ([galaxy-companion.md](galaxy-companion.md))<br>**Fedora:** Works from Galaxy Companion (owner, 2026-12-03) |
 | Update ZIPs (keep account and data) | ✅ | ⏸ | Overlay ZIPs sideloaded many times<br>**Fedora:** No Fedora update ZIP yet |
 | microSD | ❔ | ❔ |  |

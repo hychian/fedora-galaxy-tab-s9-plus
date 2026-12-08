@@ -39,6 +39,12 @@ IDENTITY = [
 # so any vbmeta change wipes One UI's data (docs/reference/dual-boot.md).  On the S9+
 # the disabled vbmeta is flashed once with Heimdall; from then on the
 # installer keeps whatever vbmeta is there as long as it has AVB flags 2.
+#
+# LineageOS writes its own vbmeta, signed with its key, with flags 3
+# (hashtree and verification disabled).  Verification is already off, which
+# is all Linux needs; replacing it with the unsigned flags-2 image would
+# change the verified-boot key and lose LineageOS's wrapped data keys.  So
+# flags 3 is kept byte for byte too (scripts/test-installer-vbmeta.sh).
 VBMETA_OLD = '''SKIP_VBMETA=0
 if [ "$VBMETA_READ_ONLY" = "1" ]; then
     VBMETA_FLAGS="$(dd if="$VBMETA_TARGET" bs=1 skip=120 count=4 2>/dev/null | od -An -tx1 | tr -d ' \\n')"
@@ -49,8 +55,9 @@ fi
 '''
 VBMETA_NEW = '''SKIP_VBMETA=0
 VBMETA_FLAGS="$(dd if="$VBMETA_TARGET" bs=1 skip=120 count=4 2>/dev/null | od -An -tx1 | tr -d ' \\n')"
-if [ "$VBMETA_FLAGS" = "00000002" ]; then
-    # Already disabled: leave it byte for byte, so Android's data key holds.
+if [ "$VBMETA_FLAGS" = "00000002" ] || [ "$VBMETA_FLAGS" = "00000003" ]; then
+    # Verification already disabled (the port's flags 2, or LineageOS's
+    # signed flags 3): leave it byte for byte, so Android's data key holds.
     SKIP_VBMETA=1
 elif [ "$VBMETA_READ_ONLY" = "1" ]; then
     abort "vbmeta is read-only and does not have AVB flags 2"
