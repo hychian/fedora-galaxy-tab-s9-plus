@@ -96,7 +96,7 @@ copia de origen para poder detectar divergencias futuras.
 | `kernel/drivers/sm5440_direct.c` | `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/sm5440_direct.c` | `fd6ce815cfa8718d2ad0d01ea3cc712d93e73b7b2acb2a1ac18e6b7537852a34` |
 | `kernel/drivers/sm5714_battery.c` | `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/sm5714_battery.c` | `91e5766a09c91df4cdfb0f7ffbe297e68ab8e2b8c0392d777995fc56e50a656f` |
 | `kernel/drivers/sm5714_usbpd.c` | `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/sm5714_usbpd.c` | `f51803065b130427c1f733be595bd3230eca02c69f723c6a490774d6f7dd3a92` |
-| `kernel/drivers/samsung_stm32_pogo.c` | Adaptación mainline del protocolo de `kernel/vendor/samsung-stm32-pogo/` | Véase `kernel/vendor/samsung-stm32-pogo/SHA256SUMS` |
+| `kernel/drivers/samsung_stm32_pogo.c` | Adaptación mainline del protocolo de `kernel/vendor/samsung-stm32-pogo/`; soporte SM-X810 (EF-DX815, sin booster, recuperación NRST) fusionado desde x810-fedroid `kernel/files/samsung_stm32_pogo.c` (a4ecedb) | Véase `kernel/vendor/samsung-stm32-pogo/SHA256SUMS` |
 | `kernel/patches/add-samsung-sec-log-console.patch` | `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/add-samsung-sec-log-console.patch` | `8a0d84ca1a2e32c937edca91752379429e42563a3308f1b880381191e6b3bfba` |
 | `kernel/patches/build-wcn-pcie-providers-in.patch` | `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/build-wcn-pcie-providers-in.patch` | `279b162777a99f533eb09377270003ceef82c692e6de7faecbb47580182e5678` |
 | `kernel/patches/configure-nxp-ptn3222-from-dt.patch` | `pmaports/device/testing/linux-samsung-gts9uwifi-mainline/configure-nxp-ptn3222-from-dt.patch` | `80332e96ee5b468b1183e239ff1e8cdf663a688808e6d13b66047767adbbc0b7` |

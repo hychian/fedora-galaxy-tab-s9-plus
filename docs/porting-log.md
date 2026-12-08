@@ -3335,3 +3335,34 @@ build, with updates on either side safe for the other
 - **Pending on the tablet:** ABL starting Fedora with LineageOS's flags-3
   `vbmeta`; the first install over LineageOS; switching both ways; a
   LineageOS update followed by a switch.
+
+## 2026-12-07: keyboard cover (EF-DX815) ported from x810-fedroid, off by default
+
+- **Baseline.** `gts9p-port` built unchanged (worktree at `36a264a`, clang
+  23.1.6 in a Fedora 45 container): Image.gz `6f465a44…`, DTB `b9cc4ed0…`.
+  The keyboard node was `samsung,gts9u-stm32-pogo`, `status = "disabled"`,
+  and the driver required the X910's MAX77816 booster.
+- **Source.** x810-fedroid (`a4ecedb`, Linux 7.2.0), where the owner's
+  EF-DX815 types: X810 compatible `samsung,gts9pwifi-stm32-pogo`, model
+  0xfb, booster optional on the X810, NRST held/serialised against the VDDO
+  cut, deferred recovery after a failed read, invalid-frame recovery and a
+  `recover` sysfs control. GPIOs, pinctrl and the VDDO regulator in its DT
+  are identical to this tree's.
+- **Merge.** Three-way (`git merge-file`) with `d6a04f9` as the closest
+  common ancestor: no conflicts. This tree's later work stays (backlight
+  booster raise for DX915/DX925, Caps-on deferral); the raise now also
+  requires a booster, so it never runs on the X810.
+- **Default-off.** `samsung_stm32_pogo.enable` (0644, default 0) gates
+  probe for the X810 compatible only; writing 1 binds the driver at once.
+  The X910 is unchanged.
+- **DT.** Node enabled with the X810 compatible. Dropping the
+  `booster = <&pogo_boost>` reference renumbered every later phandle
+  (dtc no longer gave the disabled `pogo_boost` one), and ABL patches this
+  DTB by phandle; the reference stays and the driver treats a disabled
+  booster as none on the X810. Decompiled DTB against the baseline: only
+  the compatible and the removed `status` differ, no phandle changes.
+- **Keyboard MCU firmware.** One UI 8.5 (X810XXS6EZI2) ships
+  `keyboard_stm/stm32_gts9family.bin` V37, 52132 bytes, which the driver's
+  manual `firmware_update` expects; nothing is flashed automatically.
+- **Pending on the tablet:** install, enable, attach the EF-DX815, type,
+  detach/reattach, suspend with the cover.

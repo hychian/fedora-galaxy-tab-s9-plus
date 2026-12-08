@@ -39,6 +39,7 @@
 #define POGO_MAX_PAYLOAD	100
 #define POGO_MODEL_EF_DX925	0xd3
 #define POGO_MODEL_EF_DX920	0xd6
+#define POGO_MODEL_EF_DX815	0xfb
 #define POGO_HALL_LID_OPEN	2
 
 #define MAX77816_CONFIG1	0x02
@@ -79,6 +80,40 @@
  * wake opt-in so attaching the keyboard cannot cause an immediate resume.
  */
 static bool pogo_connection_wakeup;
+static struct i2c_driver samsung_pogo_driver;
+
+/*
+ * The SM-X810 cover keyboard (EF-DX815) is new on this port, so it ships
+ * default-off: without samsung_stm32_pogo.enable=1 the driver leaves the
+ * X810 controller alone (no VDDO, GPIO or I2C traffic).  Writing 1 to
+ * /sys/module/samsung_stm32_pogo/parameters/enable binds it at once; 0 only
+ * takes effect at the next probe (unbind it through sysfs to stop now).
+ * The SM-X910 is not affected.
+ */
+static bool pogo_x810_enable;
+static bool pogo_driver_registered;
+
+static int pogo_enable_set(const char *val, const struct kernel_param *kp)
+{
+	bool was = pogo_x810_enable;
+	int ret = param_set_bool(val, kp);
+
+	if (ret)
+		return ret;
+	/* At boot the driver is not registered yet; probe reads the value. */
+	if (pogo_x810_enable && !was && READ_ONCE(pogo_driver_registered))
+		ret = driver_attach(&samsung_pogo_driver.driver);
+	return ret;
+}
+
+static const struct kernel_param_ops pogo_enable_ops = {
+	.set = pogo_enable_set,
+	.get = param_get_bool,
+};
+module_param_cb(enable, &pogo_enable_ops, &pogo_x810_enable, 0644);
+MODULE_PARM_DESC(enable,
+		 "Drive the SM-X810 cover keyboard controller (default: off)");
+
 module_param_named(connection_wakeup, pogo_connection_wakeup, bool, 0644);
 MODULE_PARM_DESC(connection_wakeup,
 		 "allow the pogo connection GPIO to wake the system");
@@ -99,6 +134,7 @@ struct samsung_pogo {
 	struct delayed_work connection_work;
 	struct delayed_work application_work;
 	struct mutex lock;
+	struct mutex recovery_lock;
 	struct mutex power_lock;
 	int data_irq;
 	int connection_irq;
@@ -108,11 +144,11 @@ struct samsung_pogo {
 	atomic_t caps_on_defer_header;
 	u8 flash_version[4];
 	u8 app_version[4];
-	u16 last_key_event;
 	bool attached;
 	bool bootloader_reachable;
 	bool data_irq_enabled;
 	bool powered;
+	bool reset_on_reconnect;
 	bool wake_enabled;
 	bool lid_closed;
 	atomic64_t data_irq_count;
@@ -123,6 +159,10 @@ struct samsung_pogo {
 	atomic64_t key_event_count;
 	atomic64_t recovery_count;
 	atomic64_t read_retry_release_count;
+	atomic64_t event_read_errors;
+	atomic64_t recovery_gate_skips;
+	atomic64_t invalid_key_events;
+	int last_event_error;
 	atomic64_t touchpad_packets;
 	atomic64_t touchpad_bad_packets;
 	atomic64_t init_attempts;
@@ -131,6 +171,7 @@ struct samsung_pogo {
 
 static int samsung_pogo_input_event(struct input_dev *input,
 				    unsigned int type, unsigned int code, int value);
+static int samsung_pogo_initialize_application(struct samsung_pogo *pogo);
 static void samsung_pogo_set_data_irq(struct samsung_pogo *pogo, bool enable);
 static void samsung_pogo_release_keys(struct samsung_pogo *pogo);
 static void samsung_pogo_release_touchpad(struct samsung_pogo *pogo);
@@ -139,6 +180,9 @@ static int samsung_pogo_booster_write(struct samsung_pogo *pogo, u8 reg, u8 valu
 static const char *samsung_pogo_model_name(u8 protocol_model,
 					   const u8 version[4])
 {
+	/* EF-DX815 is the X810 cover-keyboard protocol model. */
+	if (protocol_model == POGO_MODEL_EF_DX815)
+		return "Book Cover Keyboard (EF-DX815)";
 	/* Mirror stm32_read_version() from Samsung's X910 source. */
 	if (protocol_model == 0xd1 || protocol_model == 0xd2)
 		return "Book Cover Keyboard (EF-DX900)";
@@ -183,6 +227,29 @@ static void samsung_pogo_power_off(void *data)
 	mutex_unlock(&pogo->power_lock);
 }
 
+static bool samsung_pogo_reset_application(struct samsung_pogo *pogo,
+					   unsigned int settle_ms)
+{
+	bool connected;
+
+	/* Serialize NRST against detach's VDDO-off/reset-hold sequence. */
+	mutex_lock(&pogo->power_lock);
+	connected = pogo->powered &&
+		gpiod_get_value_cansleep(pogo->connected) > 0;
+	if (connected) {
+		gpiod_set_value_cansleep(pogo->boot, 0);
+		gpiod_set_value_cansleep(pogo->reset, 1);
+		usleep_range(3000, 4000);
+		gpiod_set_value_cansleep(pogo->reset, 0);
+	}
+	mutex_unlock(&pogo->power_lock);
+	if (!connected)
+		return false;
+
+	msleep(settle_ms);
+	return true;
+}
+
 static void samsung_pogo_put_booster(void *data)
 {
 	put_device(data);
@@ -191,14 +258,17 @@ static void samsung_pogo_put_booster(void *data)
 static int samsung_pogo_booster_write(struct samsung_pogo *pogo, u8 reg, u8 value)
 {
 	u8 data[] = { reg, value };
-	struct i2c_msg msg = {
-		.addr = pogo->booster->addr,
-		.flags = 0,
-		.len = sizeof(data),
-		.buf = data,
-	};
+	struct i2c_msg msg;
 	int retry;
 	int ret = -EIO;
+
+	/* X810 CYG1 has no stm32,booster_power_models property. */
+	if (!pogo->booster)
+		return 0;
+	msg.addr = pogo->booster->addr;
+	msg.flags = 0;
+	msg.len = sizeof(data);
+	msg.buf = data;
 
 	/* kbd_i2c_write_ex() in Samsung's driver retries each write 3 times. */
 	for (retry = 0; retry < 3; retry++) {
@@ -225,15 +295,6 @@ static void samsung_pogo_start_application(struct samsung_pogo *pogo)
 	msleep(150);
 }
 
-static void samsung_pogo_reset_application(struct samsung_pogo *pogo)
-{
-	/* Samsung resets the application after an exhausted runtime I2C retry. */
-	gpiod_set_value_cansleep(pogo->boot, 0);
-	gpiod_set_value_cansleep(pogo->reset, 1);
-	usleep_range(3000, 4000);
-	gpiod_set_value_cansleep(pogo->reset, 0);
-	msleep(10);
-}
 
 static int samsung_pogo_boot_write(struct samsung_pogo *pogo,
 				   const void *buf, size_t len)
@@ -591,6 +652,67 @@ out_release:
 }
 static DEVICE_ATTR_WO(firmware_update);
 
+/*
+ * A driver reprobe recovers a wedged controller because probe deliberately
+ * enters the STM32 system bootloader (BOOT0/NRST), reads its immutable ID and
+ * flash version, and returns it to the application.  A physical keyboard
+ * disconnect only cuts the accessory VDDO rail; on this board that does not
+ * necessarily reset the tablet-side STM32.  Expose the same read-only
+ * bootloader handshake/application restart as an explicit, privileged
+ * recovery operation.  This never erases or programs STM32 flash.
+ */
+static ssize_t recover_store(struct device *dev,
+			     struct device_attribute *attribute,
+			     const char *buf, size_t count)
+{
+	struct samsung_pogo *pogo = dev_get_drvdata(dev);
+	bool connected;
+	int ret;
+
+	if (!sysfs_streq(buf, "1"))
+		return -EINVAL;
+
+	/* Serialize the whole IRQ/work quiesce sequence, not just the reset. */
+	mutex_lock(&pogo->recovery_lock);
+
+	/* Quiesce both interrupt paths before manipulating BOOT0/NRST. */
+	disable_irq(pogo->connection_irq);
+	cancel_delayed_work_sync(&pogo->connection_work);
+	samsung_pogo_set_data_irq(pogo, false);
+	cancel_delayed_work_sync(&pogo->application_work);
+
+	mutex_lock(&pogo->lock);
+	connected = gpiod_get_value_cansleep(pogo->connected) > 0;
+	if (!pogo->attached || !pogo->powered || !connected) {
+		ret = -ENODEV;
+		goto out_unlock;
+	}
+
+	/* Do not leave a modifier or touch contact logically held over reset. */
+	samsung_pogo_release_keys(pogo);
+	pogo->bootloader_reachable = false;
+	samsung_pogo_probe_bootloader(pogo);
+	ret = samsung_pogo_initialize_application(pogo);
+	pogo->last_init_error = ret;
+	atomic64_inc(&pogo->recovery_count);
+	if (ret)
+		dev_warn(dev, "manual controller recovery failed: %d\n", ret);
+	else
+		dev_info(dev, "manual controller recovery completed\n");
+
+out_unlock:
+	if (pogo->attached && gpiod_get_value_cansleep(pogo->connected) > 0)
+		samsung_pogo_set_data_irq(pogo, true);
+	mutex_unlock(&pogo->lock);
+
+	/* Reconcile any physical change that occurred while its IRQ was masked. */
+	enable_irq(pogo->connection_irq);
+	mod_delayed_work(system_dfl_wq, &pogo->connection_work, 0);
+	mutex_unlock(&pogo->recovery_lock);
+	return ret ? ret : count;
+}
+static DEVICE_ATTR_WO(recover);
+
 static int samsung_pogo_enable_power(struct samsung_pogo *pogo)
 {
 	int ret;
@@ -606,20 +728,24 @@ static int samsung_pogo_enable_power(struct samsung_pogo *pogo)
 		goto out_unlock;
 	pogo->powered = true;
 
-	/* Exact order and values used by Samsung before accepting STM32 data. */
-	ret = samsung_pogo_booster_write(pogo, MAX77816_CONFIG2,
-					 MAX77816_OUTPUT_ENABLE);
-	if (!ret)
-		ret = samsung_pogo_booster_write(pogo, MAX77816_CONFIG1,
-					     MAX77816_LIMIT_3P1A);
+	/* X910 specifies an optional MAX77816 booster. X810 CYG1 does not. */
+	ret = 0;
+	if (pogo->booster) {
+		ret = samsung_pogo_booster_write(pogo, MAX77816_CONFIG2,
+						 MAX77816_OUTPUT_ENABLE);
+		if (!ret)
+			ret = samsung_pogo_booster_write(pogo, MAX77816_CONFIG1,
+						     MAX77816_LIMIT_3P1A);
+	}
 	if (ret) {
 		samsung_pogo_power_off_locked(pogo);
 		goto out_unlock;
 	}
 
-	dev_info(&pogo->client->dev,
-		 "MAX77816 output enabled (config2=%#x, config1=%#x)\n",
-		 MAX77816_OUTPUT_ENABLE, MAX77816_LIMIT_3P1A);
+	if (pogo->booster)
+		dev_info(&pogo->client->dev,
+			 "MAX77816 output enabled (config2=%#x, config1=%#x)\n",
+			 MAX77816_OUTPUT_ENABLE, MAX77816_LIMIT_3P1A);
 out_unlock:
 	mutex_unlock(&pogo->power_lock);
 	return ret;
@@ -634,9 +760,11 @@ out_unlock:
  * a DX925 enumerates and types but its backlight (and Fn+F12, which the MCU
  * handles itself) stays dark.
  */
-static bool samsung_pogo_model_backlit(u8 model)
+static bool samsung_pogo_model_backlit(struct samsung_pogo *pogo, u8 model)
 {
-	return model == POGO_MODEL_EF_DX915 || model == POGO_MODEL_EF_DX925;
+	/* The SM-X810 has no MAX77816: nothing to raise. */
+	return pogo->booster &&
+	       (model == POGO_MODEL_EF_DX915 || model == POGO_MODEL_EF_DX925);
 }
 
 static int samsung_pogo_power_backlight(struct samsung_pogo *pogo)
@@ -1017,13 +1145,13 @@ static void samsung_pogo_unregister_input(struct samsung_pogo *pogo)
 	input_unregister_device(input);
 }
 
-static void samsung_pogo_report_keys(struct samsung_pogo *pogo,
-				     const u8 *payload, size_t len)
+static int samsung_pogo_report_keys(struct samsung_pogo *pogo,
+				    const u8 *payload, size_t len)
 {
 	size_t offset;
 
 	if (!pogo->input)
-		return;
+		return 0;
 
 	for (offset = 0; offset + sizeof(u16) <= len; offset += sizeof(u16)) {
 		u16 event = get_unaligned_le16(payload + offset);
@@ -1034,13 +1162,14 @@ static void samsung_pogo_report_keys(struct samsung_pogo *pogo,
 		if (event == 0xffff || event == 0x7fff)
 			continue;
 
-		WRITE_ONCE(pogo->last_key_event, event);
 		atomic64_inc(&pogo->key_event_count);
 
 		if (!code || code > KEY_MAX) {
+			atomic64_inc(&pogo->invalid_key_events);
 			dev_warn_ratelimited(&pogo->client->dev,
-				"invalid key event %#06x\n", event);
-			continue;
+				"invalid key event\n");
+			/* Use 0003's existing safe reset/defer path on malformed frames. */
+			return -EPROTO;
 		}
 
 		if (pressed)
@@ -1050,7 +1179,7 @@ static void samsung_pogo_report_keys(struct samsung_pogo *pogo,
 		input_report_key(pogo->input, code, pressed);
 	}
 	input_sync(pogo->input);
-
+	return 0;
 }
 
 static void samsung_pogo_report_hall(struct samsung_pogo *pogo,
@@ -1121,7 +1250,7 @@ static int samsung_pogo_read_event(struct samsung_pogo *pogo)
 			dev_info(&pogo->client->dev,
 				 "keyboard attached, model %#02x (%s)\n",
 				 pogo->model, model_name);
-			if (samsung_pogo_model_backlit(pogo->model)) {
+			if (samsung_pogo_model_backlit(pogo, pogo->model)) {
 				ret = samsung_pogo_power_backlight(pogo);
 				if (ret)
 					dev_warn(&pogo->client->dev,
@@ -1158,7 +1287,9 @@ static int samsung_pogo_read_event(struct samsung_pogo *pogo)
 		samsung_pogo_report_touchpad(pogo, payload, payload_len);
 		break;
 	case POGO_EVENT_KEYPAD:
-		samsung_pogo_report_keys(pogo, payload, payload_len);
+		ret = samsung_pogo_report_keys(pogo, payload, payload_len);
+		if (ret)
+			return ret;
 		break;
 	case POGO_EVENT_HALL:
 		samsung_pogo_release_keys(pogo);
@@ -1205,30 +1336,74 @@ static irqreturn_t samsung_pogo_irq_thread(int irq, void *data)
 {
 	struct samsung_pogo *pogo = data;
 	bool reset = false;
+	bool deferred = false;
+	bool error_attached = false;
+	bool error_powered = false;
+	bool error_irq_enabled = false;
+	bool error_reset_pending = false;
+	bool error_input = false;
+	int error_connected = -1;
+	int error_data_ready = -1;
+	int connected;
 	int ret;
 
 	pm_wakeup_event(&pogo->client->dev, 1000);
 	mutex_lock(&pogo->lock);
 	ret = pogo->attached ? samsung_pogo_read_event(pogo) : -ENODEV;
-	if (ret && ret != -ENODEV && pogo->powered &&
-	    gpiod_get_value_cansleep(pogo->connected) > 0) {
-		/*
-		 * The MCU can leave DATA asserted after a contact bounce or an
-		 * interrupted transaction.  Match Samsung's exhausted-I2C-retry
-		 * recovery and ensure userspace never retains a key across reset.
-		 */
-		cancel_delayed_work(&pogo->application_work);
-		samsung_pogo_release_keys(pogo);
-		pogo->model = 0;
-		samsung_pogo_reset_application(pogo);
-		atomic64_inc(&pogo->recovery_count);
-		reset = true;
+	if (ret && ret != -ENODEV) {
+		atomic64_inc(&pogo->event_read_errors);
+		WRITE_ONCE(pogo->last_event_error, ret);
+		error_attached = pogo->attached;
+		error_powered = READ_ONCE(pogo->powered);
+		error_connected = gpiod_get_value_cansleep(pogo->connected);
+		error_data_ready = gpiod_get_value_cansleep(pogo->data_ready);
+		error_irq_enabled = READ_ONCE(pogo->data_irq_enabled);
+		error_reset_pending = READ_ONCE(pogo->reset_on_reconnect);
+		error_input = pogo->input != NULL;
 	}
+	if (ret && ret != -ENODEV && pogo->attached) {
+		connected = gpiod_get_value_cansleep(pogo->connected);
+		if (READ_ONCE(pogo->powered) && connected > 0) {
+			/*
+			 * Samsung resets after exhausted application-I2C retries.
+			 * Serialize that pulse with VDDO shutdown; if attachment raced
+			 * away, defer it to connection reconciliation below.
+			 */
+			cancel_delayed_work(&pogo->application_work);
+			samsung_pogo_release_keys(pogo);
+			pogo->model = 0;
+			if (samsung_pogo_reset_application(pogo, 10)) {
+				atomic64_inc(&pogo->recovery_count);
+				reset = true;
+			} else {
+				WRITE_ONCE(pogo->reset_on_reconnect, true);
+				mod_delayed_work(system_dfl_wq, &pogo->connection_work,
+						 msecs_to_jiffies(POGO_DISCONNECT_DEBOUNCE_MS));
+				deferred = true;
+			}
+		} else {
+			/*
+			 * The transfer exhausted retries while connection/power was
+			 * changing. Preserve reset intent; the worker will pulse NRST
+			 * after power returns instead of silently abandoning recovery.
+			 */
+			WRITE_ONCE(pogo->reset_on_reconnect, true);
+			mod_delayed_work(system_dfl_wq, &pogo->connection_work,
+					 msecs_to_jiffies(POGO_DISCONNECT_DEBOUNCE_MS));
+			deferred = true;
+		}
+	}
+	if (ret && ret != -ENODEV && !reset)
+		atomic64_inc(&pogo->recovery_gate_skips);
 	mutex_unlock(&pogo->lock);
 	if (ret && ret != -ENODEV)
 		dev_warn_ratelimited(&pogo->client->dev,
-				     "event read failed: %d%s\n", ret,
-				     reset ? "; application reset" : "");
+				     "event read failed: %d attached=%u powered=%u connected=%d data_ready=%d data_irq_enabled=%u reset_pending=%u input=%u%s%s\n",
+				     ret, error_attached, error_powered, error_connected,
+				     error_data_ready, error_irq_enabled, error_reset_pending,
+				     error_input,
+				     reset ? "; application reset" : "",
+				     deferred ? "; recovery deferred" : "");
 
 	return IRQ_HANDLED;
 }
@@ -1256,7 +1431,7 @@ static void samsung_pogo_connection_work(struct work_struct *work)
 	connected = gpiod_get_value_cansleep(pogo->connected) > 0;
 
 	/* Wait for an in-flight data thread before destroying its input device. */
-	if (!connected) {
+	if (!connected || READ_ONCE(pogo->reset_on_reconnect)) {
 		samsung_pogo_set_data_irq(pogo, false);
 		cancel_delayed_work_sync(&pogo->application_work);
 	}
@@ -1267,12 +1442,35 @@ static void samsung_pogo_connection_work(struct work_struct *work)
 	 * debounced attachment state. Its connection ISR switched it off at the
 	 * falling edge below.
 	 */
-	if (connected && pogo->attached && !pogo->powered) {
-		ret = samsung_pogo_enable_power(pogo);
-		if (ret)
-			dev_err_ratelimited(dev,
-					     "cannot restore keyboard power: %d\n",
-					     ret);
+	if (connected && pogo->attached &&
+	    (!pogo->powered || READ_ONCE(pogo->reset_on_reconnect))) {
+		if (!pogo->powered) {
+			ret = samsung_pogo_enable_power(pogo);
+			if (ret) {
+				dev_err_ratelimited(dev,
+						     "cannot restore keyboard power: %d\n",
+						     ret);
+				mod_delayed_work(system_dfl_wq, &pogo->connection_work,
+							 msecs_to_jiffies(1000));
+				goto out_unlock;
+			}
+		}
+		if (READ_ONCE(pogo->reset_on_reconnect)) {
+			/*
+			 * A failed runtime read can race with VDDO/connection loss.
+			 * Keep recovery pending until the rail and GPIO62 are valid,
+			 * then perform a complete application reset before data IRQs.
+			 */
+			WRITE_ONCE(pogo->reset_on_reconnect, false);
+			msleep(50);
+			if (!samsung_pogo_reset_application(pogo, 150)) {
+				WRITE_ONCE(pogo->reset_on_reconnect, true);
+				mod_delayed_work(system_dfl_wq, &pogo->connection_work,
+							 msecs_to_jiffies(POGO_DISCONNECT_DEBOUNCE_MS));
+			}
+			if (!READ_ONCE(pogo->reset_on_reconnect))
+				samsung_pogo_set_data_irq(pogo, true);
+		}
 	}
 	if (connected == pogo->attached)
 		goto out_unlock;
@@ -1287,6 +1485,16 @@ static void samsung_pogo_connection_work(struct work_struct *work)
 		}
 
 		msleep(50);
+		if (READ_ONCE(pogo->reset_on_reconnect)) {
+			WRITE_ONCE(pogo->reset_on_reconnect, false);
+			if (!samsung_pogo_reset_application(pogo, 150))
+				WRITE_ONCE(pogo->reset_on_reconnect, true);
+		}
+		if (READ_ONCE(pogo->reset_on_reconnect)) {
+			mod_delayed_work(system_dfl_wq, &pogo->connection_work,
+					 msecs_to_jiffies(POGO_DISCONNECT_DEBOUNCE_MS));
+			goto out_unlock;
+		}
 		pogo->attached = true;
 		samsung_pogo_set_data_irq(pogo, true);
 		dev_info(dev, "pogo connection detected; waiting for protocol ID\n");
@@ -1318,6 +1526,14 @@ static irqreturn_t samsung_pogo_connection_irq_thread(int irq, void *data)
 	else {
 		atomic64_inc(&pogo->connection_irq_low);
 		/*
+		 * Samsung's physical-connection ISR only cuts VDDO here.  Holding
+		 * NRST asserted also suppresses the STM32's next GPIO62 connection
+		 * pulse, leaving the keyboard absent until reset is released.
+		 * A disconnect invalidates pending recovery of the old connection.
+		 */
+		WRITE_ONCE(pogo->reset_on_reconnect, false);
+		samsung_pogo_power_off(pogo);
+		/*
 		 * The STM32 repeats GPIO62 pulses until the host acknowledges them by
 		 * dropping VDDO; deferring this cut produced hundreds of edges and no
 		 * keys.  Samsung cuts the regulator directly in this IRQ, before the
@@ -1326,7 +1542,6 @@ static irqreturn_t samsung_pogo_connection_irq_thread(int irq, void *data)
 		 * which otherwise postpones the acknowledgement and makes the MCU
 		 * repeat the request until the protocol collapses.
 		 */
-		samsung_pogo_power_off(pogo);
 		mutex_lock(&pogo->lock);
 		samsung_pogo_release_keys(pogo);
 		mutex_unlock(&pogo->lock);
@@ -1364,10 +1579,12 @@ static ssize_t diagnostics_show(struct device *dev,
 	 * a cat instead of grepping a boot-time dmesg line that rotates away.
 	 */
 	return sysfs_emit(buf,
-		"driver_revision=2 attached=%u model=%#04x connected=%d data_ready=%d caps=%u data_irq=%lld data_irq_deasserted=%lld connection_high=%lld connection_low=%lld manual_polls=%lld key_events=%lld last_key=%#06x keys_down=%u recoveries=%lld read_retry_releases=%lld bootloader=%u flash_version=%*phN app_version=%*phN init_attempts=%lld last_init_error=%d touchpad=%u touchpad_packets=%lld touchpad_bad_packets=%lld\n",
-		pogo->attached, pogo->model,
+		"driver_revision=5 attached=%u powered=%u connected=%d data_ready=%d data_irq_enabled=%u reset_pending=%u model=%#04x caps=%u data_irq=%lld data_irq_deasserted=%lld connection_high=%lld connection_low=%lld manual_polls=%lld key_events=%lld keys_down=%u recoveries=%lld read_retry_releases=%lld event_read_errors=%lld last_event_error=%d recovery_gate_skips=%lld invalid_key_events=%lld bootloader=%u flash_version=%*phN app_version=%*phN init_attempts=%lld last_init_error=%d input=%u touchpad=%u touchpad_packets=%lld touchpad_bad_packets=%lld\n",
+		READ_ONCE(pogo->attached), READ_ONCE(pogo->powered),
 		gpiod_get_value_cansleep(pogo->connected),
 		gpiod_get_value_cansleep(pogo->data_ready),
+		READ_ONCE(pogo->data_irq_enabled),
+		READ_ONCE(pogo->reset_on_reconnect), READ_ONCE(pogo->model),
 		READ_ONCE(pogo->caps_request),
 		atomic64_read(&pogo->data_irq_count),
 		atomic64_read(&pogo->data_irq_deasserted),
@@ -1375,15 +1592,19 @@ static ssize_t diagnostics_show(struct device *dev,
 		atomic64_read(&pogo->connection_irq_low),
 		atomic64_read(&pogo->manual_poll_count),
 		atomic64_read(&pogo->key_event_count),
-		READ_ONCE(pogo->last_key_event),
 		bitmap_weight(pogo->keys_down, KEY_MAX + 1),
 		atomic64_read(&pogo->recovery_count),
 		atomic64_read(&pogo->read_retry_release_count),
+		atomic64_read(&pogo->event_read_errors),
+		READ_ONCE(pogo->last_event_error),
+		atomic64_read(&pogo->recovery_gate_skips),
+		atomic64_read(&pogo->invalid_key_events),
 		pogo->bootloader_reachable,
 		(int)sizeof(pogo->flash_version), pogo->flash_version,
 		(int)sizeof(pogo->app_version), pogo->app_version,
-		atomic64_read(&pogo->init_attempts), pogo->last_init_error,
-		pogo->touchpad != NULL, atomic64_read(&pogo->touchpad_packets),
+		atomic64_read(&pogo->init_attempts), READ_ONCE(pogo->last_init_error),
+		READ_ONCE(pogo->input) != NULL, pogo->touchpad != NULL,
+		atomic64_read(&pogo->touchpad_packets),
 		atomic64_read(&pogo->touchpad_bad_packets));
 }
 static DEVICE_ATTR_RO(diagnostics);
@@ -1420,6 +1641,12 @@ static int samsung_pogo_probe(struct i2c_client *client)
 	struct samsung_pogo *pogo;
 	int ret;
 
+	if (of_device_is_compatible(dev->of_node, "samsung,gts9pwifi-stm32-pogo") &&
+	    !READ_ONCE(pogo_x810_enable)) {
+		dev_info(dev, "SM-X810 keyboard support is off; set samsung_stm32_pogo.enable=1\n");
+		return -ENODEV;
+	}
+
 	if (!i2c_check_functionality(client->adapter, I2C_FUNC_I2C))
 		return -EOPNOTSUPP;
 
@@ -1438,7 +1665,12 @@ static int samsung_pogo_probe(struct i2c_client *client)
 	atomic64_set(&pogo->key_event_count, 0);
 	atomic64_set(&pogo->recovery_count, 0);
 	atomic64_set(&pogo->read_retry_release_count, 0);
+	atomic64_set(&pogo->event_read_errors, 0);
+	atomic64_set(&pogo->recovery_gate_skips, 0);
+	atomic64_set(&pogo->invalid_key_events, 0);
+	pogo->last_event_error = 0;
 	mutex_init(&pogo->lock);
+	mutex_init(&pogo->recovery_lock);
 	mutex_init(&pogo->power_lock);
 	INIT_DELAYED_WORK(&pogo->connection_work, samsung_pogo_connection_work);
 	INIT_DELAYED_WORK(&pogo->application_work, samsung_pogo_application_work);
@@ -1452,19 +1684,37 @@ static int samsung_pogo_probe(struct i2c_client *client)
 		return ret;
 
 	booster_np = of_parse_phandle(dev->of_node, "booster", 0);
-	if (!booster_np)
+	/*
+	 * The SM-X810 has no MAX77816.  Its DT keeps the X910's booster
+	 * reference to a disabled node so every phandle keeps the number ABL
+	 * patches by; a disabled booster counts as none on that board only.
+	 */
+	if (booster_np && !of_device_is_available(booster_np) &&
+	    of_device_is_compatible(dev->of_node,
+				    "samsung,gts9pwifi-stm32-pogo")) {
+		of_node_put(booster_np);
+		booster_np = NULL;
+	}
+	if (!booster_np &&
+	    !of_device_is_compatible(dev->of_node,
+				     "samsung,gts9pwifi-stm32-pogo"))
 		return dev_err_probe(dev, -EINVAL, "missing MAX77816 phandle\n");
-	pogo->booster = of_find_i2c_device_by_node(booster_np);
-	of_node_put(booster_np);
-	if (!pogo->booster)
-		return dev_err_probe(dev, -EPROBE_DEFER, "MAX77816 is not ready\n");
-	ret = devm_add_action_or_reset(dev, samsung_pogo_put_booster,
-				       &pogo->booster->dev);
-	if (ret)
-		return ret;
-	if (!i2c_check_functionality(pogo->booster->adapter, I2C_FUNC_I2C))
-		return dev_err_probe(dev, -EOPNOTSUPP,
-				     "MAX77816 adapter lacks raw I2C\n");
+	if (booster_np) {
+		pogo->booster = of_find_i2c_device_by_node(booster_np);
+		of_node_put(booster_np);
+		if (!pogo->booster)
+			return dev_err_probe(dev, -EPROBE_DEFER,
+					     "MAX77816 is not ready\n");
+		ret = devm_add_action_or_reset(dev, samsung_pogo_put_booster,
+					       &pogo->booster->dev);
+		if (ret)
+			return ret;
+		if (!i2c_check_functionality(pogo->booster->adapter, I2C_FUNC_I2C))
+			return dev_err_probe(dev, -EOPNOTSUPP,
+					     "MAX77816 adapter lacks raw I2C\n");
+	} else {
+		dev_info(dev, "no keyboard booster described; using VDDO only\n");
+	}
 
 	pogo->boot = devm_gpiod_get(dev, "boot", GPIOD_OUT_LOW);
 	if (IS_ERR(pogo->boot))
@@ -1533,10 +1783,13 @@ static int samsung_pogo_probe(struct i2c_client *client)
 			pogo->wake_enabled = true;
 		}
 	}
-	ret = device_create_file(dev, &dev_attr_firmware_update);
-	if (ret)
-		return dev_err_probe(dev, ret,
-				     "failed to create firmware update control\n");
+	/* The X810 firmware image/version is not interchangeable by assumption. */
+	if (pogo->booster) {
+		ret = device_create_file(dev, &dev_attr_firmware_update);
+		if (ret)
+			return dev_err_probe(dev, ret,
+					     "failed to create firmware update control\n");
+	}
 	ret = device_create_file(dev, &dev_attr_diagnostics);
 	if (ret)
 		return dev_err_probe(dev, ret,
@@ -1545,6 +1798,10 @@ static int samsung_pogo_probe(struct i2c_client *client)
 	if (ret)
 		return dev_err_probe(dev, ret,
 				     "failed to create event poll control\n");
+	ret = device_create_file(dev, &dev_attr_recover);
+	if (ret)
+		return dev_err_probe(dev, ret,
+				     "failed to create controller recovery control\n");
 	dev_info(dev, "STM32 pogo controller ready (connected=%d, data-ready=%d)\n",
 		 gpiod_get_value_cansleep(pogo->connected),
 		 gpiod_get_value_cansleep(pogo->data_ready));
@@ -1559,7 +1816,9 @@ static void samsung_pogo_remove(struct i2c_client *client)
 {
 	struct samsung_pogo *pogo = i2c_get_clientdata(client);
 
-	device_remove_file(&client->dev, &dev_attr_firmware_update);
+	if (pogo->booster)
+		device_remove_file(&client->dev, &dev_attr_firmware_update);
+	device_remove_file(&client->dev, &dev_attr_recover);
 	device_remove_file(&client->dev, &dev_attr_diagnostics);
 	device_remove_file(&client->dev, &dev_attr_event_poll);
 	cancel_delayed_work_sync(&pogo->connection_work);
@@ -1576,6 +1835,7 @@ static void samsung_pogo_remove(struct i2c_client *client)
 
 static const struct of_device_id samsung_pogo_of_match[] = {
 	{ .compatible = "samsung,gts9u-stm32-pogo" },
+	{ .compatible = "samsung,gts9pwifi-stm32-pogo" },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, samsung_pogo_of_match);
@@ -1588,8 +1848,23 @@ static struct i2c_driver samsung_pogo_driver = {
 	.probe = samsung_pogo_probe,
 	.remove = samsung_pogo_remove,
 };
-module_i2c_driver(samsung_pogo_driver);
+static int __init samsung_pogo_init(void)
+{
+	int ret = i2c_add_driver(&samsung_pogo_driver);
 
-MODULE_DESCRIPTION("Samsung SM-X910 STM32 pogo keyboard controller");
-MODULE_AUTHOR("Samsung Electronics; mainline adaptation by the gts9uwifi port");
+	if (!ret)
+		WRITE_ONCE(pogo_driver_registered, true);
+	return ret;
+}
+module_init(samsung_pogo_init);
+
+static void __exit samsung_pogo_exit(void)
+{
+	WRITE_ONCE(pogo_driver_registered, false);
+	i2c_del_driver(&samsung_pogo_driver);
+}
+module_exit(samsung_pogo_exit);
+
+MODULE_DESCRIPTION("Samsung Galaxy Tab S9 pogo STM32 keyboard controller");
+MODULE_AUTHOR("Samsung Electronics; mainline gts9 port adaptation");
 MODULE_LICENSE("GPL");
