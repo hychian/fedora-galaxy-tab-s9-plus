@@ -123,6 +123,11 @@ struct fts_ts {
 	bool lowpower;
 };
 
+/* Log every touch-controller event (for low-power mode bring-up). */
+static bool lp_debug;
+module_param(lp_debug, bool, 0644);
+MODULE_PARM_DESC(lp_debug, "log every controller event");
+
 static int fts_read(struct fts_ts *ts, u8 cmd, u8 *buf, size_t len)
 {
 	struct i2c_msg msg[2] = {
@@ -346,6 +351,9 @@ static irqreturn_t fts_irq(int irq, void *data)
 	for (i = 0; i <= left; i++) {
 		const u8 *ev = ts->events + i * FTS_EVENT_SIZE;
 
+		if (READ_ONCE(lp_debug))
+			dev_info(&ts->client->dev, "event %*ph\n", 8, ev);
+
 		if ((ev[0] & 0x03) == FTS_EID_COORDINATE)
 			fts_report(ts, ev);
 		else if ((ev[0] & 0x03) == FTS_EID_GESTURE)
@@ -494,31 +502,48 @@ module_param(double_tap_wake, bool, 0644);
 MODULE_PARM_DESC(double_tap_wake,
 		 "Wake the system with a double tap on the screen (default: off)");
 
+/*
+ * Read and drop whatever the controller has queued, with its IRQ off: in
+ * low-power mode the level-triggered IRQ is a wake source, and any event
+ * left in the queue keeps it asserted and wakes the system at once.  The
+ * mode change queues events of its own (command echoes; with the display
+ * already off, as it is by the time Linux suspends, also an f3 c2 error
+ * event, which Android avoids by entering low-power mode before the panel
+ * turns off).  An empty queue reads as zeros.
+ */
+static void fts_drain_events(struct fts_ts *ts)
+{
+	u8 ev[FTS_EVENT_SIZE];
+	int i;
+
+	for (i = 0; i < 32; i++) {
+		if (fts_read(ts, FTS_CMD_READ_ONE_EVENT, ev, sizeof(ev)) || !ev[0])
+			return;
+		if (READ_ONCE(lp_debug))
+			dev_info(&ts->client->dev, "drained %*ph\n", 8, ev);
+	}
+}
+
 static int fts_enter_lowpower(struct fts_ts *ts)
 {
 	struct device *dev = &ts->client->dev;
 	const u8 flag = FTS_LP_DOUBLE_TAP;
 	int ret;
 
-	static const u8 clear = FTS_CMD_CLEAR_ALL_EVENT;
-
+	disable_irq(ts->client->irq);
 	ret = fts_write_sponge(ts, FTS_SPONGE_LP_FLAG, &flag, 1);
 	if (!ret)
 		ret = fts_set_opmode(ts, FTS_OPMODE_LOWPOWER);
 	if (ret) {
+		enable_irq(ts->client->irq);
 		dev_warn(dev, "cannot enter low-power mode: %d\n", ret);
 		return ret;
 	}
-	/*
-	 * The controller answers the mode change with events of its own, and
-	 * its level-triggered IRQ stays asserted until they are read: armed as
-	 * a wake source now, it would wake the system at once.  Let it settle,
-	 * empty its queue, and only then arm the wake.
-	 */
-	disable_irq(ts->client->irq);
+	/* Echoes and the display-off error arrive within a few ms; allow 100. */
 	msleep(50);
-	fts_write(ts, &clear, 1);
-	msleep(10);
+	fts_drain_events(ts);
+	msleep(50);
+	fts_drain_events(ts);
 	reinit_completion(&ts->resumed);
 	WRITE_ONCE(ts->lowpower, true);
 	enable_irq(ts->client->irq);
