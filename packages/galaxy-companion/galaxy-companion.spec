@@ -47,6 +47,7 @@ tar -xf %{SOURCE0}
 %install
 mkdir -p %{buildroot}
 cp -a usr %{buildroot}/
+install -Dm644 usr/share/galaxy-companion/gnome-mimeapps.list %{buildroot}%{_sysconfdir}/xdg/gnome-mimeapps.list
 %py_byte_compile %{python3} %{buildroot}/usr/lib/galaxy-companion
 
 %post
@@ -74,6 +75,8 @@ fi
 %{_userunitdir}/graphical-session.target.d/50-galaxy-companion-adb-agent.conf
 %{_udevrulesdir}/7*-galaxy-companion-*.rules
 %{_datadir}/applications/io.github.agcarbajo.GalaxyCompanion.desktop
+%{_datadir}/applications/io.github.agcarbajo.GalaxyCompanion.InstallApk.desktop
+%config(noreplace) %{_sysconfdir}/xdg/gnome-mimeapps.list
 %{_datadir}/dbus-1/services/io.github.agcarbajo.GalaxyCompanion*.service
 %{_datadir}/dbus-1/system-services/io.github.agcarbajo.GalaxyCompanion*.service
 %{_datadir}/dbus-1/system.d/io.github.agcarbajo.GalaxyCompanion*.conf
