@@ -1,0 +1,27 @@
+diff --git a/runtime/droidloom-supervisor/src/host_gpu.rs b/runtime/droidloom-supervisor/src/host_gpu.rs
+index 600c5a8..0f75a9b 100644
+--- a/runtime/droidloom-supervisor/src/host_gpu.rs
++++ b/runtime/droidloom-supervisor/src/host_gpu.rs
+@@ -73,7 +73,9 @@ impl HostGpu {
+             "amdgpu" => Some(Vendor::Amd),
+             "i915" | "xe" => Some(Vendor::Intel),
+             "nvidia" => Some(Vendor::Nvidia),
+-            "msm" | "msm_dpu" | "msm_mdp5" => Some(Vendor::Qualcomm),
++            // "adreno": mainline's render-only Adreno device, with
++            // msm.separate_gpu_kms=1 (postmarketOS and Galaxy Tab S9+ kernels).
++            "msm" | "msm_dpu" | "msm_mdp5" | "adreno" => Some(Vendor::Qualcomm),
+             "panthor" | "panfrost" => Some(Vendor::Mali),
+             _ => None,
+         }
+@@ -313,6 +315,11 @@ mod tests {
+         assert_eq!(Graphics::resolve(&GpuChoice::Auto, &old).unwrap().renderer, old[1]);
+     }
+ 
++    #[test]
++    fn a_separate_adreno_render_node_is_qualcomm() {
++        assert_eq!(gpu(128, "3d00000.gpu", "adreno").vendor(), Some(Vendor::Qualcomm));
++    }
++
+     #[test]
+     fn an_adreno_renders_natively() {
+         let phone = [gpu(128, "ae01000.display-controller", "msm_dpu")];

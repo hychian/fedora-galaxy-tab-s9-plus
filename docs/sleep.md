@@ -169,6 +169,51 @@ load. Voting AUTO in the sleep set saved nothing in two rounds of 90 minutes:
 
 The kernel keeps the switch (`qcom_rpmh_regulator.sleep_auto`, default off).
 
+### Compared with Android (2026-12-07/08)
+
+Rooted One UI (Magisk) and Fedora, both with the screen off and the system
+held awake, so the same state can be read from both. Captures are in
+`work/sleep-android` and `work/sleep-fedora` (regulator summary, clocks,
+GPIOs, pin state, PMIC register dumps over regmap debugfs).
+
+- **Android also uses s2idle** (`mem_sleep: [s2idle] deep`). The sleep
+  mode is not the difference.
+- **Android reaches AOSD and CX collapse from CPU idle, without suspending.**
+  One boot had 0 system suspends in 27 minutes (framework wakelocks held),
+  yet AOSD accumulated ~380 s and CXSD ~410 s, most of a 5-minute screen-off
+  stretch. Fedora awake reaches neither (both counters 0 since boot); it gets
+  there only in system suspend. This is also why Android wakes instantly:
+  often there is no suspend to resume from.
+- **Current, screen off, held awake:** Android ~45 mA (Wi-Fi on); Fedora
+  ~320 mA. Most of Fedora's is the SoC not idling deep while awake. It says
+  nothing about the suspended drain, but it is worth its own work.
+- **Rails:** the stock device tree votes each LDO in the active *and* sleep
+  sets (`qcom,set = 3`), in LPM below a 10–30 mA load. The PMIC registers
+  agree: Android's idle LDOs are in LPM or retention (MODE 0x45 = 4/5),
+  Fedora's in HPM (7). Fedora additionally has l4b, l5b (eUSB repeater),
+  l10b, l16b and, with the screen off, l1e/l3e on. Android leaves l16b
+  unused even with the screen on.
+- **PMIC GPIOs:** the same outputs on both. Fedora enables a few unused
+  GPIOs as pulled-down inputs (microamps).
+- **SoC pins:** awake, Fedora holds the camera modules powered: GPIO15 (rear
+  main module rail) and GPIO16/116 (HI847 enable, reset released); Android
+  holds them low. GPIO15 stays on because the DW9808 focus motor's runtime
+  PM usage count is stuck at 1 (no process has it open; probe does not
+  reset it). In system sleep the motor still powers off
+  (`pm_runtime_force_suspend`) and the HI847 too (`hi847.sleep_power_off`),
+  so this costs awake battery, not sleep. To fix.
+- The TDM0 clock and frame pins (speaker amps) are driven high on Fedora.
+
+None of this adds up to 80 mA, which points at chips on I2C (Wacom,
+amplifiers, haptics, charger) or rails left on in sleep.
+
+**Night of 2026-12-08: everything safe off at once.** `sleep_off` =
+l16b, l13b, l10b, l5b (Wacom and panel VCI, VA micbias, eUSB repeater). Short
+sleeps resume cleanly, except that with l13b off the S Pen dock reports
+undock/dock for about a minute after resume (seen before). A big drop means
+the cause is among these, to be narrowed down night by night; no change
+rules all four out.
+
 ### The gauge is the limit
 
 The 2026-11-30 series slept three times for 3 h each, two sleeps on one boot
@@ -275,7 +320,10 @@ and the question is put off until more sleeps have been logged.
 - [ ] A reliable drain measurement (the gauge freezes and catches up)
 - [x] USB controller and PHYs in sleep: ruled out (2026-12-06/07)
 - [ ] Find the rest of the drain: panel and S Pen supply (l13b), always-on
-      LDOs (l1b, l16b); each needs a kernel change
+      LDOs (l1b, l16b); each needs a kernel change. Android compared
+      (2026-12-08); combined night l16b+l13b+l10b+l5b
+- [ ] DW9808 focus motor runtime PM usage leak (rear module powered while awake)
+- [ ] Deep SoC idle (AOSD/CXSD) while awake, as Android does
 - [ ] The occasional CXSD shortfall (~6 % of a 3 h sleep on 2026-11-30)
 - [ ] Wacom survey mode (`0x3b`): no measurable saving awake; untested in sleep
 - [x] Light sleep only; deep sleep behind a Developer setting

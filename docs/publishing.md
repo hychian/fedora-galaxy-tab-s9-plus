@@ -27,6 +27,24 @@ packages as they are in the repository (for example `--skip gts9p-kernel`
 while the tablet runs a test kernel).  Without
 `--push` the result is committed to the packages repository but not pushed.
 
+## Droidloom (Android apps)
+
+The Android subsystem's packages are not built by `build-rpms.sh`.  On a
+new Droidloom release (its `packages` release on GitHub):
+
+```
+# on the tablet (aarch64), from a copy of packaging/droidloom:
+./build-host-programs.sh v<version>-<release> ~/droidloom-port/out
+# here:
+scp -r tablet:droidloom-port/out work/droidloom-host-programs
+scripts/build-droidloom-rpms.sh work/droidloom-host-programs
+scripts/publish-packages.py --push work/build/out/droidloom-rpms/aarch64/*.rpm
+```
+
+`droidloom-base` and `droidloom-gapps` change rarely; the publisher skips
+versions the repository already holds.  Explicit RPM paths publish exactly
+those packages, so publish the port's own packages in a separate run.
+
 ## What it does
 
 - Copies each chosen RPM into `work/publish/fedora-45-aarch64/` (the build

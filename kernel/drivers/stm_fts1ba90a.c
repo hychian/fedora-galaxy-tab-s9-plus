@@ -20,9 +20,11 @@
 #include <linux/input/mt.h>
 #include <linux/input/touchscreen.h>
 #include <linux/interrupt.h>
+#include <linux/completion.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/of.h>
+#include <linux/pm_wakeup.h>
 #include <linux/regulator/consumer.h>
 #include <linux/workqueue.h>
 
@@ -47,6 +49,28 @@
 #define FTS_ACTION_RELEASE		3
 /* Samsung touch types */
 #define FTS_TTYPE_PALM			5
+
+/*
+ * Low-power gestures, from Samsung's stm_ts (aot_enable, fts_stop_device,
+ * fts_set_opmode, the gesture branch of fts_interrupt_handler):
+ *  - "sponge" parameters are written as AA <offset hi> <offset lo> <data>
+ *    and announced with C0 <offset hi> <offset lo>; offset 0 is the
+ *    low-power flag byte, bit 5 double tap to wake;
+ *  - 31 01 puts the controller into its low-power mode, 31 00 back;
+ *  - a gesture is event id 2 with bits 7:6 = 1 (Samsung feature), bits 5:2
+ *    its type (1: wake-up gestures) and event[1] the gesture (1: double tap).
+ */
+#define FTS_CMD_SPONGE_WRITE		0xaa
+#define FTS_CMD_SPONGE_NOTIFY		0xc0
+#define FTS_SPONGE_LP_FLAG		0x0000
+#define FTS_LP_DOUBLE_TAP		BIT(5)
+#define FTS_CMD_SET_OPMODE		0x31
+#define FTS_OPMODE_NORMAL		0x00
+#define FTS_OPMODE_LOWPOWER		0x01
+#define FTS_EID_GESTURE			2
+#define FTS_GESTURE_SAMSUNG		1
+#define FTS_GESTURE_TYPE_WAKEUP		1
+#define FTS_GESTURE_DOUBLE_TAP		1
 
 /* fts_wait_for_ready: status event, info type, id 0 */
 #define FTS_READY_MASK			0x3c
@@ -92,7 +116,17 @@ struct fts_ts {
 	/* system sleep, see fts_suspend() */
 	struct work_struct resume_work;
 	bool powered_off;
+
+	/* double tap to wake, see fts_suspend() */
+	struct input_dev *gestures;
+	struct completion resumed;
+	bool lowpower;
 };
+
+/* Log every touch-controller event (for low-power mode bring-up). */
+static bool lp_debug;
+module_param(lp_debug, bool, 0644);
+MODULE_PARM_DESC(lp_debug, "log every controller event");
 
 static int fts_read(struct fts_ts *ts, u8 cmd, u8 *buf, size_t len)
 {
@@ -142,6 +176,31 @@ static int fts_wait_for_ready(struct fts_ts *ts)
 		msleep(FTS_READY_POLL_MS);
 	}
 	return -ETIMEDOUT;
+}
+
+static int fts_write_sponge(struct fts_ts *ts, u16 offset, const u8 *data, size_t len)
+{
+	u8 cmd[3 + 4];
+	int ret;
+
+	if (len > sizeof(cmd) - 3)
+		return -EINVAL;
+	cmd[0] = FTS_CMD_SPONGE_WRITE;
+	cmd[1] = offset >> 8;
+	cmd[2] = offset & 0xff;
+	memcpy(cmd + 3, data, len);
+	ret = fts_write(ts, cmd, 3 + len);
+	if (ret)
+		return ret;
+	cmd[0] = FTS_CMD_SPONGE_NOTIFY;
+	return fts_write(ts, cmd, 3);
+}
+
+static int fts_set_opmode(struct fts_ts *ts, u8 mode)
+{
+	u8 cmd[] = { FTS_CMD_SET_OPMODE, mode };
+
+	return fts_write(ts, cmd, sizeof(cmd));
 }
 
 static int fts_set_scan(struct fts_ts *ts, bool on)
@@ -252,11 +311,33 @@ static void fts_report(struct fts_ts *ts, const u8 *ev)
 	input_report_abs(ts->input, ABS_MT_PRESSURE, z);
 }
 
+static void fts_gesture(struct fts_ts *ts, const u8 *ev)
+{
+	if (ev[0] >> 6 != FTS_GESTURE_SAMSUNG ||
+	    ((ev[0] >> 2) & 0x0f) != FTS_GESTURE_TYPE_WAKEUP ||
+	    ev[1] != FTS_GESTURE_DOUBLE_TAP || !ts->gestures)
+		return;
+	pm_wakeup_event(&ts->client->dev, 0);
+	input_report_key(ts->gestures, KEY_WAKEUP, 1);
+	input_sync(ts->gestures);
+	input_report_key(ts->gestures, KEY_WAKEUP, 0);
+	input_sync(ts->gestures);
+}
+
 static irqreturn_t fts_irq(int irq, void *data)
 {
 	struct fts_ts *ts = data;
 	unsigned int left, i;
 	int ret;
+
+	/*
+	 * In low-power mode the IRQ wakes the system and can run before the
+	 * I2C controller has resumed: wait for this device's resume, as
+	 * Samsung's fts_handler_wait_resume_work does.
+	 */
+	if (READ_ONCE(ts->lowpower) &&
+	    !wait_for_completion_timeout(&ts->resumed, msecs_to_jiffies(1000)))
+		return IRQ_HANDLED;
 
 	ret = fts_read(ts, FTS_CMD_READ_ONE_EVENT, ts->events, FTS_EVENT_SIZE);
 	if (ret)
@@ -270,8 +351,13 @@ static irqreturn_t fts_irq(int irq, void *data)
 	for (i = 0; i <= left; i++) {
 		const u8 *ev = ts->events + i * FTS_EVENT_SIZE;
 
+		if (READ_ONCE(lp_debug))
+			dev_info(&ts->client->dev, "event %*ph\n", 8, ev);
+
 		if ((ev[0] & 0x03) == FTS_EID_COORDINATE)
 			fts_report(ts, ev);
+		else if ((ev[0] & 0x03) == FTS_EID_GESTURE)
+			fts_gesture(ts, ev);
 	}
 
 	input_mt_sync_frame(ts->input);
@@ -405,6 +491,81 @@ module_param(sleep_power_off, bool, 0644);
 MODULE_PARM_DESC(sleep_power_off,
 		 "Power the controller off for system sleep (default: off, under test)");
 
+/*
+ * Double tap to wake: for system sleep the controller stays powered in its
+ * low-power mode with only the double-tap gesture armed, and its IRQ wakes
+ * the system; a double tap is reported as KEY_WAKEUP.  Takes precedence over
+ * sleep_power_off (the controller must stay on).  Default off.
+ */
+static bool double_tap_wake;
+module_param(double_tap_wake, bool, 0644);
+MODULE_PARM_DESC(double_tap_wake,
+		 "Wake the system with a double tap on the screen (default: off)");
+
+/*
+ * Read and drop whatever the controller has queued, with its IRQ off: in
+ * low-power mode the level-triggered IRQ is a wake source, and any event
+ * left in the queue keeps it asserted and wakes the system at once.  The
+ * mode change queues events of its own (command echoes; with the display
+ * already off, as it is by the time Linux suspends, also an f3 c2 error
+ * event, which Android avoids by entering low-power mode before the panel
+ * turns off).  An empty queue reads as zeros.
+ */
+static void fts_drain_events(struct fts_ts *ts)
+{
+	u8 ev[FTS_EVENT_SIZE];
+	int i;
+
+	for (i = 0; i < 32; i++) {
+		if (fts_read(ts, FTS_CMD_READ_ONE_EVENT, ev, sizeof(ev)) || !ev[0])
+			return;
+		if (READ_ONCE(lp_debug))
+			dev_info(&ts->client->dev, "drained %*ph\n", 8, ev);
+	}
+}
+
+static int fts_enter_lowpower(struct fts_ts *ts)
+{
+	struct device *dev = &ts->client->dev;
+	const u8 flag = FTS_LP_DOUBLE_TAP;
+	int ret;
+
+	disable_irq(ts->client->irq);
+	ret = fts_write_sponge(ts, FTS_SPONGE_LP_FLAG, &flag, 1);
+	if (!ret)
+		ret = fts_set_opmode(ts, FTS_OPMODE_LOWPOWER);
+	if (ret) {
+		enable_irq(ts->client->irq);
+		dev_warn(dev, "cannot enter low-power mode: %d\n", ret);
+		return ret;
+	}
+	/* Echoes and the display-off error arrive within a few ms; allow 100. */
+	msleep(50);
+	fts_drain_events(ts);
+	msleep(50);
+	fts_drain_events(ts);
+	reinit_completion(&ts->resumed);
+	WRITE_ONCE(ts->lowpower, true);
+	enable_irq(ts->client->irq);
+	enable_irq_wake(ts->client->irq);
+	return 0;
+}
+
+static void fts_leave_lowpower(struct fts_ts *ts)
+{
+	struct device *dev = &ts->client->dev;
+	int ret;
+
+	disable_irq_wake(ts->client->irq);
+	WRITE_ONCE(ts->lowpower, false);
+	complete_all(&ts->resumed);
+	ret = fts_set_opmode(ts, FTS_OPMODE_NORMAL);
+	if (!ret)
+		ret = fts_set_scan(ts, true);
+	if (ret)
+		dev_warn(dev, "cannot leave low-power mode: %d\n", ret);
+}
+
 static int fts_power_on(struct fts_ts *ts)
 {
 	int ret;
@@ -448,7 +609,21 @@ static int fts_suspend(struct device *dev)
 	int i;
 
 	flush_work(&ts->resume_work);
-	if (!READ_ONCE(sleep_power_off) || ts->powered_off)
+	if (ts->powered_off)
+		return 0;
+	if (READ_ONCE(double_tap_wake)) {
+		/* Contacts in progress end here, as with the power off below. */
+		for (i = 0; i < FTS_MAX_FINGERS; i++) {
+			input_mt_slot(ts->input, i);
+			input_mt_report_slot_inactive(ts->input);
+		}
+		input_mt_sync_frame(ts->input);
+		input_sync(ts->input);
+		if (!fts_enter_lowpower(ts))
+			return 0;
+		/* Fall back to the usual behaviour if the controller refused. */
+	}
+	if (!READ_ONCE(sleep_power_off))
 		return 0;
 
 	disable_irq(ts->client->irq);
@@ -479,6 +654,8 @@ static int fts_resume(struct device *dev)
 {
 	struct fts_ts *ts = dev_get_drvdata(dev);
 
+	if (READ_ONCE(ts->lowpower))
+		fts_leave_lowpower(ts);
 	if (ts->powered_off)
 		schedule_work(&ts->resume_work);
 	return 0;
@@ -498,6 +675,8 @@ static int fts_probe(struct i2c_client *client)
 	ts->client = client;
 	mutex_init(&ts->fod_lock);
 	INIT_WORK(&ts->resume_work, fts_resume_work);
+	init_completion(&ts->resumed);
+	complete_all(&ts->resumed);
 	i2c_set_clientdata(client, ts);
 
 	for (i = 0; i < ARRAY_SIZE(fts_supplies); i++)
@@ -533,6 +712,18 @@ static int fts_probe(struct i2c_client *client)
 	ret = fts_start(ts);
 	if (ret)
 		return dev_err_probe(dev, ret, "controller did not come up\n");
+
+	/* A separate device for the wake gesture: the touchscreen stays one. */
+	ts->gestures = devm_input_allocate_device(dev);
+	if (!ts->gestures)
+		return -ENOMEM;
+	ts->gestures->name = "STM FTS1BA90A Gestures";
+	ts->gestures->id.bustype = BUS_I2C;
+	input_set_capability(ts->gestures, EV_KEY, KEY_WAKEUP);
+	ret = input_register_device(ts->gestures);
+	if (ret)
+		return ret;
+	device_init_wakeup(dev, true);
 
 	ret = devm_request_threaded_irq(dev, client->irq, NULL, fts_irq,
 					IRQF_ONESHOT, "fts1ba90a", ts);
