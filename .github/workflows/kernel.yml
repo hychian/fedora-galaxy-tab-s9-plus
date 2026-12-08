@@ -43,20 +43,30 @@ jobs:
   kernel:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
+    # Fedora 45, as in docs/building.md: its clang 23 gives the same kernel
+    # configuration as the published packages.  Ubuntu's clang 18 turns on
+    # options the shipped kernel never had (ARM64_BTI_KERNEL, which Linux
+    # disables for clang >= 21) and drops others (ARM64_LSUI, counted_by).
+    container: registry.fedoraproject.org/fedora:45
     steps:
+      - name: Install the kernel toolchain
+        run: |
+          dnf5 -y -q install --setopt=install_weak_deps=False \
+            git-core tar gzip zstd findutils diffutils which hostname perl \
+            clang lld llvm make bc flex bison openssl-devel elfutils-libelf-devel \
+            dwarves dtc python3 cpio kmod rsync lz4 patch gcc ncurses-devel
+          clang --version | head -1
+          major=$(clang -dumpversion | cut -d. -f1)
+          # Below 21 Kconfig changes (see above): fail instead of building
+          # a kernel that differs from the published one.
+          test "$major" -ge 21
+          git config --global --add safe.directory '*'
+
       - uses: actions/checkout@v4
         with:
           path: ${{ env.REPO_DIR }}
           persist-credentials: false
           fetch-depth: 0   # the package release number counts commits
-
-      - name: Install the kernel toolchain
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            clang lld llvm make bc flex bison libssl-dev libelf-dev dwarves \
-            device-tree-compiler python3 cpio kmod rsync zstd lz4 patch
-          clang --version | head -1
 
       - name: Restore the pinned Linux checkout
         uses: actions/cache@v4
