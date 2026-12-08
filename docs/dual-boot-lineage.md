@@ -50,6 +50,13 @@ Hypothesis still to confirm on the tablet: that ABL starts Fedora with
 LineageOS's flags-3 `vbmeta`. Verification-disabled is the only flag the
 port depends on, so it is expected to.
 
+Seen on the tablet (2026-12-08): with the port's flags-2 `vbmeta` in place,
+LineageOS 23.2 (20261207) booted from its saved boot set and unlocked its
+`/data` (metadata encryption, user 0 `RUNNING_UNLOCKED`, apps intact). The
+order in which `/data` and that `vbmeta` were written is unknown (no root,
+the tablet clock was wrong), so this does not show that swapping `vbmeta`
+under existing data is harmless; the installer keeps flags 3 regardless.
+
 ## Setting it up
 
 From a tablet with LineageOS (or nothing) and OrangeFox or TWRP. Fedora's

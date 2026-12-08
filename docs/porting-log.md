@@ -3445,3 +3445,20 @@ build, with updates on either side safe for the other
   and dropped `ARM64_LSUI` and `counted_by`, unlike every published kernel.
 - **Pending on the tablet:** as before; with the gate off the X810 node
   does not probe at all.
+
+## 2026-12-08: LineageOS boots beside Fedora
+
+- **State found** (read from OrangeFox, nothing written): Fedora 45 on
+  `linuxroot` with kernel 772 active; saved boot sets `ubuntu` (Fedora) and
+  `android` ("LineageOS 23-20261207-UNOFFICIAL-gts9pwifi"); `super` with
+  LineageOS's dynamic partitions; `userdata` encrypted; `vbmeta` flags 2.
+- **Switch.** With the owner's go-ahead: the current boot, vendor_boot,
+  init_boot, dtbo and vbmeta were copied to the PC and checked; the saved
+  `android` set (sizes equal to the partitions, valid headers, Linux
+  5.15.202) was written to boot, vendor_boot, init_boot and dtbo, each read
+  back and hash-checked. vbmeta, super and userdata untouched.
+- **Result.** LineageOS 23.2 booted in about 3 minutes; `/data` mounted
+  and unlocked, apps present. Fact: LineageOS works with the port's flags-2
+  `vbmeta`. Unknown: whether that `vbmeta` was written before or after
+  `/data` was created (no root; tablet clock wrong).
+- **Pending:** switching back to Fedora, and updates on either side.
