@@ -20,6 +20,7 @@ enable gts9p-sleep-power.timer
 enable galaxy-companion-boot-capture.service
 enable galaxy-companion-charge-limit.service
 enable galaxy-companion-spen-pairing.service
+enable galaxy-companion-factory-reset.service
 enable sshd.service
 enable pd-mapper.service
 disable ModemManager.service
